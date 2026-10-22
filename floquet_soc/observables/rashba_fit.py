@@ -129,13 +129,18 @@ def auto_fit_window(k, e_lower, e_upper, kmin=0.03, kmax_max=0.15,
 
 def fit_gap_edge_pair(k, e_pair, kmin=0.03, kmax_max=0.15, step=0.005,
                       r2_thr=0.999, alpha_ratio_thr=0.15,
-                      split_r2_thr=0.99):
+                      split_r2_thr=0.99, fallback_kmax=0.08):
     """Fit both branches of one gap-edge pair; returns a result dict.
 
     ``e_pair`` is (2, nk): the two branch energies on the same k grid.
     The lower/upper branch is ordered by energy at the smallest |k| point.
-    Status: ``LINEAR`` if a valid linear-Rashba window was found, else
-    ``NOT_LINEAR``.
+
+    Status:
+      * ``LINEAR``   - a window satisfying all linearity criteria was found;
+      * ``FALLBACK`` - no valid window; the original script would still fit at
+        ``fallback_kmax`` (with a printed warning), so we do the same and keep
+        the fit curves/alpha_R but expose the poor R² and status;
+      * ``NOT_LINEAR`` - fallback fit itself failed (e.g. too few points).
     """
     k = np.asarray(k, float)
     e = np.atleast_2d(np.asarray(e_pair, float))
@@ -147,9 +152,28 @@ def fit_gap_edge_pair(k, e_pair, kmin=0.03, kmax_max=0.15, step=0.005,
                           step=step, r2_thr=r2_thr,
                           alpha_ratio_thr=alpha_ratio_thr,
                           split_r2_thr=split_r2_thr)
-    if res is None:
+    if res is not None:
+        out = dict(status="LINEAR", k=k, lower=lower, upper=upper)
+        out.update(res)
+        return out
+    # --- fallback identical to the original script's behaviour -------------
+    try:
+        p_lo, r2_lo = fit_branch(k, lower, fallback_kmax)
+        p_up, r2_up = fit_branch(k, upper, fallback_kmax)
+        alpha_split, r2_split = splitting_linearity(k, lower, upper,
+                                                   fallback_kmax)
+        a_lo, a_up = abs(p_lo[2]), abs(p_up[2])
+        return dict(status="FALLBACK", k=k, lower=lower, upper=upper,
+                    kmax=float(fallback_kmax),
+                    alpha_r=float(0.5 * (a_lo + a_up)),
+                    alpha_from_split=float(alpha_split)
+                    if alpha_split is not None else float("nan"),
+                    r2_split=float(r2_split),
+                    alpha_lower=float(p_lo[2]),
+                    alpha_upper=float(p_up[2]),
+                    r2_lower=float(r2_lo),
+                    r2_upper=float(r2_up),
+                    popt_lower=p_lo, popt_upper=p_up)
+    except (RuntimeError, ValueError):
         return dict(status="NOT_LINEAR", k=k, lower=lower, upper=upper,
                     alpha_r=None, kmax=None)
-    out = dict(status="LINEAR", k=k, lower=lower, upper=upper)
-    out.update(res)
-    return out

@@ -158,7 +158,9 @@ class TestLinearRashbaFit(unittest.TestCase):
         k = np.linspace(-0.12, 0.12, 121)
         e = 0.5 * k * k + 1.0
         r = fit_gap_edge_pair(k, np.stack([e, e]))
-        self.assertEqual(r["status"], "NOT_LINEAR")
+        # no genuine +-alpha splitting: never LINEAR; the original script's
+        # fallback window may still be reported as FALLBACK
+        self.assertNotEqual(r["status"], "LINEAR")
 
     def test_quadratic_splitting_is_not_linear(self):
         from floquet_soc.observables.rashba_fit import fit_gap_edge_pair
@@ -166,7 +168,7 @@ class TestLinearRashbaFit(unittest.TestCase):
         lower = 1.0 + 0.5 * k * k - 5.0 * k * k
         upper = 1.0 + 0.5 * k * k + 5.0 * k * k
         r = fit_gap_edge_pair(k, np.stack([lower, upper]))
-        self.assertEqual(r["status"], "NOT_LINEAR")
+        self.assertNotEqual(r["status"], "LINEAR")
 
 
 if __name__ == "__main__":

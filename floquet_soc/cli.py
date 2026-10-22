@@ -1049,9 +1049,9 @@ def cmd_rashba(args):
     """Linear Rashba fit of the gap-edge pairs along a line through an anchor.
 
     Model (same as the user's ``rashba_refined_fitting.py``):
-        E(k) = a·k² + E0 + α·|k|,   k measured from the high-symmetry anchor.
-    The fit window grows while both branches keep R² >= r2_thr and the two
-    fitted |α| stay consistent; α_R = (|α_lower|+|α_upper|)/2 in eV·Å.
+        E(k) = a路k虏 + E0 + 伪路|k|,   k measured from the high-symmetry anchor.
+    The fit window grows while both branches keep R虏 >= r2_thr and the two
+    fitted |伪| stay consistent; 伪_R = (|伪_lower|+|伪_upper|)/2 in eV路脜.
     Config section ``rashba_fit``: anchor, direction (label or vector),
     nk, kmax, kmin, step, r2_thr, alpha_ratio_thr.
     """
@@ -1073,6 +1073,7 @@ def cmd_rashba(args):
     r2_thr = float(rf.get("r2_thr", 0.999))
     ratio_thr = float(rf.get("alpha_ratio_thr", 0.15))
     split_thr = float(rf.get("split_r2_thr", 0.99))
+    fallback_kmax = float(rf.get("fallback_kmax", 0.08))
     lattice = _model_lattice(model)
     t = np.linspace(-kmax, kmax, nk)
     if lattice is None:
@@ -1096,7 +1097,8 @@ def cmd_rashba(args):
         r = fit_gap_edge_pair(t, np.stack([E[:, i], E[:, j]], axis=0),
                               kmin=kmin, kmax_max=kmax, step=step,
                               r2_thr=r2_thr, alpha_ratio_thr=ratio_thr,
-                              split_r2_thr=split_thr)
+                              split_r2_thr=split_thr,
+                              fallback_kmax=fallback_kmax)
         r.update(dict(i=int(i), j=int(j)))
         results.append(r)
         if r["status"] == "LINEAR":
@@ -1105,10 +1107,17 @@ def cmd_rashba(args):
                   f"k_max = {r['kmax']:.3f} 1/A, "
                   f"R2(branch) = {r['r2_lower']:.5f}/{r['r2_upper']:.5f}, "
                   f"R2(splitting) = {r['r2_split']:.5f}")
+        elif r["status"] == "FALLBACK":
+            print(f"  pair {i}-{j}: FALLBACK (auto window failed; fitting at "
+                  f"k_max = {r['kmax']:.3f} like the original script; "
+                  f"branch R2 = {r['r2_lower']:.4f}/{r['r2_upper']:.4f}; "
+                  f"splitting R2 = {r['r2_split']:.4f} -> not linear) "
+                  f"alpha_R = {r['alpha_r'] * 1000:.1f} meV*A")
         else:
             print(f"  pair {i}-{j}: NOT_LINEAR (no window satisfies "
                   f"branch R2 >= {r2_thr}, opposite-sign alpha, "
-                  f"|alpha| ratio <= {ratio_thr}, splitting R2 >= {split_thr})")
+                  f"|alpha| ratio <= {ratio_thr}, splitting R2 >= {split_thr}; "
+                  f"fallback fit not possible)")
     npz = os.path.join(outdir, "rashba_fit.npz")
     save = dict(k=t, anchor=np.array([anchor_label]),
                 direction=np.array([dir_label]),
@@ -1118,16 +1127,18 @@ def cmd_rashba(args):
                 kmax=np.array([r["kmax"] if r["kmax"] is not None
                                else np.nan for r in results]),
                 alpha_from_split=np.array(
-                    [r.get("alpha_from_split", np.nan) if r["status"] == "LINEAR"
-                     else np.nan for r in results]),
+                    [r.get("alpha_from_split", np.nan)
+                     if r["status"] in ("LINEAR", "FALLBACK") else np.nan
+                     for r in results]),
                 r2_split=np.array(
-                    [r.get("r2_split", np.nan) if r["status"] == "LINEAR"
-                     else np.nan for r in results]),
+                    [r.get("r2_split", np.nan)
+                     if r["status"] in ("LINEAR", "FALLBACK") else np.nan
+                     for r in results]),
                 status=np.array([r["status"] for r in results]))
     for n, r in enumerate(results):
         save[f"E_lower_{n}"] = r["lower"]
         save[f"E_upper_{n}"] = r["upper"]
-        if r["status"] == "LINEAR":
+        if r["status"] in ("LINEAR", "FALLBACK"):
             save[f"popt_lower_{n}"] = r["popt_lower"]
             save[f"popt_upper_{n}"] = r["popt_upper"]
     np.savez(npz, **save)
@@ -1192,7 +1203,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
                 ax.scatter(-k_new[m], e_new[m], s=S_POINT,
                            facecolors=COLOR_DATA, edgecolors=EDGE,
                            linewidth=1.2, zorder=3)
-            if r["status"] == "LINEAR":
+            if r["status"] in ("LINEAR", "FALLBACK"):
                 kd = np.linspace(-kmax, kmax, 400)
                 for key in ("popt_lower", "popt_upper"):
                     ax.plot(kd, ps_model(r[key], kd), color=COLOR_FIT,
@@ -1228,7 +1239,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
             leg = ax.legend(handles=handles, loc="center",
                             bbox_to_anchor=leg_anchor, frameon=False,
                             fontsize=11)
-            if r["status"] == "LINEAR":
+            if r["status"] in ("LINEAR", "FALLBACK"):
                 # alpha_R under the legend, left-aligned with its symbol column
                 # (same placement as the original script's place_alpha)
                 fig.canvas.draw()
@@ -1243,11 +1254,16 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
                         f"$\\alpha_R$ = {r['alpha_r'] * 1000:.1f} meV\u00b7\u00c5",
                         ha="left", va="top", transform=ax.transAxes,
                         fontsize=11, clip_on=False)
-            # direction arrows below the axis (original script convention)
-            for x0, x1 in ((-0.30, -0.70), (0.30, 0.70)):
-                ax.annotate("", xy=(x1, -0.08), xytext=(x0, -0.08),
-                            xycoords="axes fraction",
-                            textcoords="axes fraction", annotation_clip=False,
+            # direction arrows below the axis, exactly as the original script:
+            # x in data units, y in axes units
+            from matplotlib.transforms import blended_transform_factory
+            trans = blended_transform_factory(ax.transData, ax.transAxes)
+            xh = xlim_half
+            for sgn in (-1.0, 1.0):
+                ax.annotate("", xy=(sgn * 0.70 * xh, -0.08),
+                            xytext=(sgn * 0.30 * xh, -0.08),
+                            xycoords=trans, textcoords=trans,
+                            annotation_clip=False,
                             arrowprops=dict(arrowstyle="->", color="black",
                                             lw=1.2, mutation_scale=14))
         fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
@@ -1256,7 +1272,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
 
 
 def ps_model(popt, k):
-    """Local helper: E(k)=a k² + E0 + α|k| for plotting (kept in cli)."""
+    """Local helper: E(k)=a k虏 + E0 + 伪|k| for plotting (kept in cli)."""
     a, e0, alpha = popt
     k = np.asarray(k, float)
     return a * k * k + e0 + alpha * np.abs(k)
@@ -1831,4 +1847,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
