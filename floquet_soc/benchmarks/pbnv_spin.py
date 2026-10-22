@@ -173,7 +173,8 @@ def _plot(path, E, spins, outdir):
     mag = np.linalg.norm(spins, axis=2)
     pcm = ax.pcolormesh(np.arange(len(path)), np.arange(E.shape[1]),
                         mag.T, cmap="bwr", shading="auto", vmin=0, vmax=1.2)
-    ps.add_colorbar(fig, pcm, ax, label=r"$|\langle\sigma\rangle|$")
+    ps.add_colorbar(fig, pcm, ax, label=r"$|\langle\sigma\rangle|$",
+                          label_fontsize=ps.FONTS["cbar_spin"])
     ax.set_xlabel("k index")
     ax.set_ylabel("band index")
     out = os.path.join(outdir, "benchmark_pbnv_spin.png")

@@ -32,7 +32,7 @@
     {
       "name": "spin_wannier_interpolation",
       "status": "PASS",
-      "detail": "max|S(k_mesh)-S_W(k_mesh)| = 4.84e-12",
+      "detail": "max|S(k_mesh)-S_W(k_mesh)| = 1.28e-11",
       "value": null,
       "tol": null
     },

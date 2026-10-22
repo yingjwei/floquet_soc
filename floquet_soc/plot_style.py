@@ -48,7 +48,8 @@ STYLE = {
 # One consistent type scale for every text element (fixes the old mix of
 # 8/9/11/12/14/18 pt that looked uneven between different figure types).
 FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10,
-             cbar=11, cbar_tick=10)
+             cbar=11, cbar_tick=10,
+             cbar_spin=13)   # spin-texture colorbar labels, one step larger
 
 # Figure policy: no titles/suptitles anywhere in the framework output.
 
@@ -82,11 +83,11 @@ def enforce_style():
     plt.rcParams.update(STYLE)
 
 
-def add_colorbar(fig, mappable, ax, label="", **kw):
+def add_colorbar(fig, mappable, ax, label="", label_fontsize=None, **kw):
     """Create a colorbar with the global label/tick font sizes."""
     cbar = fig.colorbar(mappable, ax=ax, **kw)
     if label:
-        cbar.set_label(label, fontsize=FONTS["cbar"])
+        cbar.set_label(label, fontsize=label_fontsize or FONTS["cbar"])
     cbar.ax.tick_params(labelsize=FONTS["cbar_tick"])
     return cbar
 

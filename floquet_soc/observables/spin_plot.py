@@ -233,7 +233,8 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
     cbar = ax.figure.colorbar(cf, ax=ax, fraction=0.050, pad=0.025,
                               shrink=1.0, aspect=22)
     cbar.set_ticks(np.linspace(vmin, vmax, 5))
-    cbar.set_label(colorbar_label, fontsize=ps.FONTS["cbar"], labelpad=4)
+    cbar.set_label(colorbar_label, fontsize=ps.FONTS["cbar_spin"],
+                   labelpad=4)
     cbar.outline.set_linewidth(1.0)
     cbar.ax.tick_params(labelsize=ps.FONTS["cbar_tick"], width=1.0)
     if pxy is not None:

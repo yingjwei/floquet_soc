@@ -7,7 +7,7 @@ Summary: **PASS**=10, **FAIL**=0, **WARN**=0, **BLOCKED**=0, **SKIP**=0
 | `checkpoint_transformation` | **PASS** | U unitarity 8.90e-14, v isometry 8.79e-14, lattice error 2.22e-16 |
 | `checkpoint_hamiltonian_consistency` | **PASS** | max|H_W-H_hr| = 9.73e-06 eV (tol 0.001 eV over 36 k) |
 | `spin_wannier_hermiticity` | **PASS** | max|S-S^dag| = 0.00e+00 |
-| `spin_wannier_interpolation` | **PASS** | max|S(k_mesh)-S_W(k_mesh)| = 4.84e-12 |
+| `spin_wannier_interpolation` | **PASS** | max|S(k_mesh)-S_W(k_mesh)| = 1.28e-11 |
 | `pbnv_kramers_degeneracy` | **PASS** | informational (PbNV has no inversion symmetry, so Kramers degeneracy is not expected): nearest-partner energy distance over 81 k x 156 bands: max=2.99e-01 eV, median=5.24e-04 eV |
 | `pbnv_band_polarization_bound` | **PASS** | max per-band |<sigma>| over path = 1.000 (Pauli bound 1); fraction >1: 0.000 |
 | `pbnv_adjacent_spin_antisymmetry` | **PASS** | informational (no Kramers pairing without inversion; avoided crossings rotate the spin): fraction of adjacent band pairs with |S_2n+S_2n+1|<0.1: 0.698 (median 0.008) |
