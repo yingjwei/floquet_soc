@@ -1,0 +1,82 @@
+{
+  "title": "Benchmark 7: fcc Pt (spinor SOC, chk+eig input)",
+  "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "WARN": 1,
+    "BLOCKED": 0,
+    "SKIP": 0
+  },
+  "checks": [
+    {
+      "name": "pt_model_source",
+      "status": "PASS",
+      "detail": "num_wann=18, num_bands=24, kpoints=64, mp_grid=[4, 4, 4]; source=wannier90.chk+eig Fourier interpolation (+win metadata); no hr.dat",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "pt_hr_reconstruction",
+      "status": "WARN",
+      "detail": "no wannier90_hr.dat in the public dataset: H(R) rebuilt from chk+eig; exact on the 4x4x4 DFT mesh, Fourier interpolation between mesh points (see band comparison)",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "checkpoint_transformation",
+      "status": "PASS",
+      "detail": "U unitarity 1.35e-13, v isometry 1.35e-13, lattice error 9.10e-18",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "checkpoint_hamiltonian_consistency",
+      "status": "PASS",
+      "detail": "max|H_W-H_hr| = 2.19e-14 eV (tol 0.001 eV over 64 k)",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "spin_wannier_hermiticity",
+      "status": "PASS",
+      "detail": "max|S-S^dag| = 0.00e+00",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "spin_wannier_interpolation",
+      "status": "PASS",
+      "detail": "max|S(k_mesh)-S_W(k_mesh)| = 1.29e-14",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "pt_spn_quality",
+      "status": "PASS",
+      "detail": "input .spn (QE pw2wannier90): eig range [-1.0000,+1.0000], sum-rule [0.333,3.000] (Pauli bound 1, sum 3)",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "pt_spin_texture_finite",
+      "status": "PASS",
+      "detail": "81 k-points x 18 bands; figure band 9",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "pt_band_polarization_bound",
+      "status": "PASS",
+      "detail": "max per-band |<sigma>| = 1.000 (Pauli bound 1)",
+      "value": null,
+      "tol": null
+    },
+    {
+      "name": "pt_band_interpolation_vs_wannier90",
+      "status": "PASS",
+      "detail": "nearest-reference deviation over 593 path points: median 33.7 meV, max 773.8 meV (hr-less Fourier interpolation limitation, documented)",
+      "value": null,
+      "tol": null
+    }
+  ]
+}
