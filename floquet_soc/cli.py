@@ -646,6 +646,7 @@ def _plot_spectrum(kpts, E_grid, spec, labels, drive, path, title=""):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    ps.enforce_style()
     fig, ax = plt.subplots(figsize=(7.5, 5.0), constrained_layout=True)
     im = ax.imshow(spec.T, origin="lower", aspect="auto",
                    extent=[-0.5, len(kpts) - 0.5, E_grid[0], E_grid[-1]],
@@ -656,11 +657,9 @@ def _plot_spectrum(kpts, E_grid, spec, labels, drive, path, title=""):
         ax.set_xticks([i * nseg for i in range(len(labels))])
         ax.set_xticklabels(labels)
     else:
-        ax.set_xlabel("k index")
-    ax.set_ylabel("E (eV)")
-    ax.set_title(f"{title}: Floquet spectral function "
-                 f"(hw={drive.hw:g} eV, gamma={drive.gamma:g})")
-    fig.colorbar(im, ax=ax, label="A(k,E) [1/eV]")
+        ax.set_xlabel("k index", fontsize=ps.FONTS["label"])
+    ax.set_ylabel("E (eV)", fontsize=ps.FONTS["label"])
+    ps.add_colorbar(fig, im, ax, label="A(k,E) [1/eV]")
     fig.savefig(path, dpi=200)
     plt.close(fig)
     print(f"  figure: {path}")
@@ -788,10 +787,7 @@ def _plot_spin_floquet(kpts, Sb, stat, drive, path, title="", iband=0,
                        vmax=max(float(d.max()), 1e-6),
                        label="(c) drive-induced |S_bar - S_static|",
                        colorbar_label=r"$|\Delta S|$"))
-    plot_spin_texture_panels(
-        panels, path,
-        suptitle=f"{title}: Floquet spin texture "
-                 f"(hw={drive.hw:g} eV, gamma={drive.gamma:g})")
+    plot_spin_texture_panels(panels, path)
     print(f"  figure: {path}")
 
 
@@ -930,9 +926,6 @@ def _plot_spin_pairs(kpts, rows, labels, path, title="", lattice=None):
             ax.set_xlabel("k distance (1/$\\AA$)", fontsize=F["label"])
         ax.legend(frameon=True, edgecolor="black", loc="upper left",
                   fontsize=F["legend"])
-        if title:
-            ax.set_title(f"{title}: gap-edge spin splitting "
-                         "(VBM-1/VBM, CBM/CBM+1)", fontsize=F["title"])
         ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
@@ -983,7 +976,6 @@ def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
                         fontsize=F["legend"])
         ax.set_ylim(ylo, yhi)
         ax.set_ylabel("Energy $-$ $E_{\\rm VBM}$ (eV)", fontsize=F["label"])
-        ax.set_title("(a) gap-edge bands", fontsize=F["title"])
         if edge_pairs:
             ax.legend(fontsize=F["legend"], frameon=True, edgecolor="black",
                       loc="lower right")
@@ -995,8 +987,6 @@ def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
                     color=colors[n % len(colors)], label=lab)
         ps.add_reference_line(ax, 0.0)
         ax.set_ylabel("$\\Delta E$ (meV)", fontsize=F["label"])
-        ax.set_title("(b) splitting of VBM-1/VBM & CBM/CBM+1",
-                     fontsize=F["title"])
         if edge_rows:
             ax.legend(fontsize=F["legend"], frameon=True, edgecolor="black",
                       loc="upper left")
@@ -1005,8 +995,6 @@ def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
                 ps.add_sym_labels(ax, kd, labels)
             else:
                 ax.set_xlim(kd[0], kd[-1])
-        fig.suptitle(f"{title}: gap-edge SOC splitting",
-                     fontsize=F["suptitle"])
         ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
@@ -1161,18 +1149,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
     from matplotlib.lines import Line2D
     from matplotlib.ticker import FormatStrFormatter
 
-    # rc values copied from the user's original script
-    style = {
-        "font.family": "sans-serif",
-        "font.sans-serif": ["Arial"],
-        "mathtext.fontset": "stixsans",
-        "axes.linewidth": 1.2,
-        "xtick.major.size": 4, "xtick.major.width": 1.0,
-        "ytick.major.size": 4, "ytick.major.width": 1.0,
-        "axes.labelsize": 18, "legend.fontsize": 14,
-        "xtick.labelsize": 15, "ytick.labelsize": 15,
-        "figure.dpi": 150,
-    }
+    # global framework typography (same relative sizes as every other figure)
     COLOR_DATA, COLOR_FIT, EDGE = "none", "#0000FF", "#CC0000"
     N_BRANCH, S_POINT = 25, 28.0
 
@@ -1181,7 +1158,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
     if len(results) == 2:            # results = [valence, conduction] -> CBM top
         order = [1, 0]
         openings = ["up", "down"]
-    with plt.rc_context(style):
+    with plt.rc_context(ps.STYLE):
         fig, axes = plt.subplots(len(order), 1,
                                  figsize=(10.5 / 2.54, 10.0 / 2.54),
                                  constrained_layout=True, squeeze=False)
@@ -1213,7 +1190,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
             ax.set_xlim(-xlim_half, xlim_half)
             ax.set_xticks([-xlim_half, 0.0, xlim_half])
             ax.set_xticklabels(["-" + dir_label, anchor_label, dir_label])
-            ax.set_ylabel("Energy (eV)")
+            ax.set_ylabel("Energy (eV)", fontsize=ps.FONTS["label"])
             ax.yaxis.set_major_formatter(FormatStrFormatter("%.3f"))
             # data occupies ~60% of the y range, margin biased to the opening
             e_win = np.concatenate(
@@ -1253,7 +1230,7 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
                 ax.text(tx, ty - 0.018,
                         f"$\\alpha_R$ = {r['alpha_r'] * 1000:.1f} meV\u00b7\u00c5",
                         ha="left", va="top", transform=ax.transAxes,
-                        fontsize=11, clip_on=False)
+                        fontsize=ps.FONTS["legend"], clip_on=False)
             # direction arrows below the axis, exactly as the original script:
             # x in data units, y in axes units
             from matplotlib.transforms import blended_transform_factory
@@ -1518,6 +1495,7 @@ def _plot_scan(rows, path, title=""):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    ps.enforce_style()
     hws, gammas = sorted({r["hw"] for r in rows}), \
         sorted({r["gamma"] for r in rows})
     fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.2),
@@ -1527,11 +1505,9 @@ def _plot_scan(rows, path, title=""):
         _, _, Z = observable_map(rows, q, ik=0)
         pcm = ax.pcolormesh(np.array(hws), np.array(gammas), Z,
                             cmap="viridis", shading="auto")
-        fig.colorbar(pcm, ax=ax, label=lab)
-        ax.set_xlabel(r"$\hbar\omega$ (eV)")
-        ax.set_ylabel(r"$\gamma = A_0 a_{ref}$")
-        ax.set_title(lab, fontsize=10)
-    fig.suptitle(f"{title}: drive-parameter scan", fontsize=11)
+        ps.add_colorbar(fig, pcm, ax, label=lab)
+        ax.set_xlabel(r"$\hbar\omega$ (eV)", fontsize=ps.FONTS["label"])
+        ax.set_ylabel(r"$\gamma = A_0 a_{ref}$", fontsize=ps.FONTS["label"])
     fig.savefig(path, dpi=200)
     plt.close(fig)
     print(f"  figure: {path}")
@@ -1617,6 +1593,7 @@ def _plot_converge(res, path, title=""):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    ps.enforce_style()
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.0),
                              constrained_layout=True)
     ax = axes[0]
@@ -1626,9 +1603,8 @@ def _plot_converge(res, path, title=""):
     ax.loglog([r["n_step"] for r in res["n_step_rows"]],
               [max(r["dev_spin"], 1e-18) for r in res["n_step_rows"]],
               "s-", label=r"$\Delta\bar S$")
-    ax.set_xlabel("n_step")
-    ax.set_title("(a) time-step convergence", fontsize=10)
-    ax.legend(fontsize=8, frameon=False)
+    ax.set_xlabel("n_step", fontsize=ps.FONTS["label"])
+    ax.legend(fontsize=ps.FONTS["legend"], frameon=False)
     ax = axes[1]
     ax.loglog([r["m_sp"] for r in res["m_sp_rows"]],
               [max(r["dev_ebar"], 1e-18) for r in res["m_sp_rows"]],
@@ -1636,10 +1612,8 @@ def _plot_converge(res, path, title=""):
     ax.loglog([r["m_sp"] for r in res["m_sp_rows"]],
               [max(r["dev_spin"], 1e-18) for r in res["m_sp_rows"]],
               "s-", label=r"$\Delta\bar S$")
-    ax.set_xlabel("m_sp")
-    ax.set_title("(b) photon-window convergence", fontsize=10)
-    ax.legend(fontsize=8, frameon=False)
-    fig.suptitle(f"{title}: solver convergence", fontsize=11)
+    ax.set_xlabel("m_sp", fontsize=ps.FONTS["label"])
+    ax.legend(fontsize=ps.FONTS["legend"], frameon=False)
     fig.savefig(path, dpi=200)
     plt.close(fig)
     print(f"  figure: {path}")

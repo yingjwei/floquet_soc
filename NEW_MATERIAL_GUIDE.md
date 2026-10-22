@@ -85,6 +85,11 @@ only if gauge-invariant).
 
 ## 7. Output metadata to keep
 
+* Figure policy (framework-wide): **no top titles/suptitles**; one unified type
+  scale in every figure (axis/colorbar label 11, ticks 10, legend 9, gamma-point
+  labels 10); colorbar labels use the axis-label size. Do not override these
+  per figure (`floquet_soc/plot_style.py::STYLE/FONTS`).
+
 * npz files: kpts, energies, spins, `purity`, `system_type`, `note`,
   gauge fields, convergence fields; JSON/MD reports: WARN/NOT_APPLICABLE/
   UNCONVERGED/BLOCKED tokens.

@@ -5,7 +5,7 @@ k 网格：K-spacing=0.01（单位 2π/Å，vaspkit 约定），`n_i=round(|b_i|
 - PST：19×17 = 323 k（`pst.npz/.png`）
 - Floquet 自旋纹理：19×17 = 323 k（`spin_floquet.npz/.png`）
 
-图风格：S_z 的 bwr `tricontourf` + 黑色面内箭头 + BZ 边界（对齐用户 `plot_spintexture.py`）。
+图风格：**所有图无顶部标题**；统一字号（轴/色轴标签 11、刻度 10、图例 9）；S_z 的 bwr `tricontourf` + 黑色面内箭头 + BZ 边界（对齐用户 `plot_spintexture.py`）。
 并行：`--jobs 8`；模型解析缓存使静态/PST 复跑约 8 s。
 
 | 文件 | 内容 |

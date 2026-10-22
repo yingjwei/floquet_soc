@@ -23,7 +23,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt                     # noqa: E402
 import numpy as np                                  # noqa: E402
 
-# Mirror of phonkit _PRL_STYLE
+# Global figure typography.  EVERY figure in the framework uses these sizes so
+# the relative text scale is identical everywhere (band plots, spin textures,
+# colorbars, difference plots, benchmarks, ...).
 STYLE = {
     "font.family": "sans-serif",
     "font.sans-serif": ["Arial"],
@@ -33,7 +35,9 @@ STYLE = {
     "xtick.major.width": 1.0,
     "ytick.major.size": 4,
     "ytick.major.width": 1.0,
-    "axes.labelsize": 11,
+    "axes.labelsize": 11,          # axis + colorbar labels
+    "axes.titlesize": 10,          # kept for completeness; figures use NO titles
+    "figure.titlesize": 10,
     "legend.fontsize": 9,
     "xtick.labelsize": 10,
     "ytick.labelsize": 10,
@@ -42,8 +46,11 @@ STYLE = {
 }
 
 # One consistent type scale for every text element (fixes the old mix of
-# 8/9/11/12/14 pt that looked uneven between panels).
-FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10)
+# 8/9/11/12/14/18 pt that looked uneven between different figure types).
+FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10,
+             cbar=11, cbar_tick=10)
+
+# Figure policy: no titles/suptitles anywhere in the framework output.
 
 # Wong 2011 palette (same constants as phonkit + extended for multi-pair plots)
 COLOR_SINGLE = "#333333"      # single band set (phonkit COLOR_FERMI)
@@ -63,6 +70,25 @@ def apply_style():
     """Context manager applying the PRL rc defaults."""
     with plt.rc_context(STYLE):
         yield
+
+
+def enforce_style():
+    """Apply the global typography to the current matplotlib rcParams.
+
+    Used by plotting modules that cannot easily wrap their body in a context
+    manager (spin-texture maps, benchmark figures).  Keeps every figure's text
+    scale identical.
+    """
+    plt.rcParams.update(STYLE)
+
+
+def add_colorbar(fig, mappable, ax, label="", **kw):
+    """Create a colorbar with the global label/tick font sizes."""
+    cbar = fig.colorbar(mappable, ax=ax, **kw)
+    if label:
+        cbar.set_label(label, fontsize=FONTS["cbar"])
+    cbar.ax.tick_params(labelsize=FONTS["cbar_tick"])
+    return cbar
 
 
 def kpath_distance(kpts, lattice=None):

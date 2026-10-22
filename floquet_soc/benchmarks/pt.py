@@ -24,6 +24,8 @@ import os
 
 import numpy as np
 
+from .. import plot_style as ps
+
 from ..core.validation import ValidationReport, PASS, FAIL, WARN
 from ..core.spin_operator import load_spin_for_model
 from ..observables.spin_texture import spin_texture

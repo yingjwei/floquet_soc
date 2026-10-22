@@ -30,6 +30,8 @@ import os
 
 import numpy as np
 
+from .. import plot_style as ps
+
 from ..core.validation import ValidationReport, PASS, FAIL, WARN
 from ..core.spin_operator import load_spin_for_model
 from ..observables.spin_texture import spin_texture
@@ -147,6 +149,7 @@ def _plot(path, E, spins, outdir):
     iv, ic = 111, 112
     kV = int(np.argmax(E[:, iv]))
     kC = int(np.argmin(E[:, ic]))
+    ps.enforce_style()
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.4),
                              constrained_layout=True)
     ax = axes[0]
@@ -156,7 +159,6 @@ def _plot(path, E, spins, outdir):
                 label=("VBM" if b == iv else "CBM"))
     ax.set_xlabel("k index")
     ax.set_ylabel("E (eV)")
-    ax.set_title("(a) PbNV band edges (Wannier)", fontsize=10)
     ax.legend(fontsize=8, frameon=False)
 
     ax = axes[1]
@@ -165,19 +167,15 @@ def _plot(path, E, spins, outdir):
     ax.plot(x, spins[:, iv, 2], color="#2e86c1", lw=1.0, label="$S_z$")
     ax.set_xlabel("k index")
     ax.set_ylabel(r"$\langle\sigma_i\rangle$")
-    ax.set_title("(b) VBM spin polarization (Pauli units)", fontsize=10)
     ax.legend(fontsize=8, frameon=False)
 
     ax = axes[2]
     mag = np.linalg.norm(spins, axis=2)
     pcm = ax.pcolormesh(np.arange(len(path)), np.arange(E.shape[1]),
                         mag.T, cmap="bwr", shading="auto", vmin=0, vmax=1.2)
-    fig.colorbar(pcm, ax=ax, label=r"$|\langle\sigma\rangle|$")
+    ps.add_colorbar(fig, pcm, ax, label=r"$|\langle\sigma\rangle|$")
     ax.set_xlabel("k index")
     ax.set_ylabel("band index")
-    ax.set_title("(c) spin polarization magnitude (Pauli units)", fontsize=10)
-    fig.suptitle("PbNV spin operator from chk rotation (WARN: input .spn is "
-                 "pseudo-wavefunction data)", fontsize=11)
     out = os.path.join(outdir, "benchmark_pbnv_spin.png")
     fig.savefig(out, dpi=200)
     plt.close(fig)

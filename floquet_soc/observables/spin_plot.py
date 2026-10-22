@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import plot_style as ps
+
 
 # ------------------------------------------------------------------ lattice
 def reciprocal_rows(lattice) -> np.ndarray:
@@ -228,15 +230,12 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
     ax.set_yticks([])
     for spine in ax.spines.values():
         spine.set_visible(False)
-    if label:
-        ax.set_title(label, fontsize=10)
-
     cbar = ax.figure.colorbar(cf, ax=ax, fraction=0.050, pad=0.025,
                               shrink=1.0, aspect=22)
     cbar.set_ticks(np.linspace(vmin, vmax, 5))
-    cbar.set_label(colorbar_label, fontsize=11, labelpad=4)
+    cbar.set_label(colorbar_label, fontsize=ps.FONTS["cbar"], labelpad=4)
     cbar.outline.set_linewidth(1.0)
-    cbar.ax.tick_params(labelsize=8, width=1.0)
+    cbar.ax.tick_params(labelsize=ps.FONTS["cbar_tick"], width=1.0)
     if pxy is not None:
         ax._fsoc_cbar = cbar
         ax._fsoc_y = (float(np.min(pxy[:, 1])), float(np.max(pxy[:, 1])))
@@ -252,13 +251,12 @@ def plot_spin_texture_2d(kpts_frac, spins, path, title="", lattice=None,
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    ps.enforce_style()
     fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
     _panel(ax, kpts_frac, spins, lattice=lattice, kplane=kplane,
            vmin=vmin, vmax=vmax, label="", colorbar_label=colorbar_label,
            quiver_scale=quiver_scale, dot_ratio=dot_ratio,
            show_bz=show_bz)
-    if title:
-        fig.suptitle(title, fontsize=11)
     fig.tight_layout()
     if hasattr(ax, "_fsoc_cbar"):
         _align_colorbar(ax, ax._fsoc_cbar, *ax._fsoc_y)
@@ -272,6 +270,7 @@ def plot_spin_texture_panels(panels, path, suptitle="", vmin=-1.0, vmax=1.0,
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    ps.enforce_style()
     npan = len(panels)
     if figsize is None:
         figsize = (4.9 * npan + 0.5, 4.7)
@@ -288,8 +287,6 @@ def plot_spin_texture_panels(panels, path, suptitle="", vmin=-1.0, vmax=1.0,
                quiver_scale=p.get("quiver_scale", 16.0),
                dot_ratio=p.get("dot_ratio", 0.25),
                show_bz=p.get("show_bz", True))
-    if suptitle:
-        fig.suptitle(suptitle, fontsize=11)
     fig.canvas.draw()
     try:
         fig.set_layout_engine("none")

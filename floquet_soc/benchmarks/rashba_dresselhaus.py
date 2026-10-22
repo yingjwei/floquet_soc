@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import plot_style as ps
+
 from ..core.spin_operator import SPIN_HALF, SIGMA
 from ..core.validation import ValidationReport, PASS, FAIL
 from ..observables.spin_texture import spin_texture
@@ -129,6 +131,7 @@ def _plot(model, model2, outdir):
     import matplotlib.pyplot as plt
 
     os.makedirs(outdir, exist_ok=True)
+    ps.enforce_style()
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.3),
                              constrained_layout=True)
     ks = np.linspace(0, 0.3, 121)
@@ -138,7 +141,6 @@ def _plot(model, model2, outdir):
                 color=col, lw=1.6)
     ax.set_xlabel("$k_x$ (1/Angstrom)")
     ax.set_ylabel("E (eV)")
-    ax.set_title("(a) bands, alpha=beta", fontsize=11)
     for ax, mod, title in ((axes[1], model, "(b) spin texture alpha=beta (PST)"),
                            (axes[2], model2, "(c) alpha!=beta (non-collinear)")):
         X, Y = np.meshgrid(np.linspace(-0.3, 0.3, 15),
@@ -151,7 +153,6 @@ def _plot(model, model2, outdir):
                 U[i, j], V[i, j] = s[0], s[1]
         ax.quiver(X, Y, U, V, color="black", pivot="middle", width=0.004)
         ax.set_xlabel("$k_x$ (1/Angstrom)")
-        ax.set_title(title, fontsize=11)
         ax.set_aspect("equal")
     out = os.path.join(outdir, "benchmark_rashba_dresselhaus.png")
     fig.savefig(out, dpi=200)

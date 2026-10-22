@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import plot_style as ps
+
 from ..core.spin_operator import SPIN_HALF, SIGMA
 from ..core.validation import (ValidationReport, PASS, FAIL, WARN)
 from ..observables.spin_texture import spin_texture
@@ -117,6 +119,7 @@ def _plot(model, outdir):
 
     os.makedirs(outdir, exist_ok=True)
     ks = np.linspace(0, 0.30, 121)
+    ps.enforce_style()
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4),
                              constrained_layout=True)
     ax = axes[0]
@@ -126,8 +129,6 @@ def _plot(model, outdir):
                 label=f"band {ib} (analytic)")
     ax.set_xlabel("$k_x$ (1/Angstrom)")
     ax.set_ylabel("E (eV)")
-    ax.set_title("(a) Rashba bands, $\\alpha_R=%.2f$ eV$\\cdot$A"
-                 % model.alpha, fontsize=11)
     ax.legend(fontsize=8, frameon=False)
     ax = axes[1]
     X, Y = np.meshgrid(np.linspace(-0.3, 0.3, 15), np.linspace(-0.3, 0.3, 15))
@@ -139,7 +140,6 @@ def _plot(model, outdir):
             U[i, j], V[i, j] = s[0], s[1]
     ax.quiver(X, Y, U, V, color="black", pivot="middle", width=0.004)
     ax.set_xlabel("$k_x$ (1/Angstrom)")
-    ax.set_title("(b) spin texture (in-plane, band 0)", fontsize=11)
     ax.set_aspect("equal")
     out = os.path.join(outdir, "benchmark_rashba.png")
     fig.savefig(out, dpi=200)

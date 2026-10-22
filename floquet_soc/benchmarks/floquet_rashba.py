@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import plot_style as ps
+
 from ..core.spin_operator import SPIN_HALF
 from ..core.validation import ValidationReport, PASS, FAIL
 from ..drives.peierls import Drive
@@ -142,6 +144,7 @@ def _plot(model, ops, outdir):
     obs = floquet_spin_observables(model, d1, k, ops, n_step=300, m_sp=12)
     stat = spin_texture(model.Hk(k), ops)["spins"]
 
+    ps.enforce_style()
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.2),
                              constrained_layout=True)
     ang = np.linspace(0, 2 * np.pi, 96, endpoint=False)
@@ -154,14 +157,12 @@ def _plot(model, ops, outdir):
     ax = axes[0]
     ax.quiver(kk[:, 0], kk[:, 1], Ss[:, 0], Ss[:, 1], color="black",
               pivot="middle", width=0.006)
-    ax.set_title("(a) static spin texture (band 0)", fontsize=10)
     ax.set_xlabel("$k_x$ (1/Angstrom)")
     ax.set_ylabel("$k_y$ (1/Angstrom)")
     ax.set_aspect("equal")
     ax = axes[1]
     ax.quiver(kk[:, 0], kk[:, 1], Sb[:, 0], Sb[:, 1], color="#c0392b",
               pivot="middle", width=0.006)
-    ax.set_title("(b) Floquet periodic-average spin (band 0)", fontsize=10)
     ax.set_xlabel("$k_x$ (1/Angstrom)")
     ax.set_aspect("equal")
     ax = axes[2]
@@ -169,9 +170,6 @@ def _plot(model, ops, outdir):
     ax.plot(ang * 180 / np.pi, mm * 1000, color="black", lw=1.4)
     ax.set_xlabel("k angle (deg)")
     ax.set_ylabel("|S_bar - S_static| (10$^{-3}$)")
-    ax.set_title("(c) drive-induced spin change", fontsize=10)
-    fig.suptitle("Stage-B benchmark: driven Rashba, gamma=0.10, hbar*omega=1 eV",
-                 fontsize=11.5)
     out = os.path.join(outdir, "benchmark_floquet_rashba.png")
     fig.savefig(out, dpi=200)
     plt.close(fig)
