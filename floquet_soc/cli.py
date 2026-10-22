@@ -31,6 +31,7 @@ from .core.symmetry import find_kpairs
 from .drives.peierls import Drive, peierls_Hk
 from .solvers.evolution import floquet_modes
 from .version import __version__
+from . import plot_style as ps
 from .observables.spin_texture import (spin_texture,
                                         spin_texture_wannier_batch,
                                         spin_texture_path)
@@ -335,37 +336,38 @@ def cmd_bands(args):
              labels=np.array(labels if labels else []))
     print(f"bands: {len(kpts)} k-points x {e.shape[1]} bands -> {npz}")
     print(f"  energy range: [{e.min():.3f}, {e.max():.3f}] eV")
+    ne = cfg.get("num_electrons")
+    e_zero = float(e[:, int(ne) - 1].max()) if ne else 0.0
+    ylabel = ("Energy $-$ $E_{\\rm VBM}$ (eV)" if ne else "Energy (eV)")
     _plot_bands(kpts, e, labels, os.path.join(outdir, "bands.png"),
-                window=cfg.get("band_window"))
+                window=cfg.get("band_window"), lattice=_model_lattice(model),
+                e_zero=e_zero, ylabel=ylabel)
     return 0
 
 
-def _plot_bands(kpts, e, labels, path, window=None):
-    import matplotlib
-    matplotlib.use("Agg")
+def _plot_bands(kpts, e, labels, path, window=None, lattice=None,
+                e_zero=0.0, ylabel="Energy (eV)"):
+    """Static band structure in the phonkit PRL style (v0.1.2-rc1+)."""
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(6.5, 4.5), constrained_layout=True)
-    x = np.arange(len(kpts))
+    kd = ps.kpath_distance(kpts, lattice)
     lo, hi = (window if window else (e.min(), e.max()))
-    for ib in range(e.shape[1]):
-        y = np.where((e[:, ib] >= lo) & (e[:, ib] <= hi), e[:, ib], np.nan)
-        if np.isfinite(y).any():
-            ax.plot(x, y, color="black", lw=0.8)
-    if labels:
-        nseg = (len(kpts) - 1) // (len(labels) - 1)
-        ax.set_xticks([i * nseg for i in range(len(labels))])
-        ax.set_xticklabels(labels)
-    else:
-        ax.set_xlabel("k index")
-    ax.set_ylabel("E (eV)")
-    if window:
-        ax.set_ylim(*window)
-        ax.set_title(f"{os.path.basename(os.path.dirname(path))} "
-                     f"(window {lo:.2f}..{hi:.2f} eV)")
-    else:
-        ax.set_title(os.path.basename(os.path.dirname(path)))
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
+    with ps.apply_style():
+        fig, ax = plt.subplots(figsize=ps.FIG_SINGLE, constrained_layout=True)
+        for ib in range(e.shape[1]):
+            y = np.where((e[:, ib] >= lo) & (e[:, ib] <= hi),
+                         e[:, ib] - e_zero, np.nan)
+            if np.isfinite(y).any():
+                ax.plot(kd, y, color=ps.COLOR_SINGLE, lw=0.6, alpha=0.85)
+        ps.add_reference_line(ax, 0.0)
+        if labels:
+            ps.add_sym_labels(ax, kd, labels)
+        else:
+            ax.set_xlim(kd[0], kd[-1])
+            ax.set_xlabel("k distance (1/$\\AA$)")
+        ax.set_ylabel(ylabel)
+        if window:
+            ax.set_ylim(lo - e_zero, hi - e_zero)
+        ps.save_figure(fig, path)
     print(f"figure: {path}")
 
 
@@ -882,7 +884,8 @@ def cmd_soc(args):
                       f"max {r[2]*1000:.2f} meV")
             _plot_spin_pairs(kpts, spin_raw, labels, rows_sp[:6],
                              os.path.join(outdir, "soc_spin_splitting.png"),
-                             cfg.get("name", ""))
+                             cfg.get("name", ""),
+                             lattice=_model_lattice(model))
     except (MissingTransformError, SpinInputError) as exc:
         print(f"  spin-paired analysis skipped: {exc}")
 
@@ -897,65 +900,113 @@ def cmd_soc(args):
     if rows:
         _plot_soc(kpts, E, split, labels, rows[:6], (emin, emax),
                   os.path.join(outdir, "soc_splitting.png"),
-                  cfg.get("name", ""))
+                  cfg.get("name", ""), lattice=_model_lattice(model),
+                  n_electrons=cfg.get("num_electrons"))
     return 0
 
 
-def _plot_spin_pairs(kpts, pairs, labels, rows, path, title=""):
-    import matplotlib
-    matplotlib.use("Agg")
+def _plot_spin_pairs(kpts, pairs, labels, rows, path, title="", lattice=None):
+    """Spin-paired spectral splitting curves in the phonkit PRL style."""
     import matplotlib.pyplot as plt
-    x = np.arange(len(kpts))
-    fig, ax = plt.subplots(figsize=(6.4, 4.0), constrained_layout=True)
-    for i, j, *_ in rows:
-        ks = [p["k"] for p in pairs if (p["i"], p["j"]) == (i, j)]
-        gs = [p["gap"] * 1000 for p in pairs if (p["i"], p["j"]) == (i, j)]
-        ax.plot(ks, gs, ".-", lw=1.1, ms=3, label=f"{i}-{j}")
-    ax.set_xlabel("k index")
-    ax.set_ylabel("spin-paired splitting (meV)")
-    ax.set_title(f"{title}: spin-paired spectral splitting", fontsize=10)
-    ax.legend(fontsize=8, ncol=2, frameon=False)
-    if labels:
-        nseg = (len(kpts) - 1) // (len(labels) - 1)
-        ax.set_xticks([i * nseg for i in range(len(labels))])
-        ax.set_xticklabels(labels)
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
+    kd = ps.kpath_distance(kpts, lattice)
+    with ps.apply_style():
+        fig, ax = plt.subplots(figsize=(10.0 / 2.54, 6.6 / 2.54),
+                               constrained_layout=True)
+        for n, (i, j, *_) in enumerate(rows):
+            sel = [p for p in pairs if (p["i"], p["j"]) == (i, j)]
+            ks = kd[[p["k"] for p in sel]]
+            gs = [p["gap"] * 1000.0 for p in sel]
+            ax.plot(ks, gs, "-o", ms=2.5, lw=0.7, alpha=0.9,
+                    color=ps.PALETTE[n % len(ps.PALETTE)], label=f"{i}-{j}")
+        ps.add_reference_line(ax, 0.0)
+        ax.set_ylabel("spin-paired splitting (meV)")
+        if labels:
+            ps.add_sym_labels(ax, kd, labels)
+        else:
+            ax.set_xlim(kd[0], kd[-1])
+            ax.set_xlabel("k distance (1/$\\AA$)")
+        ax.legend(frameon=True, edgecolor="black", loc="best")
+        if title:
+            ax.set_title(f"{title}: spin-paired spectral splitting",
+                         fontsize=10)
+        ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
 
-def _plot_soc(kpts, E, split, labels, rows, window, path, title=""):
-    import matplotlib
-    matplotlib.use("Agg")
+def _plot_soc(kpts, E, split, labels, rows, window, path, title="",
+              lattice=None, n_electrons=None):
+    """SOC figures in the phonkit PRL style.
+
+    Three panels keep the band gap OUT of the SOC-splitting axis:
+    (a) adjacent splitting on the SOC scale (pairs with max <= 0.5 eV);
+    (b) the largest adjacent pair (the direct band gap, in eV);
+    (c) bands inside the SOC window (valence pair blue, conduction pair red).
+    """
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.4),
-                             constrained_layout=True)
-    x = np.arange(len(kpts))
-    ax = axes[0]
-    for i, j, *_ in rows:
-        ax.plot(x, split[:, i] * 1000, lw=1.2, label=f"{i}-{j}")
-    ax.set_xlabel("k index")
-    ax.set_ylabel("$\\Delta E$ (meV)")
-    ax.set_title("(a) adjacent band splitting", fontsize=10)
-    ax.legend(fontsize=7, ncol=2, frameon=False)
-    ax = axes[1]
-    for b, c in ((rows[0][0], "black"), (rows[0][1], "#c0392b")):
-        y = np.where((E[:, b] >= window[0]) & (E[:, b] <= window[1]),
-                     E[:, b], np.nan)
-        ax.plot(x, y, color=c, lw=1.0, label=f"band {b}")
-    ax.set_xlabel("k index")
-    ax.set_ylabel("E (eV)")
-    ax.set_title("(b) bands in the SOC window", fontsize=10)
-    ax.legend(fontsize=8, frameon=False)
-    if labels:
-        nseg = (len(kpts) - 1) // (len(labels) - 1)
+    kd = ps.kpath_distance(kpts, lattice)
+    soc_rows = [r for r in rows if r[2] <= 0.5]
+    gap_rows = [r for r in rows if r[2] > 0.5]
+    with ps.apply_style():
+        fig, axes = plt.subplots(1, 3, figsize=ps.FIG_3PANEL,
+                                 constrained_layout=True)
+        ax = axes[0]
+        for n, r in enumerate(soc_rows):
+            i, j = int(r[0]), int(r[1])
+            ax.plot(kd, split[:, i] * 1000.0, "-", lw=0.7, alpha=0.9,
+                    color=ps.PALETTE[n % len(ps.PALETTE)], label=f"{i}-{j}")
+        ps.add_reference_line(ax, 0.0)
+        ax.set_ylabel("$\\Delta E_{\\rm adj}$ (meV)")
+        ax.set_title("(a) adjacent splitting (SOC scale)", fontsize=9)
+        if soc_rows:
+            ax.legend(fontsize=7, ncol=2, frameon=True, edgecolor="black",
+                      loc="upper left")
+        ax = axes[1]
+        if gap_rows:
+            i = int(gap_rows[0][0])
+            ax.plot(kd, split[:, i], "-", lw=0.8, color=ps.COLOR_CMP)
+            ax.annotate(f"min {split[:, i].min():.3f} eV",
+                        xy=(kd[int(np.argmin(split[:, i]))],
+                            split[:, i].min()),
+                        xytext=(0.06, 0.25), textcoords="axes fraction",
+                        fontsize=9)
+        ax.set_ylabel("gap (eV)")
+        ax.set_title("(b) largest adjacent pair = gap", fontsize=9)
+        ax = axes[2]
+        in_win = [ib for ib in range(E.shape[1])
+                  if ((E[:, ib] >= window[0]) & (E[:, ib] <= window[1])).any()]
+        for ib in in_win:
+            y = np.where((E[:, ib] >= window[0]) & (E[:, ib] <= window[1]),
+                         E[:, ib], np.nan)
+            ax.plot(kd, y, color=ps.COLOR_SINGLE, lw=0.5, alpha=0.45)
+        pairs = []
+        if n_electrons:
+            ne = int(n_electrons)
+            pairs = [(ne - 2, ne - 1, ps.COLOR_REF, "valence pair"),
+                     (ne, ne + 1, ps.COLOR_CMP, "conduction pair")]
+        elif soc_rows:
+            pairs = [(int(soc_rows[0][0]), int(soc_rows[0][1]),
+                      ps.COLOR_CMP, f"band {int(soc_rows[0][0])}-"
+                                    f"{int(soc_rows[0][1])}")]
+        for i, j, color, lab in pairs:
+            for ib in (i, j):
+                if not (0 <= ib < E.shape[1]):
+                    continue
+                y = np.where((E[:, ib] >= window[0]) & (E[:, ib] <= window[1]),
+                             E[:, ib], np.nan)
+                ax.plot(kd, y, color=color, lw=0.9,
+                        label=lab if ib == i else None)
+        if pairs:
+            ax.legend(fontsize=8, frameon=True, edgecolor="black", loc="best")
+        ax.set_ylabel("E (eV)")
+        ax.set_title("(c) bands in SOC window", fontsize=9)
         for ax in axes:
-            ax.set_xticks([i * nseg for i in range(len(labels))])
-            ax.set_xticklabels(labels)
-    fig.suptitle(f"{title}: SOC-related band splitting "
-                 f"(window {window[0]:.2f}..{window[1]:.2f} eV)", fontsize=11)
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
+            if labels:
+                ps.add_sym_labels(ax, kd, labels)
+            else:
+                ax.set_xlim(kd[0], kd[-1])
+        fig.suptitle(f"{title}: SOC-related band splitting "
+                     f"(window {window[0]:.2f}..{window[1]:.2f} eV)", fontsize=10)
+        ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
 
