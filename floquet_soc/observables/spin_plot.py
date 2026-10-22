@@ -236,7 +236,7 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
     cbar.set_label(colorbar_label, fontsize=ps.FONTS["cbar_spin"],
                    labelpad=4)
     cbar.outline.set_linewidth(1.0)
-    cbar.ax.tick_params(labelsize=ps.FONTS["cbar_tick"], width=1.0)
+    cbar.ax.tick_params(labelsize=ps.FONTS["cbar_spin_tick"], width=1.0)
     if pxy is not None:
         ax._fsoc_cbar = cbar
         ax._fsoc_y = (float(np.min(pxy[:, 1])), float(np.max(pxy[:, 1])))

@@ -7,7 +7,7 @@ Style reference (not imported, kept as documentation):
       ticks 11 pt, legend 11 pt, figure dpi 150;
     - Wong (2011) color-blind-safe palette;
     - single-column square figures (8 cm), 600 dpi, tight bounding box;
-    - dashed Fermi line, dashed vertical high-symmetry lines, 12 pt Γ labels;
+    - dashed Fermi line, dashed vertical high-symmetry lines, 12 pt 螕 labels;
     - band lines lw 0.6, alpha 0.85.
 
 This module only affects presentation.  It contains no physics and is used by
@@ -49,7 +49,8 @@ STYLE = {
 # 8/9/11/12/14/18 pt that looked uneven between different figure types).
 FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10,
              cbar=11, cbar_tick=10,
-             cbar_spin=13)   # spin-texture colorbar labels, one step larger
+             cbar_spin=15,     # spin-texture colorbar labels (user-tuned)
+             cbar_spin_tick=12)  # spin-texture colorbar ticks (tuned with the label)
 
 # Figure policy: no titles/suptitles anywhere in the framework output.
 
@@ -83,12 +84,13 @@ def enforce_style():
     plt.rcParams.update(STYLE)
 
 
-def add_colorbar(fig, mappable, ax, label="", label_fontsize=None, **kw):
+def add_colorbar(fig, mappable, ax, label="", label_fontsize=None,
+                tick_fontsize=None, **kw):
     """Create a colorbar with the global label/tick font sizes."""
     cbar = fig.colorbar(mappable, ax=ax, **kw)
     if label:
         cbar.set_label(label, fontsize=label_fontsize or FONTS["cbar"])
-    cbar.ax.tick_params(labelsize=FONTS["cbar_tick"])
+    cbar.ax.tick_params(labelsize=tick_fontsize or FONTS["cbar_tick"])
     return cbar
 
 
@@ -121,7 +123,7 @@ def sym_positions(kd, labels):
 
 
 def add_sym_labels(ax, kd, labels, fontsize=None):
-    """Dashed vertical high-symmetry lines + Γ labels (phonkit _add_sym_labels)."""
+    """Dashed vertical high-symmetry lines + 螕 labels (phonkit _add_sym_labels)."""
     if fontsize is None:
         fontsize = FONTS["sym"]
     pos = sym_positions(kd, labels)
@@ -141,3 +143,4 @@ def save_figure(fig, path):
     """Save at 600 dpi with a tight box and close the figure."""
     fig.savefig(path, dpi=600, bbox_inches="tight", facecolor="white")
     plt.close(fig)
+
