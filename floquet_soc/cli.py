@@ -1138,45 +1138,113 @@ def cmd_rashba(args):
 
 
 def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
-    """Two-panel (valence / conduction) linear-Rashba fit figure, PRL style."""
+    """Rashba fit figure following the user's rashba_refined_fitting.py style.
+
+    * two stacked panels: CBM pair on top, VBM pair at the bottom (when both);
+    * data: hollow red circles, N_BRANCH points per branch, mirrored to -k;
+    * k.p model: pure blue lines; alpha_R annotation inside the parabola opening;
+    * symmetric -k..+k x axis with anchor/direction labels, y in eV (%.3f);
+    * direction arrows below the axis; saved at 300 dpi like the original.
+    """
     import matplotlib.pyplot as plt
-    F = ps.FONTS
-    n = max(len(results), 1)
-    titles = ["valence pair (VBM-1/VBM)", "conduction pair (CBM/CBM+1)"]
-    with ps.apply_style():
-        fig, axes = plt.subplots(1, n, figsize=(7.0 * n / 2.54, 5.2 / 2.54),
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import FormatStrFormatter
+
+    # rc values copied from the user's original script
+    style = {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Arial"],
+        "mathtext.fontset": "stixsans",
+        "axes.linewidth": 1.2,
+        "xtick.major.size": 4, "xtick.major.width": 1.0,
+        "ytick.major.size": 4, "ytick.major.width": 1.0,
+        "axes.labelsize": 18, "legend.fontsize": 14,
+        "xtick.labelsize": 15, "ytick.labelsize": 15,
+        "figure.dpi": 150,
+    }
+    COLOR_DATA, COLOR_FIT, EDGE = "none", "#0000FF", "#CC0000"
+    N_BRANCH, S_POINT = 25, 28.0
+
+    order = list(range(len(results)))
+    openings = ["up"] * len(results)
+    if len(results) == 2:            # results = [valence, conduction] -> CBM top
+        order = [1, 0]
+        openings = ["up", "down"]
+    with plt.rc_context(style):
+        fig, axes = plt.subplots(len(order), 1,
+                                 figsize=(10.5 / 2.54, 10.0 / 2.54),
                                  constrained_layout=True, squeeze=False)
-        axes = axes[0]
-        for ip, (ax, r) in enumerate(zip(axes, results)):
+        axes = axes[:, 0]
+        for ax, idx, opening in zip(axes, order, openings):
+            r = results[idx]
             k = np.asarray(r["k"], float)
-            for branch, key, color in (("lower", "popt_lower", ps.COLOR_REF),
-                                       ("upper", "popt_upper", ps.COLOR_CMP)):
-                e = np.asarray(r[branch], float)
-                ax.plot(k, e, "o", ms=2.8, mfc="none", mec=color, mew=0.8)
-                if r["status"] == "LINEAR":
-                    kd = np.linspace(-r["kmax"], r["kmax"], 400)
-                    ax.plot(kd, ps_model(r[key], kd), "-", color=color, lw=1.0)
-            txt = (f"$\\alpha_R$ = {r['alpha_r'] * 1000:.1f} meV·Å\n"
-                   f"$k_{{\\max}}$ = {r['kmax']:.3f} 1/Å\n"
-                   f"$R^2_{{\\rm branch}}$ = {r['r2_lower']:.4f} / "
-                   f"{r['r2_upper']:.4f}\n"
-                   f"$R^2_{{\\rm split}}$ = {r['r2_split']:.4f}"
-                   if r["status"] == "LINEAR" else "not linear "
-                   "(no ±α window)")
-            pos = (0.03, 0.97) if r["status"] == "LINEAR" else (0.03, 0.12)
-            ax.text(pos[0], pos[1], txt, transform=ax.transAxes, va="top",
-                    fontsize=F["legend"])
+            kmax = (float(r["kmax"]) if r.get("kmax")
+                    else float(np.max(np.abs(k))))
+            pos = k >= 0
+            kpos = k[pos]
+            k_new = np.linspace(0.0, kmax, N_BRANCH)
+            for branch in ("lower", "upper"):
+                e = np.asarray(r[branch], float)[pos]
+                e_new = np.interp(k_new, kpos, e)
+                ax.scatter(k_new, e_new, s=S_POINT, facecolors=COLOR_DATA,
+                           edgecolors=EDGE, linewidth=1.2, zorder=3)
+                m = k_new > 1e-9
+                ax.scatter(-k_new[m], e_new[m], s=S_POINT,
+                           facecolors=COLOR_DATA, edgecolors=EDGE,
+                           linewidth=1.2, zorder=3)
+            if r["status"] == "LINEAR":
+                kd = np.linspace(-kmax, kmax, 400)
+                for key in ("popt_lower", "popt_upper"):
+                    ax.plot(kd, ps_model(r[key], kd), color=COLOR_FIT,
+                            lw=1.2, zorder=2)
             ax.axvline(0.0, color="black", ls="--", lw=0.4, alpha=0.4)
-            ax.set_xlim(-r.get("kmax") if r.get("kmax") else k.min(),
-                        r.get("kmax") if r.get("kmax") else k.max())
-            ax.set_xticks([k.min(), 0.0, k.max()])
-            ax.set_xticklabels([f"-{dir_label}", anchor_label, dir_label])
-            ax.set_ylabel("Energy (eV)", fontsize=F["label"])
-            ax.set_title(titles[ip] if ip < len(titles) else f"pair {r['i']}-{r['j']}",
-                         fontsize=F["title"])
-        fig.suptitle(f"{title}: linear Rashba fit at {anchor_label}",
-                     fontsize=F["suptitle"])
-        ps.save_figure(fig, path)
+            xlim_half = kmax / 0.75
+            ax.set_xlim(-xlim_half, xlim_half)
+            ax.set_xticks([-xlim_half, 0.0, xlim_half])
+            ax.set_xticklabels(["-" + dir_label, anchor_label, dir_label])
+            ax.set_ylabel("Energy (eV)")
+            ax.yaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+            # data occupies ~60% of the y range, margin biased to the opening
+            e_win = np.concatenate(
+                [np.asarray(r[b], float)[np.abs(k) <= kmax]
+                 for b in ("lower", "upper")])
+            lo, hi = float(e_win.min()), float(e_win.max())
+            span = hi - lo if hi > lo else 1.0
+            margin = span / 0.60 - span
+            if opening == "up":
+                m_top, m_bot = 0.7 * margin, 0.3 * margin
+                leg_anchor, alpha_y = (0.5, 0.78), 0.63
+            else:
+                m_top, m_bot = 0.3 * margin, 0.7 * margin
+                leg_anchor, alpha_y = (0.5, 0.22), 0.37
+            ax.set_ylim(lo - m_bot, hi + m_top)
+            h_data = Line2D([], [], marker="o", markerfacecolor="none",
+                            markeredgecolor=EDGE, markeredgewidth=1.2,
+                            color="none", label="Wannier")
+            h_fit = Line2D([], [], color=COLOR_FIT, lw=1.2, label="k\u00b7p model")
+            if r["status"] == "LINEAR":
+                ax.legend(handles=[h_data, h_fit], loc="center",
+                          bbox_to_anchor=leg_anchor, frameon=False,
+                          fontsize=11)
+                ax.text(0.5, alpha_y,
+                        f"$\\alpha_R$ = {r['alpha_r'] * 1000:.1f} meV\u00b7\u00c5",
+                        transform=ax.transAxes, ha="center", va="center",
+                        fontsize=11)
+            else:
+                ax.legend(handles=[h_data], loc="center",
+                          bbox_to_anchor=leg_anchor, frameon=False,
+                          fontsize=11)
+                ax.text(0.5, alpha_y, "not linear", transform=ax.transAxes,
+                        ha="center", va="center", fontsize=11)
+            # direction arrows below the axis (original script convention)
+            for x0, x1 in ((-0.30, -0.70), (0.30, 0.70)):
+                ax.annotate("", xy=(x1, -0.08), xytext=(x0, -0.08),
+                            xycoords="axes fraction",
+                            textcoords="axes fraction", annotation_clip=False,
+                            arrowprops=dict(arrowstyle="->", color="black",
+                                            lw=1.2, mutation_scale=14))
+        fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+        plt.close(fig)
     print(f"  figure: {path}")
 
 
