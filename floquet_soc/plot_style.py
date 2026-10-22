@@ -33,13 +33,17 @@ STYLE = {
     "xtick.major.width": 1.0,
     "ytick.major.size": 4,
     "ytick.major.width": 1.0,
-    "axes.labelsize": 14,
-    "legend.fontsize": 11,
-    "xtick.labelsize": 11,
-    "ytick.labelsize": 11,
+    "axes.labelsize": 11,
+    "legend.fontsize": 9,
+    "xtick.labelsize": 10,
+    "ytick.labelsize": 10,
     "figure.dpi": 150,
     "savefig.dpi": 600,
 }
+
+# One consistent type scale for every text element (fixes the old mix of
+# 8/9/11/12/14 pt that looked uneven between panels).
+FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10)
 
 # Wong 2011 palette (same constants as phonkit + extended for multi-pair plots)
 COLOR_SINGLE = "#333333"      # single band set (phonkit COLOR_FERMI)
@@ -89,8 +93,10 @@ def sym_positions(kd, labels):
     return kd[pos.astype(int)]
 
 
-def add_sym_labels(ax, kd, labels, fontsize=12):
+def add_sym_labels(ax, kd, labels, fontsize=None):
     """Dashed vertical high-symmetry lines + Γ labels (phonkit _add_sym_labels)."""
+    if fontsize is None:
+        fontsize = FONTS["sym"]
     pos = sym_positions(kd, labels)
     ax.set_xticks(pos)
     ax.set_xticklabels([str(l).replace("GAMMA", "\u0393") for l in labels],

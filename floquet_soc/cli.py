@@ -348,26 +348,32 @@ def cmd_bands(args):
 
 def _plot_bands(kpts, e, labels, path, window=None, lattice=None,
                 e_zero=0.0, ylabel="Energy (eV)"):
-    """Static band structure in the phonkit PRL style (v0.1.2-rc1+)."""
+    """Static band structure in the phonkit PRL style (v0.1.2-rc1+).
+
+    Bands are drawn as continuous lines over the full k path (no NaN masking
+    inside the path, which used to make the curves look broken); the visible
+    energy window only sets the y limits.
+    """
     import matplotlib.pyplot as plt
     kd = ps.kpath_distance(kpts, lattice)
     lo, hi = (window if window else (e.min(), e.max()))
+    ylo, yhi = lo - e_zero, hi - e_zero
+    pad = 0.25 * (yhi - ylo)
     with ps.apply_style():
         fig, ax = plt.subplots(figsize=ps.FIG_SINGLE, constrained_layout=True)
         for ib in range(e.shape[1]):
-            y = np.where((e[:, ib] >= lo) & (e[:, ib] <= hi),
-                         e[:, ib] - e_zero, np.nan)
-            if np.isfinite(y).any():
-                ax.plot(kd, y, color=ps.COLOR_SINGLE, lw=0.6, alpha=0.85)
+            band = e[:, ib] - e_zero
+            if not ((band >= ylo - pad) & (band <= yhi + pad)).any():
+                continue
+            ax.plot(kd, band, color=ps.COLOR_SINGLE, lw=0.6, alpha=0.85)
         ps.add_reference_line(ax, 0.0)
         if labels:
             ps.add_sym_labels(ax, kd, labels)
         else:
             ax.set_xlim(kd[0], kd[-1])
             ax.set_xlabel("k distance (1/$\\AA$)")
-        ax.set_ylabel(ylabel)
-        if window:
-            ax.set_ylim(lo - e_zero, hi - e_zero)
+        ax.set_ylabel(ylabel, fontsize=ps.FONTS["label"])
+        ax.set_ylim(ylo, yhi)
         ps.save_figure(fig, path)
     print(f"figure: {path}")
 
@@ -905,6 +911,7 @@ def _plot_spin_pairs(kpts, rows, labels, path, title="", lattice=None):
     """Spin splitting of the two gap-edge pairs (VBM-1/VBM, CBM/CBM+1)."""
     import matplotlib.pyplot as plt
     kd = ps.kpath_distance(kpts, lattice)
+    F = ps.FONTS
     with ps.apply_style():
         fig, ax = plt.subplots(figsize=(10.0 / 2.54, 5.8 / 2.54),
                                constrained_layout=True)
@@ -914,17 +921,17 @@ def _plot_spin_pairs(kpts, rows, labels, path, title="", lattice=None):
             ax.plot(kd, r["gap"] * 1000.0, "-o", ms=2.5, lw=0.7, alpha=0.9,
                     color=ps.PALETTE[n % len(ps.PALETTE)], label=lab)
         ps.add_reference_line(ax, 0.0)
-        ax.set_ylabel("edge-pair splitting (meV)")
+        ax.set_ylabel("edge-pair splitting (meV)", fontsize=F["label"])
         if labels:
             ps.add_sym_labels(ax, kd, labels)
         else:
             ax.set_xlim(kd[0], kd[-1])
-            ax.set_xlabel("k distance (1/$\\AA$)")
+            ax.set_xlabel("k distance (1/$\\AA$)", fontsize=F["label"])
         ax.legend(frameon=True, edgecolor="black", loc="upper left",
-                  fontsize=9)
+                  fontsize=F["legend"])
         if title:
             ax.set_title(f"{title}: gap-edge spin splitting "
-                         "(VBM-1/VBM, CBM/CBM+1)", fontsize=10)
+                         "(VBM-1/VBM, CBM/CBM+1)", fontsize=F["title"])
         ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
@@ -933,41 +940,52 @@ def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
               edge_pairs=(), edge_rows=()):
     """Gap-edge SOC figures in the phonkit PRL style.
 
-    Only the two gap-edge pairs are shown:
-    (a) bands near the gap (valence pair blue, conduction pair red, others gray);
-    (b) splitting of those two pairs in meV.
+    Only the two gap-edge pairs are shown.  Bands are drawn as CONTINUOUS
+    lines over the whole k path: the visible energy window only sets the y
+    limits (no NaN masking, which used to make the curves look broken).
     """
     import matplotlib.pyplot as plt
     kd = ps.kpath_distance(kpts, lattice)
     colors = [ps.COLOR_REF, ps.COLOR_CMP]
     pair_names = ["valence pair", "conduction pair"]
+    F = ps.FONTS
     vbm = (float(E[:, edge_pairs[0][1]].max()) if edge_pairs else 0.0)
+    # y limits: cover the SOC window AND the full gap-edge bands
+    ylo = window[0] - vbm
+    yhi = window[1] - vbm
+    if edge_pairs:
+        idx = [ib for p in edge_pairs for ib in p]
+        vals = E[:, idx] - vbm
+        ylo = min(ylo, float(vals.min()))
+        yhi = max(yhi, float(vals.max()))
+    pad = 0.05 * max(yhi - ylo, 1e-6)
+    ylo, yhi = ylo - pad, yhi + pad
     with ps.apply_style():
         fig, axes = plt.subplots(1, 2, figsize=ps.FIG_2PANEL,
                                  constrained_layout=True)
         ax = axes[0]
-        in_win = [ib for ib in range(E.shape[1])
-                  if ((E[:, ib] >= window[0]) & (E[:, ib] <= window[1])).any()]
-        for ib in in_win:
-            y = np.where((E[:, ib] >= window[0]) & (E[:, ib] <= window[1]),
-                         E[:, ib] - vbm, np.nan)
-            ax.plot(kd, y, color=ps.COLOR_SINGLE, lw=0.5, alpha=0.45)
+        for ib in range(E.shape[1]):
+            band = E[:, ib] - vbm            # full continuous curve
+            if not ((band >= ylo) & (band <= yhi)).any():
+                continue
+            ax.plot(kd, band, color=ps.COLOR_SINGLE, lw=0.5, alpha=0.45)
         for n, (i, j) in enumerate(edge_pairs):
             color = colors[n % len(colors)]
             for ib in (i, j):
-                y = np.where((E[:, ib] >= window[0]) & (E[:, ib] <= window[1]),
-                             E[:, ib] - vbm, np.nan)
-                ax.plot(kd, y, color=color, lw=0.9,
+                ax.plot(kd, E[:, ib] - vbm, color=color, lw=0.9,
                         label=(pair_names[n] if ib == i and n < len(pair_names)
                                else None))
         if len(edge_pairs) >= 2:
             gap_curve = (E[:, edge_pairs[1][0]] - E[:, edge_pairs[0][1]])
             ax.annotate(f"min direct gap {gap_curve.min():.3f} eV",
-                        xy=(0.05, 0.80), xycoords="axes fraction", fontsize=9)
-        ax.set_ylabel("Energy $-$ $E_{\\rm VBM}$ (eV)")
-        ax.set_title("(a) gap-edge bands", fontsize=9)
+                        xy=(0.03, 0.52), xycoords="axes fraction",
+                        fontsize=F["legend"])
+        ax.set_ylim(ylo, yhi)
+        ax.set_ylabel("Energy $-$ $E_{\\rm VBM}$ (eV)", fontsize=F["label"])
+        ax.set_title("(a) gap-edge bands", fontsize=F["title"])
         if edge_pairs:
-            ax.legend(fontsize=8, frameon=True, edgecolor="black", loc="lower right")
+            ax.legend(fontsize=F["legend"], frameon=True, edgecolor="black",
+                      loc="lower right")
         ax = axes[1]
         for n, r in enumerate(edge_rows):
             lab = (f"{r['i']}-{r['j']}  (max {r['max'] * 1000:.1f}, "
@@ -975,17 +993,19 @@ def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
             ax.plot(kd, r["gap"] * 1000.0, "-", lw=0.8,
                     color=colors[n % len(colors)], label=lab)
         ps.add_reference_line(ax, 0.0)
-        ax.set_ylabel("$\\Delta E$ (meV)")
-        ax.set_title("(b) splitting of VBM-1/VBM & CBM/CBM+1", fontsize=9)
+        ax.set_ylabel("$\\Delta E$ (meV)", fontsize=F["label"])
+        ax.set_title("(b) splitting of VBM-1/VBM & CBM/CBM+1",
+                     fontsize=F["title"])
         if edge_rows:
-            ax.legend(fontsize=8, frameon=True, edgecolor="black",
+            ax.legend(fontsize=F["legend"], frameon=True, edgecolor="black",
                       loc="upper left")
         for ax in axes:
             if labels:
                 ps.add_sym_labels(ax, kd, labels)
             else:
                 ax.set_xlim(kd[0], kd[-1])
-        fig.suptitle(f"{title}: gap-edge SOC splitting", fontsize=10)
+        fig.suptitle(f"{title}: gap-edge SOC splitting",
+                     fontsize=F["suptitle"])
         ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
