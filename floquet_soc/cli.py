@@ -1213,29 +1213,36 @@ def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
             margin = span / 0.60 - span
             if opening == "up":
                 m_top, m_bot = 0.7 * margin, 0.3 * margin
-                leg_anchor, alpha_y = (0.5, 0.78), 0.63
+                leg_anchor = (0.5, 0.78)
             else:
                 m_top, m_bot = 0.3 * margin, 0.7 * margin
-                leg_anchor, alpha_y = (0.5, 0.22), 0.37
+                leg_anchor = (0.5, 0.22)
             ax.set_ylim(lo - m_bot, hi + m_top)
+            # exactly the original script's legend labels/handles
             h_data = Line2D([], [], marker="o", markerfacecolor="none",
                             markeredgecolor=EDGE, markeredgewidth=1.2,
-                            color="none", label="Wannier")
-            h_fit = Line2D([], [], color=COLOR_FIT, lw=1.2, label="k\u00b7p model")
+                            color="none", label="DFT")
+            h_fit = Line2D([], [], color=COLOR_FIT, lw=1.2,
+                           label="k\u00b7p model")
+            handles = [h_data, h_fit] if r["status"] == "LINEAR" else [h_data]
+            leg = ax.legend(handles=handles, loc="center",
+                            bbox_to_anchor=leg_anchor, frameon=False,
+                            fontsize=11)
             if r["status"] == "LINEAR":
-                ax.legend(handles=[h_data, h_fit], loc="center",
-                          bbox_to_anchor=leg_anchor, frameon=False,
-                          fontsize=11)
-                ax.text(0.5, alpha_y,
+                # alpha_R under the legend, left-aligned with its symbol column
+                # (same placement as the original script's place_alpha)
+                fig.canvas.draw()
+                renderer = fig.canvas.get_renderer()
+                bb = leg.get_window_extent(renderer)
+                lines = leg.get_lines()
+                mx = (min(l.get_window_extent(renderer).x0 for l in lines)
+                      if lines else bb.x0)
+                inv = ax.transAxes.inverted()
+                tx, ty = inv.transform((mx, bb.y0))
+                ax.text(tx, ty - 0.018,
                         f"$\\alpha_R$ = {r['alpha_r'] * 1000:.1f} meV\u00b7\u00c5",
-                        transform=ax.transAxes, ha="center", va="center",
-                        fontsize=11)
-            else:
-                ax.legend(handles=[h_data], loc="center",
-                          bbox_to_anchor=leg_anchor, frameon=False,
-                          fontsize=11)
-                ax.text(0.5, alpha_y, "not linear", transform=ax.transAxes,
-                        ha="center", va="center", fontsize=11)
+                        ha="left", va="top", transform=ax.transAxes,
+                        fontsize=11, clip_on=False)
             # direction arrows below the axis (original script convention)
             for x0, x1 in ((-0.30, -0.70), (0.30, 0.70)):
                 ax.annotate("", xy=(x1, -0.08), xytext=(x0, -0.08),
