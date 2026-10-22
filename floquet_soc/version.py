@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Floquet-SOC framework version information."""
-__version__ = "0.1.2-rc1"
+__version__ = "0.1.3-rc1"
 __release__ = ("Benchmarked Wannier-Floquet-SOC research framework - "
                "validated numerical core, material-specific quantitative "
-               "validation required. v0.1.2-rc1 is a figure-style + release "
-               "cleanup update: bands/soc figures use the phonkit PRL style, "
-               "the SOC gap is split from the SOC-scale panels, test-run "
-               "artifacts stay out of outputs/; physics code and numerical "
-               "results are unchanged from v0.1.0-rc1.")
+               "validation required. v0.1.3-rc1 changes the SOC splitting "
+               "definition for non-centrosymmetric systems: only the two "
+               "gap-edge pairs (VBM-1/VBM and CBM/CBM+1) are reported, with "
+               "PRL-style two-panel figures; physics code outside the SOC "
+               "observable/CLI reporting path is unchanged.")

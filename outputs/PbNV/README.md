@@ -14,7 +14,7 @@ k 网格：K-spacing=0.01（单位 2π/Å，vaspkit 约定），`n_i=round(|b_i|
 | bands.npz/.png | 静态能带（Γ-X-S-Y-Γ，81 k，156 bands） |
 | spin_static.npz/.png | 带 111 静态自旋纹理（S_z 畴结构） |
 | spin_floquet.npz/.png | 静态/Floquet/ΔS 三联图；键含 S_bar_matched、purity |
-| soc_splitting.npz/.png、soc_spin_splitting.png | SOC 相关分裂；自旋配对 110-111 max 29.98 meV，112-113 max 103.28 meV |
+| soc_splitting.npz/.png、soc_spin_splitting.png | **gap-edge 两对**的 SOC 相关分裂（v0.1.3-rc1 起）：VBM-1/VBM = 110-111 max 29.98 meV（median 0.51），CBM/CBM+1 = 112-113 max 107.66 meV（median 0.58）；`edge_pair_rows`/`spin_pair_rows` 已写入 npz |
 | pst.npz/.png | PST：M=(0.9570,0.0401,0.0029)，轴≈(0.0090,0.0104,0.9999)，collinearity=0.9570
 | scan.npz/.png、converge.npz/.png | Stage D 扫描/收敛（PASS） |
 

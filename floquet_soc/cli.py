@@ -38,7 +38,8 @@ from .observables.spin_texture import (spin_texture,
 from .observables.pst import pst_collinearity
 from .observables.spectral import spectral_function
 from .observables.soc_splitting import (adjacent_splitting,
-    spin_paired_splitting, fit_linear_model, soc_off_difference)
+    spin_paired_splitting, gap_edge_pairs, edge_pair_splitting,
+    fit_linear_model, soc_off_difference)
 from .observables.pst import (analyse_texture, pst_change,
                               gauge_invariance_test)
 from .observables.spin_plot import (plot_spin_texture_2d,
@@ -830,182 +831,161 @@ def cmd_soc(args):
         print(f"  -> {npz}")
         return 0
     split = adjacent_splitting(E)
-    win = (E[:, :-1] >= emin) & (E[:, :-1] <= emax)
-    pairs = [(i, i + 1) for i in range(E.shape[1] - 1) if win[:, i].any()]
-    print(f"soc: {model.nw} bands, {len(kpts)} k-points, "
-          f"window [{emin:.2f},{emax:.2f}] eV, {len(pairs)} adjacent pairs")
     outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"))
     os.makedirs(outdir, exist_ok=True)
-    rows = []
-    for (i, j) in pairs:
-        d = split[:, i]
-        rows.append((i, j, float(d.max()), float(d.min()),
-                     float(d[np.argmax(d)])))
-    rows.sort(key=lambda r: -r[2])
-    if not rows:
-        print("  no adjacent band pair inside the window "
-              "(metallic window may need adjusting via cfg['soc'])")
-    print(f"  largest adjacent splittings:")
-    for r in rows[:6]:
-        print(f"    bands {r[0]}-{r[1]}: max {r[2]*1000:.2f} meV, "
-              f"min {r[3]*1000:.2f} meV")
-    # ---- spin-paired (spin-split) analysis, when spin operators are available
-    spin_pairs = []
-    spin_raw = None
+    ne = cfg.get("num_electrons")
+    edge_pairs = gap_edge_pairs(ne, model.nw) if ne else []
+    print(f"soc: {model.nw} bands, {len(kpts)} k-points, "
+          f"window [{emin:.2f},{emax:.2f}] eV; "
+          f"edge pairs (0-based) = {edge_pairs} "
+          f"[VBM-1/VBM, CBM/CBM+1]")
+    if not edge_pairs:
+        # no num_electrons (e.g. analytic models): keep a general fallback over
+        # the adjacent pairs inside the SOC window
+        win = (E[:, :-1] >= emin) & (E[:, :-1] <= emax)
+        edge_pairs = [(i, i + 1) for i in range(E.shape[1] - 1)
+                      if win[:, i].any()][:6]
+        print("  num_electrons missing -> fallback to adjacent pairs in window: "
+              f"{edge_pairs}")
+    edge_adj = edge_pair_splitting(E, edge_pairs) if edge_pairs else []
+    for r in edge_adj:
+        print(f"    bands {r['i']}-{r['j']}: adjacent splitting "
+              f"max {r['max']*1000:.2f} meV, median {r['median']*1000:.2f} meV")
+    # ---- spin splitting of the two gap-edge pairs only (VBM-1/VBM, CBM/CBM+1)
+    edge_spin = []
     try:
         spin = load_spin_for_model(cfg, model)
         spin_at_k = spin.get("spin_at_k")
         ops = spin.get("ops")
-        if spin_at_k is not None or ops is not None:
+        if (spin_at_k is not None or ops is not None) and edge_pairs:
             S = np.empty((len(kpts), model.nw, 3))
             for ik, k in enumerate(kpts):
                 ops_k = spin_at_k(k) if spin_at_k is not None else ops
                 S[ik] = spin_texture(model.Hk(k), ops_k)["spins"]
-            spin_raw = spin_paired_splitting(
-                E, S, emin=emin, emax=emax, max_energy_gap=args.max_gap)
-            agg = {}
-            for pr in spin_raw:
-                if pr["j"] != pr["i"] + 1:   # keep adjacent (spin-split) pairs
-                    continue
-                agg.setdefault((pr["i"], pr["j"]), []).append(
-                    (pr["k"], pr["gap"], pr["spin_antiparallel"]))
-            rows_sp = []
-            for (i, j), vals in agg.items():
-                gaps = np.array([v[1] for v in vals])
-                rows_sp.append((i, j, float(gaps.max()),
-                                float(np.median(gaps)), len(vals)))
-            rows_sp.sort(key=lambda r: -r[3])
-            spin_pairs = rows_sp
-            print("  spin-related spectral splittings (spin-paired pairs; "
-                  "this is a spectral splitting, not a calibrated SOC "
-                  "constant):")
-            for r in rows_sp[:6]:
-                print(f"    bands {r[0]}-{r[1]}: median {r[3]*1000:.2f} meV, "
-                      f"max {r[2]*1000:.2f} meV")
-            _plot_spin_pairs(kpts, spin_raw, labels, rows_sp[:6],
+            edge_spin = edge_pair_splitting(E, edge_pairs, spins=S)
+            print("  edge-pair spin splittings (VBM-1/VBM, CBM/CBM+1; "
+                  "spectral splitting, not a calibrated SOC constant):")
+            for r in edge_spin:
+                print(f"    bands {r['i']}-{r['j']}: max {r['max']*1000:.2f} meV, "
+                      f"median {r['median']*1000:.2f} meV, "
+                      f"spin-antiparallel median "
+                      f"{r['spin_antiparallel_median']:.3f}")
+            _plot_spin_pairs(kpts, edge_spin, labels,
                              os.path.join(outdir, "soc_spin_splitting.png"),
                              cfg.get("name", ""),
                              lattice=_model_lattice(model))
     except (MissingTransformError, SpinInputError) as exc:
-        print(f"  spin-paired analysis skipped: {exc}")
+        print(f"  spin splitting skipped: {exc}")
 
     npz = os.path.join(outdir, "soc_splitting.npz")
     save = dict(kpts=kpts, energies=E, split=split,
                 labels=np.array(labels if labels else []),
                 window=np.array([emin, emax]))
-    if spin_pairs:
-        save["spin_pair_rows"] = np.array(spin_pairs)
+    if edge_pairs:
+        save["edge_pairs"] = np.array(edge_pairs)
+        save["edge_pair_split"] = np.stack(
+            [r["gap"] for r in edge_adj], axis=1)
+        save["edge_pair_rows"] = np.array(
+            [(r["i"], r["j"], r["max"], r["median"]) for r in edge_adj])
+    if edge_spin:
+        save["spin_pair_rows"] = np.array(
+            [(r["i"], r["j"], r["max"], r["median"], len(kpts))
+             for r in edge_spin])
     np.savez(npz, **save)
     print(f"  -> {npz}")
-    if rows:
-        _plot_soc(kpts, E, split, labels, rows[:6], (emin, emax),
+    if edge_adj:
+        _plot_soc(kpts, E, labels, (emin, emax),
                   os.path.join(outdir, "soc_splitting.png"),
                   cfg.get("name", ""), lattice=_model_lattice(model),
-                  n_electrons=cfg.get("num_electrons"))
+                  edge_pairs=edge_pairs, edge_rows=edge_adj)
     return 0
 
 
-def _plot_spin_pairs(kpts, pairs, labels, rows, path, title="", lattice=None):
-    """Spin-paired spectral splitting curves in the phonkit PRL style."""
+def _plot_spin_pairs(kpts, rows, labels, path, title="", lattice=None):
+    """Spin splitting of the two gap-edge pairs (VBM-1/VBM, CBM/CBM+1)."""
     import matplotlib.pyplot as plt
     kd = ps.kpath_distance(kpts, lattice)
     with ps.apply_style():
-        fig, ax = plt.subplots(figsize=(10.0 / 2.54, 6.6 / 2.54),
+        fig, ax = plt.subplots(figsize=(10.0 / 2.54, 5.8 / 2.54),
                                constrained_layout=True)
-        for n, (i, j, *_) in enumerate(rows):
-            sel = [p for p in pairs if (p["i"], p["j"]) == (i, j)]
-            ks = kd[[p["k"] for p in sel]]
-            gs = [p["gap"] * 1000.0 for p in sel]
-            ax.plot(ks, gs, "-o", ms=2.5, lw=0.7, alpha=0.9,
-                    color=ps.PALETTE[n % len(ps.PALETTE)], label=f"{i}-{j}")
+        for n, r in enumerate(rows):
+            lab = (f"{r['i']}-{r['j']}  (max {r['max'] * 1000:.1f}, "
+                   f"med {r['median'] * 1000:.2f})")
+            ax.plot(kd, r["gap"] * 1000.0, "-o", ms=2.5, lw=0.7, alpha=0.9,
+                    color=ps.PALETTE[n % len(ps.PALETTE)], label=lab)
         ps.add_reference_line(ax, 0.0)
-        ax.set_ylabel("spin-paired splitting (meV)")
+        ax.set_ylabel("edge-pair splitting (meV)")
         if labels:
             ps.add_sym_labels(ax, kd, labels)
         else:
             ax.set_xlim(kd[0], kd[-1])
             ax.set_xlabel("k distance (1/$\\AA$)")
-        ax.legend(frameon=True, edgecolor="black", loc="best")
+        ax.legend(frameon=True, edgecolor="black", loc="upper left",
+                  fontsize=9)
         if title:
-            ax.set_title(f"{title}: spin-paired spectral splitting",
-                         fontsize=10)
+            ax.set_title(f"{title}: gap-edge spin splitting "
+                         "(VBM-1/VBM, CBM/CBM+1)", fontsize=10)
         ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
 
-def _plot_soc(kpts, E, split, labels, rows, window, path, title="",
-              lattice=None, n_electrons=None):
-    """SOC figures in the phonkit PRL style.
+def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
+              edge_pairs=(), edge_rows=()):
+    """Gap-edge SOC figures in the phonkit PRL style.
 
-    Three panels keep the band gap OUT of the SOC-splitting axis:
-    (a) adjacent splitting on the SOC scale (pairs with max <= 0.5 eV);
-    (b) the largest adjacent pair (the direct band gap, in eV);
-    (c) bands inside the SOC window (valence pair blue, conduction pair red).
+    Only the two gap-edge pairs are shown:
+    (a) bands near the gap (valence pair blue, conduction pair red, others gray);
+    (b) splitting of those two pairs in meV.
     """
     import matplotlib.pyplot as plt
     kd = ps.kpath_distance(kpts, lattice)
-    soc_rows = [r for r in rows if r[2] <= 0.5]
-    gap_rows = [r for r in rows if r[2] > 0.5]
+    colors = [ps.COLOR_REF, ps.COLOR_CMP]
+    pair_names = ["valence pair", "conduction pair"]
+    vbm = (float(E[:, edge_pairs[0][1]].max()) if edge_pairs else 0.0)
     with ps.apply_style():
-        fig, axes = plt.subplots(1, 3, figsize=ps.FIG_3PANEL,
+        fig, axes = plt.subplots(1, 2, figsize=ps.FIG_2PANEL,
                                  constrained_layout=True)
         ax = axes[0]
-        for n, r in enumerate(soc_rows):
-            i, j = int(r[0]), int(r[1])
-            ax.plot(kd, split[:, i] * 1000.0, "-", lw=0.7, alpha=0.9,
-                    color=ps.PALETTE[n % len(ps.PALETTE)], label=f"{i}-{j}")
-        ps.add_reference_line(ax, 0.0)
-        ax.set_ylabel("$\\Delta E_{\\rm adj}$ (meV)")
-        ax.set_title("(a) adjacent splitting (SOC scale)", fontsize=9)
-        if soc_rows:
-            ax.legend(fontsize=7, ncol=2, frameon=True, edgecolor="black",
-                      loc="upper left")
-        ax = axes[1]
-        if gap_rows:
-            i = int(gap_rows[0][0])
-            ax.plot(kd, split[:, i], "-", lw=0.8, color=ps.COLOR_CMP)
-            ax.annotate(f"min {split[:, i].min():.3f} eV",
-                        xy=(kd[int(np.argmin(split[:, i]))],
-                            split[:, i].min()),
-                        xytext=(0.06, 0.25), textcoords="axes fraction",
-                        fontsize=9)
-        ax.set_ylabel("gap (eV)")
-        ax.set_title("(b) largest adjacent pair = gap", fontsize=9)
-        ax = axes[2]
         in_win = [ib for ib in range(E.shape[1])
                   if ((E[:, ib] >= window[0]) & (E[:, ib] <= window[1])).any()]
         for ib in in_win:
             y = np.where((E[:, ib] >= window[0]) & (E[:, ib] <= window[1]),
-                         E[:, ib], np.nan)
+                         E[:, ib] - vbm, np.nan)
             ax.plot(kd, y, color=ps.COLOR_SINGLE, lw=0.5, alpha=0.45)
-        pairs = []
-        if n_electrons:
-            ne = int(n_electrons)
-            pairs = [(ne - 2, ne - 1, ps.COLOR_REF, "valence pair"),
-                     (ne, ne + 1, ps.COLOR_CMP, "conduction pair")]
-        elif soc_rows:
-            pairs = [(int(soc_rows[0][0]), int(soc_rows[0][1]),
-                      ps.COLOR_CMP, f"band {int(soc_rows[0][0])}-"
-                                    f"{int(soc_rows[0][1])}")]
-        for i, j, color, lab in pairs:
+        for n, (i, j) in enumerate(edge_pairs):
+            color = colors[n % len(colors)]
             for ib in (i, j):
-                if not (0 <= ib < E.shape[1]):
-                    continue
                 y = np.where((E[:, ib] >= window[0]) & (E[:, ib] <= window[1]),
-                             E[:, ib], np.nan)
+                             E[:, ib] - vbm, np.nan)
                 ax.plot(kd, y, color=color, lw=0.9,
-                        label=lab if ib == i else None)
-        if pairs:
-            ax.legend(fontsize=8, frameon=True, edgecolor="black", loc="best")
-        ax.set_ylabel("E (eV)")
-        ax.set_title("(c) bands in SOC window", fontsize=9)
+                        label=(pair_names[n] if ib == i and n < len(pair_names)
+                               else None))
+        if len(edge_pairs) >= 2:
+            gap_curve = (E[:, edge_pairs[1][0]] - E[:, edge_pairs[0][1]])
+            ax.annotate(f"min direct gap {gap_curve.min():.3f} eV",
+                        xy=(0.05, 0.80), xycoords="axes fraction", fontsize=9)
+        ax.set_ylabel("Energy $-$ $E_{\\rm VBM}$ (eV)")
+        ax.set_title("(a) gap-edge bands", fontsize=9)
+        if edge_pairs:
+            ax.legend(fontsize=8, frameon=True, edgecolor="black", loc="lower right")
+        ax = axes[1]
+        for n, r in enumerate(edge_rows):
+            lab = (f"{r['i']}-{r['j']}  (max {r['max'] * 1000:.1f}, "
+                   f"med {r['median'] * 1000:.2f})")
+            ax.plot(kd, r["gap"] * 1000.0, "-", lw=0.8,
+                    color=colors[n % len(colors)], label=lab)
+        ps.add_reference_line(ax, 0.0)
+        ax.set_ylabel("$\\Delta E$ (meV)")
+        ax.set_title("(b) splitting of VBM-1/VBM & CBM/CBM+1", fontsize=9)
+        if edge_rows:
+            ax.legend(fontsize=8, frameon=True, edgecolor="black",
+                      loc="upper left")
         for ax in axes:
             if labels:
                 ps.add_sym_labels(ax, kd, labels)
             else:
                 ax.set_xlim(kd[0], kd[-1])
-        fig.suptitle(f"{title}: SOC-related band splitting "
-                     f"(window {window[0]:.2f}..{window[1]:.2f} eV)", fontsize=10)
+        fig.suptitle(f"{title}: gap-edge SOC splitting", fontsize=10)
         ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
@@ -1572,3 +1552,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+

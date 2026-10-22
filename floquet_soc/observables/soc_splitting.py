@@ -191,3 +191,68 @@ def soc_off_difference(scalar_config, soc_config):
     return dict(status="OK",
                 reason="same Wannier basis: H(lambda)=H_scalar+lambda*H_SOC "
                        "may be constructed")
+
+
+# ------------------------------------------------------- gap-edge pairs
+def gap_edge_pairs(num_electrons, num_wann):
+    """0-based band pairs that straddle the band gap.
+
+    For ``num_electrons`` filled spinor bands the physically relevant SOC
+    splittings near the gap are only:
+
+    * valence pair  ``(VBM-1, VBM)``   = ``(ne-2, ne-1)``;
+    * conduction pair ``(CBM, CBM+1)`` = ``(ne, ne+1)``.
+
+    Returns the list of pairs that exist in the model (0 <= index < num_wann).
+    """
+    ne = int(num_electrons)
+    nw = int(num_wann)
+    pairs = []
+    if 0 <= ne - 2 and ne - 1 < nw:
+        pairs.append((ne - 2, ne - 1))
+    if 0 <= ne and ne + 1 < nw:
+        pairs.append((ne, ne + 1))
+    return pairs
+
+
+def edge_pair_splitting(energies, pairs, spins=None):
+    """Per-k spectral splitting of explicitly chosen band pairs.
+
+    Unlike :func:`spin_paired_splitting` (which scans/greedily pairs adjacent
+    bands), this evaluates exactly the requested ``(i, j)`` pairs, e.g. the two
+    gap-edge pairs ``(VBM-1, VBM)`` and ``(CBM, CBM+1)``.
+
+    Parameters
+    ----------
+    energies : (nk, nb) band energies
+    pairs : iterable of (i, j) 0-based band indices
+    spins : optional (nk, nb, 3) spin expectation values (Pauli units)
+
+    Returns
+    -------
+    list of dict, one per pair:
+        i, j, gap (nk,), max, min, median, k_argmax;
+        if spins is given: spin_cos (nk,), spin_antiparallel (nk,),
+        spin_antiparallel_median.
+    """
+    E = np.atleast_2d(np.asarray(energies, float))
+    S = None if spins is None else np.asarray(spins, float)
+    out = []
+    for (i, j) in pairs:
+        i, j = int(i), int(j)
+        if not (0 <= i < E.shape[1] and 0 <= j < E.shape[1]):
+            continue
+        gap = E[:, j] - E[:, i]
+        rec = dict(i=i, j=j, gap=gap, max=float(gap.max()),
+                   min=float(gap.min()), median=float(np.median(gap)),
+                   k_argmax=int(np.argmax(gap)))
+        if S is not None:
+            na = np.linalg.norm(S[:, i], axis=1)
+            nb = np.linalg.norm(S[:, j], axis=1)
+            cos = np.einsum("ia,ia->i", S[:, i], S[:, j]) / np.maximum(
+                na * nb, 1e-12)
+            rec["spin_cos"] = cos
+            rec["spin_antiparallel"] = -cos
+            rec["spin_antiparallel_median"] = float(np.median(-cos))
+        out.append(rec)
+    return out

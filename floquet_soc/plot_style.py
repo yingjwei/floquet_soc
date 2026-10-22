@@ -50,6 +50,7 @@ PALETTE = ["#0072B2", "#D55E00", "#009E73", "#CC79A7",
            "#E69F00", "#56B4E9", "#F0E442", "#000000"]
 
 FIG_SINGLE = (8.0 / 2.54, 8.0 / 2.54)        # PRL single column, square
+FIG_2PANEL = (13.0 / 2.54, 5.2 / 2.54)       # 2 panels in a row
 FIG_3PANEL = (16.0 / 2.54, 5.0 / 2.54)       # 3 panels in a row (wide)
 
 
