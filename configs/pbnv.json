@@ -139,6 +139,17 @@
     "dk": 0.01,
     "kind": "auto-2pi-per-A"
   },
+  "rashba_fit": {
+    "anchor": "Y",
+    "direction": "Γ",
+    "nk": 161,
+    "kmax": 0.12,
+    "kmin": 0.02,
+    "step": 0.005,
+    "r2_thr": 0.99,
+    "alpha_ratio_thr": 0.3,
+    "split_r2_thr": 0.99
+  },
   "jobs": 8,
   "system": {
     "type": "noncentrosymmetric_soc",

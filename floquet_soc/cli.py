@@ -40,6 +40,7 @@ from .observables.spectral import spectral_function
 from .observables.soc_splitting import (adjacent_splitting,
     spin_paired_splitting, gap_edge_pairs, edge_pair_splitting,
     fit_linear_model, soc_off_difference)
+from .observables.rashba_fit import fit_gap_edge_pair
 from .observables.pst import (analyse_texture, pst_change,
                               gauge_invariance_test)
 from .observables.spin_plot import (plot_spin_texture_2d,
@@ -1010,6 +1011,182 @@ def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
     print(f"  figure: {path}")
 
 
+# ---------------------------------------------------------------- rashba fit
+def _reciprocal_basis(lattice):
+    """Reciprocal basis rows b1,b2,b3 (1/Angstrom) for a row-vector lattice."""
+    A = np.asarray(lattice, float)
+    return 2.0 * np.pi * np.linalg.inv(A).T
+
+
+def _resolve_rashba_anchor(cfg):
+    """Resolve (anchor_frac, direction_frac, anchor_label, direction_label)."""
+    rf = cfg.get("rashba_fit") or {}
+    kpath = cfg.get("kpath") or []
+    labels = [str(p[0]).replace("GAMMA", "\u0393") for p in kpath]
+    nodes = [np.asarray(p[1], float) for p in kpath]
+    anchor = str(rf.get("anchor", labels[0] if labels else "\u0393"))
+    anchor = anchor.replace("GAMMA", "\u0393")
+    ia = labels.index(anchor) if anchor in labels else 0
+    direction = rf.get("direction")
+    if isinstance(direction, str):
+        dl = direction.replace("GAMMA", "\u0393")
+        if dl not in labels:
+            raise SystemExit(
+                f"rashba_fit: direction label {direction!r} is not on kpath")
+        d_frac = nodes[labels.index(dl)] - nodes[ia]
+        dir_label = dl
+    elif direction is not None:
+        d_frac = np.asarray(direction, float)
+        dir_label = str(rf.get("direction_label", ""))
+    else:
+        ia2 = (ia + 1) % len(nodes)
+        d_frac = nodes[ia2] - nodes[ia]
+        dir_label = labels[ia2]
+    return nodes[ia], d_frac, labels[ia], dir_label
+
+
+def cmd_rashba(args):
+    """Linear Rashba fit of the gap-edge pairs along a line through an anchor.
+
+    Model (same as the user's ``rashba_refined_fitting.py``):
+        E(k) = a·k² + E0 + α·|k|,   k measured from the high-symmetry anchor.
+    The fit window grows while both branches keep R² >= r2_thr and the two
+    fitted |α| stay consistent; α_R = (|α_lower|+|α_upper|)/2 in eV·Å.
+    Config section ``rashba_fit``: anchor, direction (label or vector),
+    nk, kmax, kmin, step, r2_thr, alpha_ratio_thr.
+    """
+    cfg = load_config(args.config)
+    model = build_model(cfg)
+    name = cfg.get("name", "material")
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    os.makedirs(outdir, exist_ok=True)
+    rf = dict(cfg.get("rashba_fit") or {})
+    ne = cfg.get("num_electrons")
+    pairs = gap_edge_pairs(ne, model.nw) if ne else []
+    if not pairs:
+        pairs = [(0, 1)]
+        print("rashba: num_electrons missing -> fitting the lowest adjacent pair")
+    nk = int(rf.get("nk", 161))
+    kmax = float(rf.get("kmax", 0.15))
+    kmin = float(rf.get("kmin", 0.03))
+    step = float(rf.get("step", 0.005))
+    r2_thr = float(rf.get("r2_thr", 0.999))
+    ratio_thr = float(rf.get("alpha_ratio_thr", 0.15))
+    split_thr = float(rf.get("split_r2_thr", 0.99))
+    lattice = _model_lattice(model)
+    t = np.linspace(-kmax, kmax, nk)
+    if lattice is None:
+        anchor_label, dir_label = "\u0393", "k"
+        kpts = np.column_stack([t, np.zeros_like(t), np.zeros_like(t)])
+    else:
+        a_frac, d_frac, anchor_label, dir_label = _resolve_rashba_anchor(cfg)
+        B = _reciprocal_basis(lattice)
+        d_cart = np.asarray(d_frac, float) @ B
+        nd = float(np.linalg.norm(d_cart))
+        if nd < 1e-12:
+            raise SystemExit("rashba_fit: direction vector is zero")
+        d_hat = d_cart / nd
+        kcart = np.asarray(a_frac, float) @ B + t[:, None] * d_hat[None, :]
+        kpts = kcart @ np.linalg.inv(B)
+    E = model.static_bands(kpts)
+    print(f"rashba: anchor {anchor_label}, direction {dir_label}, "
+          f"k = [-{kmax:.3f}, +{kmax:.3f}] 1/A ({nk} points), pairs = {pairs}")
+    results = []
+    for (i, j) in pairs:
+        r = fit_gap_edge_pair(t, np.stack([E[:, i], E[:, j]], axis=0),
+                              kmin=kmin, kmax_max=kmax, step=step,
+                              r2_thr=r2_thr, alpha_ratio_thr=ratio_thr,
+                              split_r2_thr=split_thr)
+        r.update(dict(i=int(i), j=int(j)))
+        results.append(r)
+        if r["status"] == "LINEAR":
+            print(f"  pair {i}-{j}: LINEAR  alpha_R = "
+                  f"{r['alpha_r'] * 1000:.1f} meV*A ({r['alpha_r']:.4f} eV*A), "
+                  f"k_max = {r['kmax']:.3f} 1/A, "
+                  f"R2(branch) = {r['r2_lower']:.5f}/{r['r2_upper']:.5f}, "
+                  f"R2(splitting) = {r['r2_split']:.5f}")
+        else:
+            print(f"  pair {i}-{j}: NOT_LINEAR (no window satisfies "
+                  f"branch R2 >= {r2_thr}, opposite-sign alpha, "
+                  f"|alpha| ratio <= {ratio_thr}, splitting R2 >= {split_thr})")
+    npz = os.path.join(outdir, "rashba_fit.npz")
+    save = dict(k=t, anchor=np.array([anchor_label]),
+                direction=np.array([dir_label]),
+                pairs=np.array(pairs, dtype=int),
+                alpha_r=np.array([r["alpha_r"] if r["alpha_r"] is not None
+                                  else np.nan for r in results]),
+                kmax=np.array([r["kmax"] if r["kmax"] is not None
+                               else np.nan for r in results]),
+                alpha_from_split=np.array(
+                    [r.get("alpha_from_split", np.nan) if r["status"] == "LINEAR"
+                     else np.nan for r in results]),
+                r2_split=np.array(
+                    [r.get("r2_split", np.nan) if r["status"] == "LINEAR"
+                     else np.nan for r in results]),
+                status=np.array([r["status"] for r in results]))
+    for n, r in enumerate(results):
+        save[f"E_lower_{n}"] = r["lower"]
+        save[f"E_upper_{n}"] = r["upper"]
+        if r["status"] == "LINEAR":
+            save[f"popt_lower_{n}"] = r["popt_lower"]
+            save[f"popt_upper_{n}"] = r["popt_upper"]
+    np.savez(npz, **save)
+    print(f"  -> {npz}")
+    _plot_rashba_fit(t, results, anchor_label, dir_label, name,
+                     os.path.join(outdir, "rashba_fit.png"))
+    return 0
+
+
+def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
+    """Two-panel (valence / conduction) linear-Rashba fit figure, PRL style."""
+    import matplotlib.pyplot as plt
+    F = ps.FONTS
+    n = max(len(results), 1)
+    titles = ["valence pair (VBM-1/VBM)", "conduction pair (CBM/CBM+1)"]
+    with ps.apply_style():
+        fig, axes = plt.subplots(1, n, figsize=(7.0 * n / 2.54, 5.2 / 2.54),
+                                 constrained_layout=True, squeeze=False)
+        axes = axes[0]
+        for ip, (ax, r) in enumerate(zip(axes, results)):
+            k = np.asarray(r["k"], float)
+            for branch, key, color in (("lower", "popt_lower", ps.COLOR_REF),
+                                       ("upper", "popt_upper", ps.COLOR_CMP)):
+                e = np.asarray(r[branch], float)
+                ax.plot(k, e, "o", ms=2.8, mfc="none", mec=color, mew=0.8)
+                if r["status"] == "LINEAR":
+                    kd = np.linspace(-r["kmax"], r["kmax"], 400)
+                    ax.plot(kd, ps_model(r[key], kd), "-", color=color, lw=1.0)
+            txt = (f"$\\alpha_R$ = {r['alpha_r'] * 1000:.1f} meV·Å\n"
+                   f"$k_{{\\max}}$ = {r['kmax']:.3f} 1/Å\n"
+                   f"$R^2_{{\\rm branch}}$ = {r['r2_lower']:.4f} / "
+                   f"{r['r2_upper']:.4f}\n"
+                   f"$R^2_{{\\rm split}}$ = {r['r2_split']:.4f}"
+                   if r["status"] == "LINEAR" else "not linear "
+                   "(no ±α window)")
+            pos = (0.03, 0.97) if r["status"] == "LINEAR" else (0.03, 0.12)
+            ax.text(pos[0], pos[1], txt, transform=ax.transAxes, va="top",
+                    fontsize=F["legend"])
+            ax.axvline(0.0, color="black", ls="--", lw=0.4, alpha=0.4)
+            ax.set_xlim(-r.get("kmax") if r.get("kmax") else k.min(),
+                        r.get("kmax") if r.get("kmax") else k.max())
+            ax.set_xticks([k.min(), 0.0, k.max()])
+            ax.set_xticklabels([f"-{dir_label}", anchor_label, dir_label])
+            ax.set_ylabel("Energy (eV)", fontsize=F["label"])
+            ax.set_title(titles[ip] if ip < len(titles) else f"pair {r['i']}-{r['j']}",
+                         fontsize=F["title"])
+        fig.suptitle(f"{title}: linear Rashba fit at {anchor_label}",
+                     fontsize=F["suptitle"])
+        ps.save_figure(fig, path)
+    print(f"  figure: {path}")
+
+
+def ps_model(popt, k):
+    """Local helper: E(k)=a k² + E0 + α|k| for plotting (kept in cli)."""
+    a, e0, alpha = popt
+    k = np.asarray(k, float)
+    return a * k * k + e0 + alpha * np.abs(k)
+
+
 # ------------------------------------------------------------------ pst
 def _pst_not_applicable(args, cfg):
     """Pt (PT-symmetric): single-band PST is gauge dependent -> NOT_APPLICABLE."""
@@ -1429,6 +1606,7 @@ STATUS = [
     ("observables/floquet_spin.py", "periodic-averaged spin + spin-resolved spectra", "stage B, benchmarked (Rashba)"),
     ("observables/soc_splitting.py", "SOC splitting / effective-term fitting", "stage C, benchmarked (Rashba)"),
     ("observables/pst.py", "PST collinearity / axis / rotation analysis", "stage C, benchmarked (Rashba/RD)"),
+    ("observables/rashba_fit.py", "linear Rashba fit of gap-edge pairs (alpha_R)", "ported from user script; model-level"),
     ("workflows/scan.py", "drive-parameter scans (hw/gamma)", "stage D, implemented + benchmarked (Rashba)"),
     ("workflows/converge.py", "n_step / m_sp convergence", "stage D, implemented + benchmarked (Rashba/PbNV)"),
     ("benchmarks/pt.py", "Benchmark 7: fcc Pt (18 Wannier, chk+eig input)", "stage D, PASS/WARN report"),
@@ -1531,6 +1709,12 @@ def build_parser():
                      help="k-point worker processes (default: config 'jobs')")
     pst.add_argument("--outdir", default=None)
     pst.set_defaults(func=cmd_pst)
+
+    rf = sub.add_parser("rashba",
+                        help="linear Rashba fit of the gap-edge band pairs")
+    rf.add_argument("--config", required=True)
+    rf.add_argument("--outdir", default=None)
+    rf.set_defaults(func=cmd_rashba)
 
     scan = sub.add_parser("scan", help="drive-parameter scan (stage D)")
     scan.add_argument("--config", required=True)

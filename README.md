@@ -59,6 +59,9 @@ python floquet.py soc --config configs/pbnv.json --nk 20
 python floquet.py pst --config configs/pbnv.json
 python floquet.py soc --config configs/pt.json --nk 10
 
+# Stage C：线性 Rashba 拟合（带边劈裂对 |k| 线性时给出 alpha_R，单位 eV·Å）
+python floquet.py rashba --config configs/pbnv.json
+
 # Stage D：扫描 / 收敛
 python floquet.py scan     --config configs/pt.json
 python floquet.py converge --config configs/pt.json

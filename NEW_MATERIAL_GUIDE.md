@@ -60,6 +60,15 @@ only if gauge-invariant).
   do not call any gap a SOC spin splitting.
 * Non-centrosymmetric: spin-paired splitting is meaningful only when the pair
   is non-degenerate; use the gauge test and a splitting threshold.
+* Linear Rashba fit: when the gap-edge pair splitting is linear in |k| around a
+  high-symmetry anchor (e.g. Γ, Y), run
+  `python floquet.py rashba --config <cfg>`; the config section `rashba_fit`
+  sets `anchor`, `direction` (kpath label or vector), `nk`, `kmax`, `kmin`,
+  `step`, `r2_thr`, `alpha_ratio_thr`, `split_r2_thr`. It fits
+  `E(k) = a·k² + E0 ± α·|k|` on both branches, requires opposite-sign α and a
+  linear ΔE=2α_R|k| (split_r2_thr), and reports α_R (eV·Å) plus
+  LINEAR/NOT_LINEAR. A high branch R² alone is NOT sufficient (two degenerate
+  branches can be fitted with a fake same-sign α).
 * Magnetic: separate exchange splitting, SOC contribution, and drive-induced
   effective Zeeman; do not call photo-induced splittings "SOC enhancement".
 * PST: require the gauge test (random U(2) in near-degenerate subspaces);

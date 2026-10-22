@@ -134,5 +134,40 @@ class TestStageCCLI(unittest.TestCase):
         self.assertEqual(rc, 0)
 
 
+class TestLinearRashbaFit(unittest.TestCase):
+    """Unit tests for the linear Rashba fit ported from the user's script."""
+
+    @staticmethod
+    def _synthetic_pair(alpha=0.1, a=0.5, e0=1.0, kmax=0.12, nk=121):
+        k = np.linspace(-kmax, kmax, nk)
+        lower = a * k * k + e0 - alpha * np.abs(k)
+        upper = a * k * k + e0 + alpha * np.abs(k)
+        return k, np.stack([lower, upper])
+
+    def test_recovers_linear_rashba_alpha(self):
+        from floquet_soc.observables.rashba_fit import fit_gap_edge_pair
+        k, e = self._synthetic_pair(alpha=0.1)
+        r = fit_gap_edge_pair(k, e)
+        self.assertEqual(r["status"], "LINEAR")
+        self.assertAlmostEqual(r["alpha_r"], 0.1, delta=1e-8)
+        self.assertAlmostEqual(r["alpha_from_split"], 0.1, delta=1e-8)
+        self.assertGreater(r["r2_split"], 0.999)
+
+    def test_rejects_degenerate_parabola(self):
+        from floquet_soc.observables.rashba_fit import fit_gap_edge_pair
+        k = np.linspace(-0.12, 0.12, 121)
+        e = 0.5 * k * k + 1.0
+        r = fit_gap_edge_pair(k, np.stack([e, e]))
+        self.assertEqual(r["status"], "NOT_LINEAR")
+
+    def test_quadratic_splitting_is_not_linear(self):
+        from floquet_soc.observables.rashba_fit import fit_gap_edge_pair
+        k = np.linspace(-0.12, 0.12, 121)
+        lower = 1.0 + 0.5 * k * k - 5.0 * k * k
+        upper = 1.0 + 0.5 * k * k + 5.0 * k * k
+        r = fit_gap_edge_pair(k, np.stack([lower, upper]))
+        self.assertEqual(r["status"], "NOT_LINEAR")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
