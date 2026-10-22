@@ -8,6 +8,10 @@ __pycache__/
 # generated model cache (large, regenerable; excluded from the frozen snapshot)
 outputs/_cache/
 
+# test-run artifacts (regenerable; they must never be mixed into release outputs,
+# see RELEASE_NOTES_v0.1.1-rc1.md)
+outputs/_tests*/
+
 # OS / editor clutter
 Thumbs.db
 .DS_Store

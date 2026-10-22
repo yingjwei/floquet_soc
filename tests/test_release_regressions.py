@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Frozen regression tests for release v0.1.0-rc1.
+"""Frozen regression tests for release v0.1.1-rc1 (physics unchanged since v0.1.0-rc1).
 
 These tests cover the four issue classes fixed before the release:
 old/fake SOC splitting, PT/Kramers degeneracy, non-Hermitian interpolation,
@@ -26,7 +26,7 @@ def _dev():
 class VersionTests(unittest.TestCase):
     def test_version_string(self):
         from floquet_soc.version import __version__
-        self.assertEqual(__version__, "0.1.0-rc1")
+        self.assertEqual(__version__, "0.1.1-rc1")
         self.assertTrue(os.path.exists(os.path.join(ROOT, "VERSION")))
 
 
