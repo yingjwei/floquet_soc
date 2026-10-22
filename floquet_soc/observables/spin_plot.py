@@ -246,7 +246,7 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
 # ------------------------------------------------------------------ public API
 def plot_spin_texture_2d(kpts_frac, spins, path, title="", lattice=None,
                          kplane=None, vmin=-1.0, vmax=1.0, level_count=121,
-                         dpi=300, figsize=(5.4, 5.0), show_bz=True,
+                         dpi=300, figsize=(3.2, 3.0), show_bz=True,
                          colorbar_label=r"$S_z$", quiver_scale=16.0,
                          dot_ratio=0.25):
     import matplotlib
@@ -274,7 +274,7 @@ def plot_spin_texture_panels(panels, path, suptitle="", vmin=-1.0, vmax=1.0,
     ps.enforce_style()
     npan = len(panels)
     if figsize is None:
-        figsize = (4.9 * npan + 0.5, 4.7)
+        figsize = (3.2 * npan + 0.35, 3.05)
     fig, axes = plt.subplots(1, npan, figsize=figsize, dpi=dpi,
                              constrained_layout=True)
     if npan == 1:

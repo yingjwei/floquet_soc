@@ -49,8 +49,8 @@ STYLE = {
 # 8/9/11/12/14/18 pt that looked uneven between different figure types).
 FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10,
              cbar=11, cbar_tick=10,
-             cbar_spin=15,     # spin-texture colorbar labels (user-tuned)
-             cbar_spin_tick=12)  # spin-texture colorbar ticks (tuned with the label)
+             cbar_spin=11,     # spin-texture colorbar labels (unified scale)
+             cbar_spin_tick=11)  # spin-texture colorbar ticks (~ tick size)
 
 # Figure policy: no titles/suptitles anywhere in the framework output.
 
