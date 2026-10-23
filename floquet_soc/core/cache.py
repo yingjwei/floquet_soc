@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Parsed-model cache (saves ~20 s of parsing per command / worker)."""
 import hashlib
+import json
 import os
 import pickle
 
@@ -17,6 +18,14 @@ def _cache_key(cfg):
             continue
         st = os.stat(p)
         h.update(f"{name}:{st.st_size}:{st.st_mtime_ns}".encode())
+    # v0.1.5-rc1: analytic-model configs have no data files, so the file-stat
+    # hash alone gave the SAME key to every analytic config in one directory
+    # (e.g. rashba.json and rashba_dresselhaus.json) and a stale model could
+    # be loaded from the cache.  Include kind/name/model parameters.
+    h.update(f"kind:{cfg.get('kind')}".encode())
+    h.update(f"name:{cfg.get('name')}".encode())
+    h.update(json.dumps(cfg.get("model"), sort_keys=True,
+                        default=str).encode())
     spin = cfg.get("spin") or {}
     for key in ("file", "chk", "eig"):
         p = spin.get(key)

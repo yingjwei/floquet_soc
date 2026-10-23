@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """Floquet-SOC framework version information."""
-__version__ = "0.1.4-rc1"
-__release__ = ("Benchmarked Wannier-Floquet-SOC research framework - "
-               "validated numerical core, material-specific quantitative "
-               "validation required. v0.1.4-rc1 is a figure-only fix: bands "
-               "are drawn as continuous curves (no NaN masking inside the "
-               "k path) and all figure text uses one consistent type scale; "
-               "data, SOC-splitting definition and physics code are unchanged "
-               "from v0.1.3-rc1.")
+__version__ = "0.1.5-rc1"
+__release__ = (
+    "Benchmarked Wannier-Floquet-SOC research framework - validated "
+    "numerical core, material-specific quantitative validation required. "
+    "v0.1.5-rc1 is a numerical-core patch: Wannier90 WS supercell R sets for "
+    "ODD mp_grid sizes are built correctly, and the Wannier-basis spin "
+    "operator now interpolates with the same R/ndegen set as H(k) from "
+    "wannier90_hr.dat (hexagonal/monoclinic WS sets are not simple boxes). "
+    "Fixes the MoSSe 15x15x1 off-grid spin non-Hermiticity; Pt/PbNV "
+    "regressions unchanged.")

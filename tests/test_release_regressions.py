@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Frozen regression tests for release v0.1.4-rc1 (core physics unchanged since v0.1.0-rc1).
 
 These tests cover the four issue classes fixed before the release:
@@ -26,8 +26,10 @@ def _dev():
 class VersionTests(unittest.TestCase):
     def test_version_string(self):
         from floquet_soc.version import __version__
-        self.assertEqual(__version__, "0.1.4-rc1")
-        self.assertTrue(os.path.exists(os.path.join(ROOT, "VERSION")))
+        vpath = os.path.join(ROOT, "VERSION")
+        self.assertTrue(os.path.exists(vpath))
+        with open(vpath, encoding="utf-8") as f:
+            self.assertEqual(__version__, f.read().strip())
 
 
 class FakeSocSplittingTests(unittest.TestCase):

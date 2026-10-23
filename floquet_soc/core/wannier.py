@@ -23,17 +23,31 @@ import numpy as np
 def ws_supercell(ngrid, lattice):
     """Wannier90 WS interpolation set R and degeneracy factors ndegen.
 
-    R_i = -N_i/2 .. N_i/2 (N+1 values for even N, N for odd N);
+    R_i runs over ``-(N_i//2) .. N_i//2``: N+1 values for even N and N values
+    for odd N (e.g. N=15 -> -7..7, N=16 -> -8..8), which is the Wannier90
+    convention and makes the set symmetric under R -> -R for both parities.
     ndegen(R) = number of R' in this set with R' == R (mod N).
     For an unshifted k mesh the interpolant
     H(k)=sum_R H(R)exp(2*pi*i k.R)/ndegen(R) reproduces H(k) on the mesh and
     is Hermitian for every k (the set is symmetric under R -> -R and ndegen
     is symmetric).
+
+    Notes
+    -----
+    v0.1.5-rc1 fix: the previous code used ``np.arange(-N // 2, ...)``; for odd
+    N Python floor division gives ``-N//2 == -(N+1)//2``, which produced an
+    asymmetric, oversized R set (N=15 -> 16 values -8..7; N=1 -> 2 values
+    -1..0).  For the MoSSe 15x15x1 mesh that made the spin-operator
+    interpolation use 512 R points with ndegen 2/4/8 instead of the 225
+    points with ndegen 1 written by Wannier90, so the off-grid spin operator
+    was non-Hermitian (max|S-S^dag| ~ 1).  The H(k) reader was unaffected
+    (it uses the R list from ``_hr.dat``), but the spin operator and
+    ``from_chk_eig`` use this helper.
     """
     from collections import Counter
     import numpy as np
     ngrid = [int(x) for x in ngrid]
-    ranges = [np.arange(-N // 2, N // 2 + 1) for N in ngrid]
+    ranges = [np.arange(-(N // 2), N // 2 + 1) for N in ngrid]
     R = np.array(np.meshgrid(*ranges, indexing="ij")).reshape(3, -1).T
     R = R.astype(int)
     key = np.mod(R, np.asarray(ngrid, int))
@@ -216,6 +230,59 @@ def read_hr(path: str) -> dict:
             f"{path}: {len(lines)-i} leftover lines after parsing")
     return dict(num_wann=nw, nrpts=nrpts, ndegen=ndegen, R=Rlist, H=H,
                 path=path)
+
+
+# ------------------------------------------------------------------ wsvec
+def read_wsvec(path: str, keep_vectors: bool = False):
+    """Parse ``wannier90_wsvec.dat`` (only when ``use_ws_distance=.true.``).
+
+    Format: one comment header, then blocks
+
+        R1 R2 R3  i j
+        n_wsvec
+        v1 v2 v3
+        ... (n_wsvec lines)
+
+    Returns ``dict(R=unique R array (nrpts,3), ndegen_hint=...,
+    blocks=..., ijs=..., vectors=... if keep_vectors)``.  The unique R set is
+    the Wannier90 WS set used in ``_hr.dat``; the listed vectors are the
+    supercell images used by ``use_ws_distance``.
+    """
+    Rs = []
+    ijs = []
+    ns = []
+    vecs = [] if keep_vectors else None
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        lines = f.read().splitlines()
+    i = 1                                   # skip the comment header
+    nlines = len(lines)
+    while i < nlines:
+        p = lines[i].split()
+        if not p:
+            i += 1
+            continue
+        if len(p) == 5:
+            r = (int(p[0]), int(p[1]), int(p[2]))
+            ij = (int(p[3]) - 1, int(p[4]) - 1)
+            n = int(lines[i + 1].split()[0])
+            vs = []
+            for k in range(n):
+                q = lines[i + 2 + k].split()
+                vs.append((int(q[0]), int(q[1]), int(q[2])))
+            Rs.append(r)
+            ijs.append(ij)
+            ns.append(n)
+            if keep_vectors:
+                vecs.append(np.asarray(vs, int).reshape(-1, 3))
+            i += 2 + n
+        else:
+            i += 1
+    R = np.array(sorted(set(Rs)), dtype=int)
+    out = dict(R=R, blocks=len(Rs), n_wsvec=np.asarray(ns, int),
+               ijs=np.asarray(ijs, int), ns=ns)
+    if keep_vectors:
+        out["vectors"] = vecs
+    return out
 
 
 # ------------------------------------------------------------------ centres

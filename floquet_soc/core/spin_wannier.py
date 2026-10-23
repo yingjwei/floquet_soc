@@ -50,7 +50,19 @@ def rotate_spin_to_wannier(spn: dict, chk: dict) -> np.ndarray:
 class WannierSpinOperator:
     """Spin operators in the Wannier basis, interpolated from the DFT mesh."""
 
-    def __init__(self, kmesh, mp_grid, spin_mats, lattice=None):
+    def __init__(self, kmesh, mp_grid, spin_mats, lattice=None,
+                 interpolation_set=None):
+        """Build the interpolated Wannier-basis spin operator.
+
+        ``interpolation_set`` = (Rvecs, ndegen) from the actual Wannier90
+        calculation (``wannier90_hr.dat``).  This is the preferred route:
+        the spin operator then uses the SAME WS R set as H(k), so the two
+        interpolations are mutually consistent.  For hexagonal k meshes the
+        Wannier90 WS set is not a simple box (MoSSe 15x15x1: |R| reaches 10),
+        so reconstructing it from the mesh is not equivalent.  When no set is
+        provided, fall back to the reconstructed WS box (unshifted mesh) or
+        the alias grid fallback (shifted mesh), as before.
+        """
         kmesh = np.asarray(kmesh, float)
         mp_grid = np.asarray(mp_grid, int)
         spin_mats = np.asarray(spin_mats, complex)
@@ -71,15 +83,41 @@ class WannierSpinOperator:
         shift[np.abs(shift - 1.0) < 1e-9] = 0.0
         unshifted = bool(np.all(np.abs(shift) < 1e-9))
         self.lattice = None if lattice is None else np.asarray(lattice, float)
-        self.ws_interpolation = bool(unshifted and self.lattice is not None)
-        if self.ws_interpolation:
+        self.R_source = "reconstructed"
+        if interpolation_set is not None:
+            R, nd = interpolation_set
+            R = np.asarray(R, int).reshape(-1, 3)
+            nd = np.asarray(nd, int).reshape(-1)
+            # A Wannier90 WS set can have MORE R vectors than mesh k points
+            # (even N: N+1 values per direction, folded by ndegen), e.g.
+            # PbNV 6x6 mesh -> 49 R with ndegen 1/2/4.  The consistency
+            # conditions are: the residue classes cover the mesh one-to-one
+            # and sum_R 1/ndegen(R) = nk.
+            if len(R) < nk:
+                raise WannierSpinOperatorError(
+                    f"interpolation set has only {len(R)} R vectors for a "
+                    f"{nk}-point mesh")
+            residues = {tuple(np.mod(r, mp_grid)) for r in R}
+            if len(residues) != nk:
+                raise WannierSpinOperatorError(
+                    f"interpolation R set covers {len(residues)} residue "
+                    f"classes, mesh has {nk}")
+            if abs(float(np.sum(1.0 / nd)) - nk) > 1e-8:
+                raise WannierSpinOperatorError(
+                    f"sum_R 1/ndegen = {float(np.sum(1.0 / nd)):.3f} != nk={nk}")
+            self.Rvecs, self.ndegen = R, nd
+            self.ws_interpolation = True
+            self.R_source = "wannier90_hr.dat"
+        elif unshifted and self.lattice is not None:
             from .wannier import ws_supercell
             self.Rvecs, self.ndegen = ws_supercell(mp_grid, self.lattice)
+            self.ws_interpolation = True
         else:
             grids = [np.arange(N) for N in mp_grid]
             self.Rvecs = np.array(np.meshgrid(*grids, indexing="ij")
                                   ).reshape(3, -1).T.astype(int)
             self.ndegen = np.ones(len(self.Rvecs), dtype=int)
+            self.ws_interpolation = False
         ph = np.exp(-2j * np.pi * (kmesh @ self.Rvecs.T))     # (nk,nR)
         # S_R stores the interpolation coefficients S(R)/ndegen(R)
         self.S_R = (np.einsum("kR,kcij->Rcij", ph, spin_mats,
@@ -137,6 +175,10 @@ class WannierSpinOperator:
             trs_dev = max(trs_dev,
                           float(np.max(np.abs(Sg[j] + Sg[ik][:, ::-1]))))
         return [
+            ("spin_wannier_interpolation_set",
+             self.R_source in ("wannier90_hr.dat", "reconstructed"),
+             f"R set source = {self.R_source} ({len(self.Rvecs)} R vectors, "
+             f"ndegen in [{self.ndegen.min()},{self.ndegen.max()}])"),
             ("spin_wannier_hermiticity", herm < 1e-12,
              f"max|S-S^dag| = {herm:.2e}"),
             ("spin_wannier_trs", trs_dev < 1e-2,
@@ -193,9 +235,13 @@ def build_wannier_spin_operator(spn_path, chk_path, eig_path, model=None,
     else:
         hc = None
     Sm = rotate_spin_to_wannier(spn, chk)
+    interp = None
+    if model is not None and getattr(model, "Rlist", None) is not None:
+        interp = (np.asarray(model.Rlist, int), np.asarray(model.ndegen, int))
     op = WannierSpinOperator(chk["kpt_red"], chk["mp_grid"], Sm,
                              lattice=(None if model is None
-                                      else getattr(model, "lattice", None)))
+                                      else getattr(model, "lattice", None)),
+                             interpolation_set=interp)
     metrics, _ = validate_spin_matrices(spn["matrices"])
     checks = list(op.checks())
     if hc is not None:
