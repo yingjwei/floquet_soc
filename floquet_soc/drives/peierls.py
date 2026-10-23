@@ -126,19 +126,37 @@ class Drive:
 
 
 # ------------------------------------------------------------------ Peierls
+def _hr_arrays(model):
+    """Real-space arrays consistent with the interpolation convention.
+
+    With Wannier90 use_ws_distance (and write_ndegen_applied absent) the
+    model exposes the expanded R list / weights in ``Rlist_full`` /
+    ``HR_full``; the Peierls phase then uses the same shortest Bravais
+    vectors as H(k).  Otherwise the folded convention is used.
+    """
+    if getattr(model, "HR_full", None) is not None:
+        return (np.asarray(model.Rlist_full, int),
+                np.asarray(model.HR_full, complex), None,
+                model.displacement_tensor())
+    return (np.asarray(model.Rlist, int), np.asarray(model.HR, complex),
+            np.asarray(model.ndegen, int), model.displacement_tensor())
+
+
 def peierls_Hk(model, k_frac, A_vec) -> np.ndarray:
-    """H(k,t) = sum_R H(R)/ndegen(R) * exp(i[k.R + A.d(R)]) for a Wannier model.
+    """H(k,t) = sum_R H(R)/ndegen * exp(i[k.R + A.d(R)]) (Wannier model).
 
     ``A_vec`` is the vector potential in 1/Angstrom (Peierls phase A.d_ij).
-    For A=0 this reduces exactly to model.Hk(k).
+    For A=0 this reduces exactly to model.Hk(k).  With Wannier90
+    use_ws_distance the expanded R list of ``wannier90_wsvec.dat`` is used
+    (same as ``model.Hk``), so the drive sees the same hopping vectors.
     """
     k = np.asarray(k_frac, float).reshape(3)
     A = np.asarray(A_vec, float).reshape(3)
-    d = model.displacement_tensor()               # (nrpts,nw,nw,3)
-    phase_R = np.exp(2j * np.pi * (model.Rlist @ k))
+    Rlist, HR, ndegen, d = _hr_arrays(model)
+    phase_R = np.exp(2j * np.pi * (Rlist @ k))
     phase_A = np.exp(1j * np.einsum("rnmc,c->rnm", d, A))
-    pref = phase_R / model.ndegen
-    return np.einsum("r,rnm,rnm->nm", pref, phase_A, model.HR)
+    pref = phase_R if ndegen is None else phase_R / ndegen
+    return np.einsum("r,rnm,rnm->nm", pref, phase_A, HR)
 
 
 # ------------------------------------------------------------------ dispatch
@@ -172,7 +190,7 @@ def peierls_fourier_components(model, drive, k, pmax=3):
     factorization used by the validated PbNV engine (generalized to arbitrary
     polarization / direction / phase).
     """
-    d = model.displacement_tensor()
+    Rlist, HR, ndegen, d = _hr_arrays(model)
     A0, ratio, phi = drive.A0, drive.ratio, drive.phi
     P = A0 * (drive.e1 + ratio * np.cos(phi) * drive.e2)
     Q = -A0 * ratio * np.sin(phi) * drive.e2
@@ -180,11 +198,13 @@ def peierls_fourier_components(model, drive, k, pmax=3):
     bb = np.einsum("rnmc,c->rnm", d, Q)
     g = np.hypot(dd, bb)
     theta = np.arctan2(bb, dd)
-    phase_R = np.exp(2j * np.pi * (model.Rlist @ np.asarray(k, float))) / model.ndegen
+    phase_R = np.exp(2j * np.pi * (Rlist @ np.asarray(k, float)))
+    if ndegen is not None:
+        phase_R = phase_R / ndegen
     Hp = {}
     for p in range(-pmax, pmax + 1):
         coef = (1j ** p) * jv(p, g) * np.exp(-1j * p * theta)
-        Hp[p] = np.einsum("r,rij->ij", phase_R, model.HR * coef)
+        Hp[p] = np.einsum("r,rij->ij", phase_R, HR * coef)
     return Hp
 
 

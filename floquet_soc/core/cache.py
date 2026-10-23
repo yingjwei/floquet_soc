@@ -11,7 +11,9 @@ CACHE_DIR = os.path.join(HERE, "outputs", "_cache")
 
 
 def _cache_key(cfg):
+    from ..version import __version__
     h = hashlib.sha1()
+    h.update(f"floquet_soc:{__version__}".encode())
     h.update(os.path.abspath(cfg.get("_config_dir", "")).encode())
     for name, p in sorted((cfg.get("files") or {}).items()):
         if not p or not os.path.exists(p):

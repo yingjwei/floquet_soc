@@ -51,7 +51,7 @@ class WannierSpinOperator:
     """Spin operators in the Wannier basis, interpolated from the DFT mesh."""
 
     def __init__(self, kmesh, mp_grid, spin_mats, lattice=None,
-                 interpolation_set=None):
+                 interpolation_set=None, ws_model=None):
         """Build the interpolated Wannier-basis spin operator.
 
         ``interpolation_set`` = (Rvecs, ndegen) from the actual Wannier90
@@ -123,6 +123,34 @@ class WannierSpinOperator:
         self.S_R = (np.einsum("kR,kcij->Rcij", ph, spin_mats,
                               optimize=True) / nk
                     / self.ndegen[:, None, None, None])
+        # Wannier90 use_ws_distance: same pair-dependent expansion as H(k)
+        self.full_ws = False
+        if (ws_model is not None
+                and getattr(ws_model, "HR_full", None) is not None
+                and getattr(ws_model, "wsvec_info", None) is not None
+                and ws_model.wsvec_info.get("applied_to_model")):
+            info = ws_model.wsvec_info
+            Rfull = np.asarray(ws_model.Rlist_full, int)
+            nrf = len(Rfull)
+            Sfull = np.zeros((nrf, 3, nw, nw), dtype=complex)
+            Rblocks = info["Rblocks"]
+            for ib in range(len(Rblocks)):
+                r = tuple(int(x) for x in Rblocks[ib])
+                ir = info["ridx"][r]
+                a, b = int(info["ijs"][ib, 0]), int(info["ijs"][ib, 1])
+                n0, n1 = int(info["shift_start"][ib]), int(info["shift_start"][ib + 1])
+                ns = max(n1 - n0, 1)
+                w = 1.0 / float(ns)
+                for sh in info["shifts_flat"][n0:n1]:
+                    jr = info["rfidx"][tuple(int(x) for x in
+                                             (np.asarray(r) + sh))]
+                    Sfull[jr, :, a, b] += self.S_R[ir, :, a, b] * w
+            self.S_R = Sfull
+            self.Rvecs = Rfull
+            self.ndegen = np.ones(nrf, dtype=int)
+            self.full_ws = True
+            self.ws_interpolation = True
+            self.R_source = "wannier90_wsvec.dat"
 
     def at(self, k) -> np.ndarray:
         """Interpolated spin operators at k, shape (3,nw,nw)."""
@@ -176,7 +204,8 @@ class WannierSpinOperator:
                           float(np.max(np.abs(Sg[j] + Sg[ik][:, ::-1]))))
         return [
             ("spin_wannier_interpolation_set",
-             self.R_source in ("wannier90_hr.dat", "reconstructed"),
+             self.R_source in ("wannier90_hr.dat", "wannier90_wsvec.dat",
+                               "reconstructed"),
              f"R set source = {self.R_source} ({len(self.Rvecs)} R vectors, "
              f"ndegen in [{self.ndegen.min()},{self.ndegen.max()}])"),
             ("spin_wannier_hermiticity", herm < 1e-12,
@@ -241,7 +270,8 @@ def build_wannier_spin_operator(spn_path, chk_path, eig_path, model=None,
     op = WannierSpinOperator(chk["kpt_red"], chk["mp_grid"], Sm,
                              lattice=(None if model is None
                                       else getattr(model, "lattice", None)),
-                             interpolation_set=interp)
+                             interpolation_set=interp,
+                             ws_model=model)
     metrics, _ = validate_spin_matrices(spn["matrices"])
     checks = list(op.checks())
     if hc is not None:

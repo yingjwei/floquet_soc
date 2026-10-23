@@ -93,11 +93,13 @@ def build_model(cfg):
         has_eig = bool(eig_path and os.path.exists(eig_path))
         if has_win and has_hr:
             return WannierModel.from_files(win_path, hr_path,
-                                           files.get("centres"))
+                                           files.get("centres"),
+                                           wsvec_path=files.get("wsvec"))
         if has_chk and has_hr:
             # win file not available: reconstruct metadata from the checkpoint
             return WannierModel.from_chk(chk_path, hr_path,
-                                         files.get("centres"))
+                                         files.get("centres"),
+                                         wsvec_path=files.get("wsvec"))
         if has_chk and has_eig:
             # no hr.dat: rebuild H(R) from the checkpoint on its k-mesh
             return WannierModel.from_chk_eig(chk_path, eig_path,

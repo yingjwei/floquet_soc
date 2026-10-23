@@ -234,7 +234,7 @@ def read_hr(path: str) -> dict:
 
 # ------------------------------------------------------------------ wsvec
 def read_wsvec(path: str, keep_vectors: bool = False):
-    """Parse ``wannier90_wsvec.dat`` (only when ``use_ws_distance=.true.``).
+    """Parse ``wannier90_wsvec.dat``.
 
     Format: one comment header, then blocks
 
@@ -243,17 +243,31 @@ def read_wsvec(path: str, keep_vectors: bool = False):
         v1 v2 v3
         ... (n_wsvec lines)
 
-    Returns ``dict(R=unique R array (nrpts,3), ndegen_hint=...,
-    blocks=..., ijs=..., vectors=... if keep_vectors)``.  The unique R set is
-    the Wannier90 WS set used in ``_hr.dat``; the listed vectors are the
-    supercell images used by ``use_ws_distance``.
+    The listed vectors are *supercell* translations (multiples of ``mp_grid``)
+    that must be added to ``R`` to put the second Wannier function in the
+    Wigner-Seitz cell of the first one (Wannier90 ``use_ws_distance``).
+
+    Returns (all compact):
+        header            : the raw comment line
+        use_ws_distance   : parsed from the header (default True for W90>=3)
+        write_ndegen_applied : token in the header; if True the shifts are
+                           already folded in the real-space files and must NOT
+                           be applied again
+        R                 : unique R set (nrpts,3)
+        Rblocks           : R of every block (nblocks,3)
+        ijs               : (nblocks,2) Wannier indices (0-based)
+        n_wsvec           : (nblocks,) number of shifts per block
+        shift_start       : (nblocks+1,) offsets into shifts_flat
+        shifts_flat       : (ntot,3) all listed shifts (int32)
+        vectors           : list of (n,3) arrays, only if keep_vectors
     """
     Rs = []
     ijs = []
     ns = []
-    vecs = [] if keep_vectors else None
+    vec_list = []
     with open(path, encoding="utf-8", errors="ignore") as f:
         lines = f.read().splitlines()
+    header = lines[0] if lines else ""
     i = 1                                   # skip the comment header
     nlines = len(lines)
     while i < nlines:
@@ -272,16 +286,28 @@ def read_wsvec(path: str, keep_vectors: bool = False):
             Rs.append(r)
             ijs.append(ij)
             ns.append(n)
-            if keep_vectors:
-                vecs.append(np.asarray(vs, int).reshape(-1, 3))
+            vec_list.append(vs)
             i += 2 + n
         else:
             i += 1
-    R = np.array(sorted(set(Rs)), dtype=int)
-    out = dict(R=R, blocks=len(Rs), n_wsvec=np.asarray(ns, int),
-               ijs=np.asarray(ijs, int), ns=ns)
+    shift_start = np.zeros(len(vec_list) + 1, dtype=np.int64)
+    shift_start[1:] = np.cumsum(ns)
+    shifts_flat = np.array([v for vs in vec_list for v in vs],
+                           dtype=np.int32).reshape(-1, 3)
+    out = dict(
+        header=header,
+        use_ws_distance=("use_ws_distance=.true." in header.lower()),
+        write_ndegen_applied=("write_ndegen_applied=.true." in header.lower()),
+        R=np.array(sorted(set(Rs)), dtype=int),
+        Rblocks=np.asarray(Rs, dtype=int),
+        ijs=np.asarray(ijs, dtype=int),
+        n_wsvec=np.asarray(ns, dtype=np.int64),
+        shift_start=shift_start,
+        shifts_flat=shifts_flat,
+        blocks=len(Rs),
+    )
     if keep_vectors:
-        out["vectors"] = vecs
+        out["vectors"] = vec_list
     return out
 
 
@@ -331,7 +357,7 @@ class WannierModel:
     kind = "wannier90"
 
     def __init__(self, win: dict, hr: dict, tau: np.ndarray | None = None,
-                 tau_source: str = "centres"):
+                 tau_source: str = "centres", wsvec_path: str | None = None):
         if win["num_wann"] != hr["num_wann"]:
             raise WannierInputError(
                 f"num_wann mismatch: win={win['num_wann']} hr={hr['num_wann']}")
@@ -350,11 +376,103 @@ class WannierModel:
         else:
             self.tau = atoms_as_tau(win)
             self.tau_source = "atomic-positions (fallback, approximate)"
+        # Wannier90 use_ws_distance expansion (v0.1.6-rc1)
+        self.wsvec_path = None
+        self.wsvec_info = None
+        self.Rlist_full = None
+        self.HR_full = None
+        self._init_wsvec(wsvec_path)
+
+    def _init_wsvec(self, wsvec_path: str | None):
+        """Build the expanded (Wannier90 ws_apply_ndegen) representation.
+
+        With ``use_ws_distance=.true.`` and ``write_ndegen_applied`` absent,
+        the R list in ``wannier90_hr.dat`` is *folded*; the pair-dependent
+        supercell shifts in ``wannier90_wsvec.dat`` must be applied before the
+        plain Fourier transform:
+
+            H_ij(k) = sum_R (1/ndegen) sum_deg (1/ws_ndeg)
+                      H_ij(R) exp(2*pi*i k.(R + shift_deg(R,i,j)))
+
+        This is Wannier90's ws_apply_ndegen + plain Fourier on the expanded
+        list.  With ``write_ndegen_applied=.true.`` the real-space files are
+        already expanded and no shift is applied here.
+        """
+        if not wsvec_path or not os.path.exists(wsvec_path):
+            return
+        wv = read_wsvec(wsvec_path)
+        info = dict(path=wsvec_path, header=wv["header"],
+                    use_ws_distance=bool(wv["use_ws_distance"]),
+                    write_ndegen_applied=bool(wv["write_ndegen_applied"]),
+                    n_blocks=int(wv["blocks"]),
+                    n_nonzero_shift_blocks=int(np.sum(
+                        np.any(wv["shifts_flat"] != 0, axis=1))),
+                    n_multi_shift_blocks=int(np.sum(wv["n_wsvec"] > 1)))
+        self.wsvec_path = wsvec_path
+        if not wv["use_ws_distance"] or wv["write_ndegen_applied"]:
+            info.update(applied_to_model=False,
+                        reason=("use_ws_distance=false" if not
+                                wv["use_ws_distance"] else
+                                "write_ndegen_applied=true (already folded "
+                                "into hr.dat)"))
+            self.wsvec_info = info
+            return
+        ridx = {tuple(int(x) for x in r): i
+                for i, r in enumerate(self.Rlist)}
+        Rblocks = wv["Rblocks"]
+        nblocks = wv["blocks"]
+        # unique expanded vectors
+        vecs = set()
+        for ib in range(nblocks):
+            r = Rblocks[ib]
+            n0 = wv["shift_start"][ib]
+            n1 = wv["shift_start"][ib + 1]
+            for sh in wv["shifts_flat"][n0:n1]:
+                vecs.add(tuple(int(x) for x in (r + sh)))
+        Rfull = np.array(sorted(vecs), dtype=int)
+        rfidx = {tuple(int(x) for x in r): j for j, r in enumerate(Rfull)}
+        nrf = len(Rfull)
+        Hfull = np.zeros((nrf, self.nw, self.nw), dtype=complex)
+        for ib in range(nblocks):
+            r = Rblocks[ib]
+            ir = ridx.get(tuple(int(x) for x in r))
+            if ir is None:
+                raise WannierInputError(
+                    f"{wsvec_path}: R {tuple(r)} not present in hr.dat")
+            a, b = int(wv["ijs"][ib, 0]), int(wv["ijs"][ib, 1])
+            n0 = wv["shift_start"][ib]
+            n1 = wv["shift_start"][ib + 1]
+            ns = int(n1 - n0)
+            w = 1.0 / (float(self.ndegen[ir]) * float(ns))
+            for sh in wv["shifts_flat"][n0:n1]:
+                jr = rfidx[tuple(int(x) for x in (r + sh))]
+                Hfull[jr, a, b] += self.HR[ir, a, b] * w
+        info.update(applied_to_model=True, Rlist_full=Rfull,
+                    n_expanded_R=nrf, blocks=nblocks,
+                    ijs=np.asarray(wv["ijs"], int),
+                    shift_start=np.asarray(wv["shift_start"], int),
+                    shifts_flat=np.asarray(wv["shifts_flat"], int),
+                    Rblocks=np.asarray(Rblocks, int),
+                    ridx=ridx, rfidx=rfidx)
+        self.wsvec_info = info
+        self.Rlist_full = Rfull
+        self.HR_full = Hfull
+
+    @property
+    def use_ws_distance(self) -> bool:
+        return getattr(self, "HR_full", None) is not None
+
+    def __setstate__(self, state):
+        """Unpickle old cached models from before the wsvec patch safely."""
+        self.__dict__.update(state)
+        for k in ("wsvec_path", "wsvec_info", "Rlist_full", "HR_full"):
+            self.__dict__.setdefault(k, None)
 
     # ---- basic
     @classmethod
     def from_files(cls, win_path: str, hr_path: str,
-                   centres_path: str | None = None):
+                   centres_path: str | None = None,
+                   wsvec_path: str | None = None):
         win = read_win(win_path)
         hr = read_hr(hr_path)
         tau = None
@@ -362,11 +480,12 @@ class WannierModel:
         if centres_path and os.path.exists(centres_path):
             tau = read_centres(centres_path, hr["num_wann"])
             src = "wannier90_centres.xyz"
-        return cls(win, hr, tau, src)
+        return cls(win, hr, tau, src, wsvec_path=wsvec_path)
 
     @classmethod
     def from_chk(cls, chk_path: str, hr_path: str,
-                 centres_path: str | None = None):
+                 centres_path: str | None = None,
+                 wsvec_path: str | None = None):
         """Build a model when wannier90.win is unavailable.
 
         The missing win metadata (lattice, k points, num_wann/num_bands,
@@ -396,7 +515,7 @@ class WannierModel:
         if centres_path and os.path.exists(centres_path):
             tau = read_centres(centres_path, hr["num_wann"])
             src = "wannier90_centres.xyz"
-        return cls(win, hr, tau, src)
+        return cls(win, hr, tau, src, wsvec_path=wsvec_path)
 
     @classmethod
     def from_chk_eig(cls, chk_path: str, eig_path: str,
@@ -512,11 +631,17 @@ class WannierModel:
     def Hk(self, k_frac) -> np.ndarray:
         """H(k) for a single k point (fractional coordinates)."""
         k = np.asarray(k_frac, float).reshape(3)
+        if getattr(self, "HR_full", None) is not None:
+            phase = np.exp(2j * np.pi * (self.Rlist_full @ k))
+            return np.einsum("r,rij->ij", phase, self.HR_full)
         phase = np.exp(2j * np.pi * (self.Rlist @ k))
         return np.einsum("r,rij->ij", phase / self.ndegen, self.HR)
 
     def Hk_batch(self, kpts) -> np.ndarray:
         kpts = np.atleast_2d(np.asarray(kpts, float))
+        if getattr(self, "HR_full", None) is not None:
+            phases = np.exp(2j * np.pi * (kpts @ self.Rlist_full.T))
+            return np.einsum("kr,rij->kij", phases, self.HR_full)
         phases = np.exp(2j * np.pi * (kpts @ self.Rlist.T))   # (nk,nrpts)
         return np.einsum("kr,rij->kij", phases / self.ndegen, self.HR)
 
@@ -527,8 +652,16 @@ class WannierModel:
     def displacement_tensor(self) -> np.ndarray:
         """d_ij(R) = R_cart + tau_j - tau_i, shape (nrpts,nw,nw,3).
 
-        Cached: the tensor is time independent and is used at every time step.
+        With use_ws_distance the expanded R list is used, so the Peierls
+        phase sees the same shortest Bravais vector as the interpolation.
         """
+        if getattr(self, "HR_full", None) is not None:
+            if not hasattr(self, "_d_tensor_full"):
+                Rc = self.Rlist_full @ self.lattice
+                self._d_tensor_full = (Rc[:, None, None, :]
+                                       + self.tau[None, None, :, :]
+                                       - self.tau[None, :, None, :])
+            return self._d_tensor_full
         if not hasattr(self, "_d_tensor"):
             Rc = self.R_cart                                 # (nrpts,3)
             self._d_tensor = (Rc[:, None, None, :]
