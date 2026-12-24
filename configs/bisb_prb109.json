@@ -1,0 +1,50 @@
+{
+  "name": "BiSb-monolayer-PRB109-125101",
+  "kind": "wannier90",
+  "root": "D:/Floquet/test/test",
+  "files": {
+    "win": "wannier90.win",
+    "hr": "wannier90_hr.dat",
+    "wout": "wannier90.wout",
+    "centres": "wannier90_centres.xyz",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "amn": "wannier90.amn",
+    "mmn": "wannier90.mmn",
+    "wsvec": "wannier90_wsvec.dat",
+    "wsvec_use_ws_distance": false,
+    "u_mat": "wannier90_u.mat",
+    "u_dis_mat": "wannier90_u_dis.mat",
+    "spn": "wannier90.spn"
+  },
+  "spin": {
+    "source": "spn",
+    "file": "wannier90.spn",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "u_mat": "wannier90_u.mat",
+    "u_dis_mat": "wannier90_u_dis.mat"
+  },
+  "num_wann": 26,
+  "num_electrons": 10,
+  "fermi_ev": -1.5697,
+  "kpath": [["K", [0.3333333333333333, 0.3333333333333333, 0.0]],
+            ["M", [0.5, 0.0, 0.0]],
+            ["G", [0.0, 0.0, 0.0]],
+            ["K", [0.3333333333333333, 0.3333333333333333, 0.0]]],
+  "nk_seg": 70,
+  "band_window": [-2.0, 2.0],
+  "drive": {
+    "hw": 8.0,
+    "gamma": 0.0,
+    "amplitude": 0.5,
+    "polarization": "circular",
+    "sign": -1
+  },
+  "numerics": {
+    "n_step": 200,
+    "pmax": 5,
+    "m_sp": 32
+  },
+  "notes": "Paper reproduction dataset for Yang et al., PRB 109, 125101 (2024): freshest complete VASP+Wannier90 run (D:/Floquet/test/test, hr dated 2026-12-08 22:33; 26 spinor WF, 173 R points). Do not confuse with D:/Floquet/test (older 149-R hr, static direct gap 0.095 eV). Reference data: direct gap 0.37 eV at Gamma, hw = 8 eV, A_F = 0-0.6 1/Angstrom, gap closes at A_F ~ 0.5 1/Angstrom, Chern +-1 above threshold depending on CPL handedness. The drive amplitude A_F is the peak vector potential in e=hbar=1 units (Drive.amplitude); field strength is Drive.e_peak."
+}
