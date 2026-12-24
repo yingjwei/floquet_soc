@@ -28,7 +28,7 @@ import numpy as np                                  # noqa: E402
 # colorbars, difference plots, benchmarks, ...).
 STYLE = {
     "font.family": "sans-serif",
-    "font.sans-serif": ["Arial"],
+    "font.sans-serif": ["Arial", "Liberation Sans", "DejaVu Sans"],
     "mathtext.fontset": "stixsans",
     "axes.linewidth": 1.2,
     "xtick.major.size": 4,

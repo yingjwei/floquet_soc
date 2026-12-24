@@ -9,7 +9,6 @@ plots.  This scales nearly linearly with ``--jobs`` because the expensive work
 from __future__ import annotations
 
 import os
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
@@ -31,7 +30,8 @@ def _worker(args):
     """
     job, cfg_path = args
     kind, kpts = job
-    from ..cli import load_config, drive_from_cfg, numerics_from_cfg
+    from ..core.model_factory import load_config
+    from ..cli import drive_from_cfg, numerics_from_cfg
     from ..core.cache import load_model_spin_cached
     from ..observables.spin_texture import (spin_texture,
                                             spin_texture_wannier_batch)
@@ -89,50 +89,66 @@ def _worker(args):
 def run_chunks(kind, cfg_path, kpts, jobs):
     """Split k points over ``jobs`` subprocesses (file-based, no pipes).
 
-    The sandbox forbids multiprocessing pipes, so each worker is a plain
-    ``python floquet.py _kchunk`` subprocess that writes its chunk to an .npz
-    file; the parent merges the files and removes them.
+    Each worker is a plain ``python -m floquet_soc _kchunk`` subprocess that
+    writes its chunk to an .npz file; the parent merges the chunks and removes
+    the scratch directory.  Using ``-m`` (rather than a repo-relative
+    ``floquet.py``) keeps the parallel path working after ``pip install``.
     """
+    import shutil
     import subprocess
     import sys
     import tempfile
 
     kpts = np.atleast_2d(np.asarray(kpts, float))
     parts = _chunks(list(kpts), jobs)
-    here = os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
-    entry = os.path.join(here, "floquet.py")
-    import uuid
-    out_root = os.path.join(here, "outputs")
-    os.makedirs(out_root, exist_ok=True)
-    tmpdir = os.path.join(out_root, "kchunk_" + uuid.uuid4().hex[:8])
-    os.makedirs(tmpdir, exist_ok=True)
+    tmpdir = tempfile.mkdtemp(prefix="floquet_soc_kchunk_")
     procs = []
-    out_files = []
-    for i, part in enumerate(parts):
-        kf = os.path.join(tmpdir, f"k_{i}.npy")
-        np.save(kf, np.asarray(part, float))
-        outf = os.path.join(tmpdir, f"out_{i}.npz")
-        logf = open(os.path.join(tmpdir, f"log_{i}.txt"), "w",
-                    encoding="utf-8")
-        cmd = [sys.executable, entry, "_kchunk",
-               "--cfg", cfg_path, "--kind", kind,
-               "--kpts", kf, "--out", outf]
-        procs.append((subprocess.Popen(cmd, stdout=logf, stderr=logf),
-                      outf, logf))
-    results = []
-    errors = []
-    for proc, outf, logf in procs:
-        rc = proc.wait()
-        logf.close()
-        if rc != 0 or not os.path.exists(outf):
-            errors.append(f"worker rc={rc}: {outf}")
-            continue
-        results.append(np.load(outf))
-    if errors:
-        raise RuntimeError("parallel k-chunk failure: " + "; ".join(errors))
-    out = {}
-    keys = set().union(*[set(r.files) for r in results])
-    for key in keys:
-        out[key] = np.concatenate([r[key] for r in results], axis=0)
-    return out
+    try:
+        for i, part in enumerate(parts):
+            kf = os.path.join(tmpdir, f"k_{i}.npy")
+            np.save(kf, np.asarray(part, float))
+            outf = os.path.join(tmpdir, f"out_{i}.npz")
+            logf_path = os.path.join(tmpdir, f"log_{i}.txt")
+            logf = open(logf_path, "w", encoding="utf-8")
+            cmd = [sys.executable, "-m", "floquet_soc", "_kchunk",
+                   "--cfg", cfg_path, "--kind", kind,
+                   "--kpts", kf, "--out", outf]
+            procs.append((subprocess.Popen(cmd, stdout=logf, stderr=logf),
+                          outf, logf, logf_path))
+        results = []
+        errors = []
+        for proc, outf, logf, logf_path in procs:
+            rc = proc.wait()
+            logf.close()
+            if rc != 0 or not os.path.exists(outf):
+                tail = _tail(logf_path, 20)
+                errors.append(f"worker rc={rc} ({logf_path}):\n{tail}")
+                continue
+            with np.load(outf) as data:
+                # copy out immediately: the NpzFile stays open otherwise and
+                # locks out_*.npz on Windows, making rmtree below fail
+                results.append({k: data[k] for k in data.files})
+        if errors:
+            raise RuntimeError("parallel k-chunk failure:\n" + "\n".join(errors))
+        out = {}
+        keys = set().union(*[set(r) for r in results])
+        for key in keys:
+            out[key] = np.concatenate([r[key] for r in results], axis=0)
+        return out
+    finally:
+        # Windows can briefly hold the scratch dir open right after the last
+        # worker exits, so retry once and then drop an already-empty dir.
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        try:
+            os.rmdir(tmpdir)
+        except OSError:
+            pass
+
+
+def _tail(path: str, n: int) -> str:
+    """Last ``n`` lines of a worker log (for surfacing the real error)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return "".join(f.readlines()[-n:]).rstrip()
+    except OSError:
+        return "<log unavailable>"

@@ -46,8 +46,12 @@ class TestWannierInput(unittest.TestCase):
 
     def test_hermiticity(self):
         err = self.model.hermiticity_errors()
-        self.assertLess(err["HR_hermiticity"], 1e-10)
-        self.assertLess(err["Hk_hermiticity"], 1e-10)
+        # the folded R set must be closed under R -> -R, otherwise the H(R)
+        # residual is undefined (None) rather than a false 0.0
+        self.assertEqual(err["n_unpaired_R"], 0)
+        self.assertIsNotNone(err["HR_hermiticity_folded"])
+        self.assertLess(err["HR_hermiticity_folded"], 1e-10)
+        self.assertLess(err["Hk_hermiticity_expanded"], 1e-10)
         nd = self.model.ndegen_consistency()
         self.assertEqual(nd["ndegen_mismatch"], 0)
 

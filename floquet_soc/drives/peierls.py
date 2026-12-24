@@ -15,6 +15,8 @@ The electric field is ``E(t) = -dA/dt``.
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 from scipy.special import jv
 
@@ -24,6 +26,15 @@ HBAR = 1.0        # hbar = 1 in eV units (omega is an angular frequency in eV)
 
 class DriveConfigError(RuntimeError):
     pass
+
+
+class TruncationWarning(UserWarning):
+    """Raised when the Bessel series for the Peierls phase is cut too short."""
+
+
+# De-duplication: a k-scan calls this once per k point, and the warning text
+# embeds the offending value; warn only when a new (larger) g_max is reached.
+_warned_gmax = 0.0
 
 
 class Drive:
@@ -176,19 +187,25 @@ def hkt(model, drive, k, t):
 
 
 # ------------------------------------------------------------------ Bessel form
-def peierls_fourier_components(model, drive, k, pmax=3):
-    """Fourier components H_p of the Peierls H(k,t), using the Bessel expansion.
+def peierls_hr_components(model, drive, pmax=5):
+    """Photon-resolved **real-space** Hamiltonian ``H_p(R)``.
 
-    A(t) = cos(omega t) P + sin(omega t) Q  with
-        P = A0 (e1 + ratio cos(phi) e2),   Q = -A0 ratio sin(phi) e2,
-    so A(t).d = g cos(omega t - theta) with g=hypot(P.d, Q.d),
-    theta=atan2(Q.d, P.d), and
+    With ``A(t) = cos(wt) P + sin(wt) Q`` and ``A(t).d = g cos(wt - theta)``,
 
-        exp(i A(t).d) = sum_p i^p J_p(g) exp(-i p theta) exp(i p omega t).
+        exp(i A(t).d) = sum_p i^p J_p(g) exp(-i p theta) exp(i p w t)
 
-    Returns dict p -> H_p (nw,nw), p = -pmax..pmax.  This is the same
-    factorization used by the validated PbNV engine (generalized to arbitrary
-    polarization / direction / phase).
+    so each hopping ``H(R)`` acquires a photon ladder
+
+        H_p(R) = H(R) i^p J_p(g_R) exp(-i p theta_R),
+
+    and the k-space components are ``H_p(k) = sum_R H_p(R) e^{ikR}/ndegen``.
+    This is the object a downstream code needs: writing ``H_p(R)`` in
+    Wannier90 ``_hr.dat`` format gives an exact light-dressed real-space
+    Hamiltonian (photon layers) without any in-memory Floquet diagonalization.
+
+    Returns dict with ``Rlist``, ``ndegen`` (None for the already-expanded
+    wsvec representation), ``Hp_R`` {p: (nrpts,nw,nw)}, ``gmax`` and
+    ``truncation_residual``.
     """
     Rlist, HR, ndegen, d = _hr_arrays(model)
     A0, ratio, phi = drive.A0, drive.ratio, drive.phi
@@ -198,14 +215,48 @@ def peierls_fourier_components(model, drive, k, pmax=3):
     bb = np.einsum("rnmc,c->rnm", d, Q)
     g = np.hypot(dd, bb)
     theta = np.arctan2(bb, dd)
-    phase_R = np.exp(2j * np.pi * (Rlist @ np.asarray(k, float)))
-    if ndegen is not None:
-        phase_R = phase_R / ndegen
-    Hp = {}
+    # Truncation guard: exp(i A.d) = sum_p i^p J_p(g) e^{i p omega t}, cut at
+    # |p|=pmax.  A Hermiticity check is blind to this (H(t) stays Hermitian),
+    # so estimate the largest discarded Bessel weight explicitly.  The tail
+    # |J_p(g)| decays like (e g / 2p)^p, so a short probe past pmax suffices.
+    gmax = float(np.max(np.abs(g))) if g.size else 0.0
+    tail = 0.0
+    if gmax > 1e-6:
+        tail = max(abs(jv(p, gmax)) for p in range(pmax + 1, pmax + 9))
+        global _warned_gmax
+        if tail > 1e-3 and gmax > _warned_gmax:
+            _warned_gmax = gmax
+            warnings.warn(
+                f"Peierls Bessel truncation at pmax={pmax} drops "
+                f"|J_p(g)| up to {tail:.3e} (g_max={gmax:.3f}): the driven "
+                f"H(k,t) is unreliable. Raise the photon order (m_sp / pmax) "
+                f"or lower the drive strength.", TruncationWarning)
+    Hp_R = {}
     for p in range(-pmax, pmax + 1):
         coef = (1j ** p) * jv(p, g) * np.exp(-1j * p * theta)
-        Hp[p] = np.einsum("r,rij->ij", phase_R, HR * coef)
-    return Hp
+        Hp_R[p] = np.asarray(HR) * coef
+    return dict(Rlist=np.asarray(Rlist, int), ndegen=ndegen, Hp_R=Hp_R,
+                gmax=gmax, truncation_residual=float(tail), pmax=int(pmax))
+
+
+def peierls_fourier_components(model, drive, k, pmax=5):
+    """Fourier components H_p(k) of the Peierls H(k,t).
+
+    A(t) = cos(omega t) P + sin(omega t) Q  with
+        P = A0 (e1 + ratio cos(phi) e2),   Q = -A0 ratio sin(phi) e2,
+    so A(t).d = g cos(omega t - theta) with g=hypot(P.d, Q.d),
+    theta=atan2(Q.d, P.d), and
+
+        exp(i A(t).d) = sum_p i^p J_p(g) exp(-i p theta) exp(i p omega t).
+
+    Returns dict p -> H_p (nw,nw), p = -pmax..pmax.
+    """
+    hr = peierls_hr_components(model, drive, pmax=pmax)
+    phase_R = np.exp(2j * np.pi * (hr["Rlist"] @ np.asarray(k, float)))
+    if hr["ndegen"] is not None:
+        phase_R = phase_R / hr["ndegen"]
+    return {p: np.einsum("r,rij->ij", phase_R, H)
+            for p, H in hr["Hp_R"].items()}
 
 
 def peierls_sample(model, drive, k, t, Hp=None, pmax=3):
