@@ -63,7 +63,7 @@ REM 5) WCCl / VPb2N3 / 全材料静态隙（每次独立 run-id，拒绝覆盖�
 
 | 项目 | 修复前 / 基线 | 修复后 | 备注 |
 |---|---|---|---|
-| 全量测试 | 449 passed / 4 skipped / 0 failed（采集 453） | 见 §8（采集 485，0 失败） | 基线日志 `outputs/_baseline_2026-12-24/pytest_baseline.txt` |
+| 全量测试 | 449 passed / 4 skipped / 0 failed（采集 453） | 481 passed / 4 skipped / 0 failed（采集 485） | 基线日志 `outputs/_baseline_2026-12-24/pytest_baseline.txt`；修复后 `pytest_after_full.txt` |
 | van Vleck 一阶 | `mnosp/van_vleck.py` 用 `[H_-q,H_q]/(qħω)`（MATLAB 时间相位约定） | `[H_q,H_-q]/(qħω)`（`van_vleck.py:82`），与 `solvers/effective.py`、参考逐矩阵一致 | 两次序给出不同矩阵；测试 `tests/test_mnosp_port.py:308-311` 锁定正确项并拒绝反向 |
 | 旧 WCCl 相位 η 换算 | 把 η 当 γ：η=0.20 → E_peak 0.2308 V/nm | γ=2πη：a=12.99727708 Å、ħω=1.5 eV、η=0.20 → γ=1.256637、E_peak **1.4502696 V/nm** | 单一真源 `drives/peierls.py:46,70,143`；旧公式漏 2π |
 | BiSb 静态 Γ 直接隙 | 旧数据集 `D:/Floquet/test`：0.095 eV | 新数据集 `D:/Floquet/test/test`（26 WF、10 占据）：**0.395045 eV**（路径最小 0.392935） | 论文 0.37 eV → PASS；数据集选择记录在 `configs/bisb_prb109.json` notes |
@@ -130,12 +130,20 @@ REM 5) WCCl / VPb2N3 / 全材料静态隙（每次独立 run-id，拒绝覆盖�
 ## 8　测试结果
 
 - 采集：485 项（基线 453 项；新增参考/导出/准入/Schur/非正交等 32 项）。
-- 运行：`python -m pytest -q` 全量通过、0 失败（完整尾部见
-  `outputs/_baseline_2026-12-24/pytest_after_full.txt`；原始 `pytest_after.txt`
-  仅保留了进度与警告尾部 + `EXIT=0`）。
+- 运行：`python -m pytest -q` **481 passed / 4 skipped / 0 failed，EXIT=0**（耗时约
+  12 分 49 秒；完整记录 `outputs/_baseline_2026-12-24/pytest_after_full.txt`，由进度
+  点逐项计数：481 `.` + 4 `s` + 0 `F` + 0 `E`；该配置下 `-q` 不打印汇总行。修复前
+  基线为 449 passed / 4 skipped / 0 failed / 采集 453）。
+- 新增的非正交晶格测试
+  `tests/test_mnosp_port.py::TestKinematicsPort::test_cartesian_step_uses_fractional_delta_k_on_non_orthogonal_lattice`
+  单项通过（`tests/test_mnosp_port.py` 30 passed）。
 - 已知警告（非失败）：`tests/test_effective_hr_export.py` 触发 `TruncationWarning`
   （合成模型故意取 `pmax=3` 检验截断守卫）；`test_stage_c.py` 的
   `OptimizeWarning` 为既有 arc_fit 退化抛物线用例。
+- 仓库外工作目录冒烟：`cd /d && PYTHONPATH=D:\Floquet\floquet_soc python -m floquet_soc --help`
+  与 `python D:\Floquet\floquet_soc\floquet.py --help` 均 EXIT=0。隔离环境未用 pip 安装
+  本包（`import floquet_soc` 在 `/d` 下 ModuleNotFoundError），因此“安装后 CLI”未
+  实测，标 `NOT_VALIDATED`；`dist/` 为 v0.1.x 旧 wheel，未据此声称安装态可用。
 
 ## 9　未验证项与未决事项（不标 PASS）
 
@@ -143,12 +151,12 @@ REM 5) WCCl / VPb2N3 / 全材料静态隙（每次独立 run-id，拒绝覆盖�
 |---|---|---|
 | `wt.in` 下游运行 | `NOT_VALIDATED` | 本机未安装/未运行 WannierTools；模板含显式缺项（spn/chk），未伪造。 |
 | BiSb 后阈值 Chern | **FAIL**（文献不符且准入 `UNCONVERGED`） | 需外部核对论文参数口径（A_F 定义、是否用 Sambe/演化、是否需要更高阶 van Vleck/多光子），本次未调参迎合。 |
-| 历史 γ=0.10、W=0.8 eV 的 C=−13 | `NEEDS_INPUT` | 审计文档未记录材料/网格/`n_harm`；当前 BiSb 与 `bisb_monolayer` 配置下候选不足未出现，补跑的 n_harm=1/2 对照用于排查。若真实历史输入不是这些，需要用户提供原始配置与数据集。 |
+| 历史 γ=0.10、W=0.8 eV 的 C=−13 | `NEEDS_INPUT` | 审计文档未记录材料/网格/`n_harm`；已记录的同参数复跑（`configs/bisb_prb109.json`，n_harm=2，24×24）为 C=−1、0 个 k 候选不足、0 警告；`n_harm=1` 与 `bisb_monolayer` 的扩展对照未完成，如需定位来源需用户提供原始配置与数据集。 |
 | `outputs/Fig3_new/fig3_result.json` 的旧 `C=+2` 与本轮 `C=−2` 的符号差 | 待复核 | 旧文件来源/规则（手性 `sign` 约定或旧 fourier 投影）未在审计中留存，未纳入结论。 |
 | VPb2N3 η≥0.15 | 未验证 | 隙从 72 meV 跳到 1.46 eV、最小隙 k 点跳变（(0,0.133)→(0,0.467)），`gap_closed` 全 False；属高频失效/收敛边界，不作物理结论。 |
 | WCCl / VPb2N3 的 van Vleck 定量结论 | 仅作方法边界记录 | ħω=1.5 eV 远小于 WCCl 带宽，高频展开条件不满足；旧 η 扫描（0.10–0.40）只保留“相位换算修正后 E_peak 上限”的记录。 |
 | 材料缺口 | `MISSING` | WCBr / WCI / WTa2N3 / NaHfBr6 / CaHfBr6 的工作区数据不在本机（Linux 服务器侧），需用户提供后再跑。 |
-| `tools/validate_thirdparty_1tpmos2.py` | 已改路径、已重跑（见日志） | 仅去除绝对路径，物理断言未放宽。 |
+| `tools/validate_thirdparty_1tpmos2.py` | 已重跑，EXIT=0 | 仅去绝对路径，物理断言未放宽。日志 `outputs/MoS2-1Tp/validate_after_2026-12-24.log`：γ→0 时 48 个 m=0 模与折叠静态带最大差 ≤1.6e-11 eV；Sambe 与演化 U(T) 的 m=0 模最大差 0.0003 meV；Sambe n_harm=5/8/12 相对 n_harm=2 位移稳定在 44.465 meV（n_harm=3 为 33.805 meV，说明该体系需 ≥5 谐波）；演化 n_step 60→960 位移 0.0326→0.0005 meV。 |
 | 目录整理 | 仅清单 | `wannier90-test/`（1.5 GB）、`build/`、`dist/`、`tmp`、`_gh_probe`、根 `test_github_structure*.py`（会被 pytest 收集）等未搬未删，待用户确认后执行。 |
 
 ## 10　复现与恢复
