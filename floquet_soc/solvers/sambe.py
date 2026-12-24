@@ -21,19 +21,37 @@ from __future__ import annotations
 
 import numpy as np
 
-from .evolution import hkt_components, floquet_modes
+from .evolution import hkt_components, floquet_modes, fold_quasienergy
 
 
-def fourier_components(model, drive, k, n_harm=3, n_step=400):
-    """Fourier components H_p, p = -n_harm..n_harm, for the Sambe matrix.
+def fourier_components(model, drive, k, n_harm=3, n_step=400, pmax=None):
+    """Fourier components H_p, p = -pmax..pmax, for the Sambe matrix.
+
+    ``pmax`` controls the **Bessel/Fourier truncation** (how many photon
+    sidebands of H(k,t) are resolved); ``n_harm`` controls the **number of
+    photon blocks** in the extended Sambe space.  They are independent:
+    sambe_matrix uses H_p with p = m-n, which spans -2*n_harm..2*n_harm, so
+    a converged calculation generally needs pmax >= 2*n_harm.  Previously this
+    function hard-wired ``pmax = n_harm``, so the ``topo_pmax`` input was
+    silently ignored and strong drives lost half of their sideband couplings.
 
     ``n_step`` is accepted for API compatibility; the components are computed
     exactly (Wannier Bessel) or on a dense internal grid (analytic).
     """
-    comps = hkt_components(model, drive, k, pmax=n_harm)
-    Hp = {p: comps[p] for p in range(-n_harm, n_harm + 1) if p in comps}
-    herm = max(float(np.max(np.abs(h - h.conj().T))) for h in Hp.values())
-    Hp["herm_max"] = herm
+    if pmax is None:
+        pmax = n_harm
+    pmax = max(int(pmax), int(n_harm))
+    comps = hkt_components(model, drive, k, pmax=pmax)
+    Hp = {p: comps[p] for p in range(-pmax, pmax + 1) if p in comps}
+    # Individual H_p (p != 0) are NOT Hermitian; the symmetry that must hold
+    # by construction is H_p^dag = H_-p.  Measure that, not |H_p - H_p^dag|.
+    herm = 0.0
+    for p in range(0, pmax + 1):
+        if p in Hp and -p in Hp:
+            herm = max(herm, float(np.max(np.abs(Hp[p] - Hp[-p].conj().T))))
+    Hp["conjugate_symmetry_max"] = herm
+    Hp["herm_max"] = herm          # legacy key, now carries the real symmetry
+    Hp["pmax"] = pmax
     return Hp
 
 
@@ -54,17 +72,26 @@ def sambe_matrix(Hp, hw, n_harm):
     return M
 
 
-def sambe_modes(model, drive, k, n_harm=3, n_step=400):
+def sambe_modes(model, drive, k, n_harm=3, n_step=400, pmax=None):
     """Diagonalize the Sambe Hamiltonian.
 
     Returns eigenvalues (unfolded), quasienergies folded to [-hw/2,hw/2),
     and the weight of each eigenvector in the m=0 photon sector.
+
+    A complete Sambe matrix with ``m,n in [-M,M]`` contains blocks
+    ``H_{m-n}`` with ``m-n`` up to ``2M``; the Fourier components are
+    therefore evaluated to ``pmax = 2*n_harm`` by default (passing a smaller
+    ``pmax`` is an explicit extra truncation and is reported in the result).
     """
-    Hp = fourier_components(model, drive, k, n_harm=n_harm, n_step=n_step)
+    pmax_req = 2 * int(n_harm) if pmax is None else int(pmax)
+    Hp = fourier_components(model, drive, k, n_harm=n_harm, n_step=n_step,
+                            pmax=max(pmax_req, int(n_harm)))
     M = sambe_matrix(Hp, drive.hw, n_harm)
-    ev, vec = np.linalg.eigh(0.5 * (M + M.conj().T))
+    from ..core.wannier import assert_hermitian
+    assert_hermitian(M, rtol=1e-9, what="Sambe matrix")
+    ev, vec = np.linalg.eigh(M)
     nw = model.nw
-    folded = (ev + drive.hw / 2) % drive.hw - drive.hw / 2
+    folded = fold_quasienergy(ev, drive.hw)
     m0 = np.zeros(len(ev))
     nh = 2 * n_harm + 1
     c = n_harm * nw                       # m = 0 block offset
@@ -72,6 +99,9 @@ def sambe_modes(model, drive, k, n_harm=3, n_step=400):
         m0[j] = float(np.sum(np.abs(vec[c:c + nw, j]) ** 2))
     return dict(eigenvalues=ev, quasienergies=folded, m0_weights=m0,
                 matrix=M, dim=len(ev), n_harm=n_harm,
+                pmax=int(Hp.get("pmax", pmax_req)),
+                pmax_requested=pmax_req,
+                pmax_sufficient=bool(int(Hp.get("pmax", 0)) >= 2 * int(n_harm)),
                 herm_max=Hp.get("herm_max", 0.0))
 
 
