@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .evolution import hkt_components, floquet_modes
+from .evolution import hkt_components, floquet_modes, fold_quasienergy
 
 
 def fourier_components(model, drive, k, n_harm=3, n_step=400):
@@ -64,7 +64,7 @@ def sambe_modes(model, drive, k, n_harm=3, n_step=400):
     M = sambe_matrix(Hp, drive.hw, n_harm)
     ev, vec = np.linalg.eigh(0.5 * (M + M.conj().T))
     nw = model.nw
-    folded = (ev + drive.hw / 2) % drive.hw - drive.hw / 2
+    folded = fold_quasienergy(ev, drive.hw)
     m0 = np.zeros(len(ev))
     nh = 2 * n_harm + 1
     c = n_harm * nw                       # m = 0 block offset

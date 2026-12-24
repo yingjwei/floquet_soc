@@ -60,6 +60,41 @@ class WannierInputError(RuntimeError):
     pass
 
 
+class HermiticityError(WannierInputError):
+    """H(k) is not Hermitian beyond the accepted tolerance.
+
+    Raised instead of silently averaging, because a non-Hermitian H(k) means
+    the real-space data (``_hr.dat`` R/-R pairs, or ``wsvec.dat`` coverage) is
+    wrong; ``np.linalg.eigvalsh`` would otherwise read one triangle and return
+    plausible-looking but wrong eigenvalues.
+    """
+
+
+def assert_hermitian(H, k=None, rtol: float = 1e-10, what: str = "H(k)") -> float:
+    """Return max|H - H^dag|, raising :class:`HermiticityError` if too large.
+
+    The threshold is *relative* (``rtol`` times the matrix scale, with an
+    absolute floor of 1) because the residual of a legitimate Fourier sum
+    grows with |H|: a 156x156, |H| ~ 57 eV model sits at ~1e-14, twenty
+    orders below the default threshold.
+
+    Once this passes, ``eigvalsh`` (one triangle, ~2x faster than ``eigh``)
+    is a legitimate choice rather than a hidden assumption.
+    """
+    H = np.asarray(H)
+    res = float(np.max(np.abs(H - np.conj(np.swapaxes(H, -1, -2)))))
+    scale = max(1.0, float(np.max(np.abs(H))))
+    tol = rtol * scale
+    if res > tol:
+        where = "" if k is None else f" at k={np.asarray(k, float).tolist()}"
+        raise HermiticityError(
+            f"{what} not Hermitian{where}: max|H - H^dag| = {res:.3e} "
+            f"> tol {tol:.3e} (scale {scale:.3e}). Check the _hr.dat R/-R "
+            f"pairs and the wannier90_wsvec.dat shift coverage; a one-sided "
+            f"wsvec block set produces exactly this.")
+    return res
+
+
 # ------------------------------------------------------------------ .win
 def _fortran_float(txt):
     """Parse a Fortran-style real (1.0d0, 1.0D-2, .5) as float."""
@@ -179,6 +214,18 @@ def read_hr(path: str) -> dict:
     count = 0
     total = 0
     n_total = nrpts * nw * nw
+
+    def _check_block_complete(block_R, block_count):
+        # A short block silently shifted every following matrix element; that
+        # is the worst failure mode (wrong numbers, no error), so it must be
+        # rejected here rather than left to the leftover-lines check (which
+        # only catches junk at the very end of the file).
+        if block_R is not None and block_count != nw * nw:
+            raise WannierInputError(
+                f"{path}: R-block (R={tuple(block_R)}) has {block_count} "
+                f"elements, expected {nw*nw} — hr.dat truncated or format "
+                f"corrupted")
+
     while i < len(lines) and total < n_total:
         p = lines[i].split()
         if len(p) >= 7:
@@ -186,6 +233,7 @@ def read_hr(path: str) -> dict:
             m, n = int(p[3]) - 1, int(p[4]) - 1
             val = complex(float(p[5]), float(p[6]))
             if r != cur_R:
+                _check_block_complete(cur_R, count)
                 ir += 1
                 if ir >= nrpts:
                     raise WannierInputError(
@@ -200,6 +248,7 @@ def read_hr(path: str) -> dict:
             count += 1
             total += 1
         elif len(p) == 3:
+            _check_block_complete(cur_R, count)
             ir += 1
             if ir >= nrpts:
                 raise WannierInputError(
@@ -220,11 +269,14 @@ def read_hr(path: str) -> dict:
             raise WannierInputError(
                 f"{path}: cannot parse line {i}: {lines[i][:80]!r}")
         i += 1
+    _check_block_complete(cur_R, count)
     if ir != nrpts - 1:
         raise WannierInputError(
             f"{path}: parsed only {ir + 1} of {nrpts} R blocks")
-    n_expected = nrpts * nw * nw
-    n_parsed = int(np.sum(H != 0))  # not exact (zeros allowed); keep line count
+    if total != n_total:
+        raise WannierInputError(
+            f"{path}: parsed {total} matrix elements, expected {n_total} "
+            f"(nrpts={nrpts}, nw={nw})")
     if i != len(lines):
         raise WannierInputError(
             f"{path}: {len(lines)-i} leftover lines after parsing")
@@ -232,7 +284,64 @@ def read_hr(path: str) -> dict:
                 path=path)
 
 
+def write_hr(path: str, num_wann: int, Rlist, ndegen, H) -> str:
+    """Write a Wannier90 ``_hr.dat`` (dialect a: R header + nw*nw lines).
+
+    Used to export derived real-space Hamiltonians (photon-resolved ``H_p(R)``
+    or the light-dressed effective Hamiltonian) in a format any Wannier90 /
+    tight-binding downstream code can read directly.
+
+    ``H`` has shape ``(nrpts, num_wann, num_wann)``; ``ndegen`` has length
+    ``nrpts`` (pass ones for an already-weighted/expanded representation).
+    """
+    Rlist = np.asarray(Rlist, int).reshape(-1, 3)
+    H = np.asarray(H, complex)
+    ndegen = np.asarray(ndegen, int).reshape(-1)
+    nrpts = len(Rlist)
+    if H.shape != (nrpts, num_wann, num_wann):
+        raise WannierInputError(
+            f"write_hr: H shape {H.shape} != ({nrpts},{num_wann},{num_wann})")
+    if len(ndegen) != nrpts:
+        raise WannierInputError(
+            f"write_hr: ndegen length {len(ndegen)} != nrpts {nrpts}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"{num_wann}\n{nrpts}\n")
+        for i in range(0, nrpts, 15):
+            f.write(" ".join(str(int(x)) for x in ndegen[i:i + 15]) + "\n")
+        for ir in range(nrpts):
+            f.write(f"  {Rlist[ir, 0]:4d}{Rlist[ir, 1]:4d}{Rlist[ir, 2]:4d}\n")
+            for m in range(num_wann):
+                for n in range(num_wann):
+                    v = H[ir, m, n]
+                    f.write(f"    {m + 1:4d}{n + 1:4d}"
+                            f"  {v.real:18.12f}  {v.imag:18.12f}\n")
+    return path
+
+
 # ------------------------------------------------------------------ wsvec
+def header_flag(header: str, key: str):
+    """Parse ``key = .true./.false.`` out of a Wannier90 comment header.
+
+    Returns ``True``/``False`` when the token is present and ``None`` when it
+    is absent, so the caller can apply a documented inference instead of
+    silently assuming a value.  A real ``wannier90_wsvec.dat`` header often
+    contains no tokens at all (`` use_ws_distance=.true. `` is optional), which
+    is exactly the case that used to fall back to the *folded* convention and
+    produce wrong off-grid H(k).
+    """
+    txt = header.replace(" ", "").replace("\t", "").lower()
+    i = txt.find(key.lower())
+    if i < 0:
+        return None
+    rest = txt[i + len(key):].lstrip("=")
+    for token, value in ((".true.", True), (".false.", False),
+                         ("true", True), ("false", False),
+                         ("t", True), ("f", False)):
+        if rest.startswith(token):
+            return value
+    return None
+
+
 def read_wsvec(path: str, keep_vectors: bool = False):
     """Parse ``wannier90_wsvec.dat``.
 
@@ -249,7 +358,9 @@ def read_wsvec(path: str, keep_vectors: bool = False):
 
     Returns (all compact):
         header            : the raw comment line
-        use_ws_distance   : parsed from the header (default True for W90>=3)
+        use_ws_distance   : True/False from the header, or None when the
+                           header carries no token (callers must then
+                           apply the documented inference)
         write_ndegen_applied : token in the header; if True the shifts are
                            already folded in the real-space files and must NOT
                            be applied again
@@ -296,8 +407,9 @@ def read_wsvec(path: str, keep_vectors: bool = False):
                            dtype=np.int32).reshape(-1, 3)
     out = dict(
         header=header,
-        use_ws_distance=("use_ws_distance=.true." in header.lower()),
-        write_ndegen_applied=("write_ndegen_applied=.true." in header.lower()),
+        use_ws_distance=header_flag(header, "use_ws_distance"),
+        write_ndegen_applied=header_flag(header, "write_ndegen_applied") is True,
+        header_use_ws_distance=header_flag(header, "use_ws_distance"),
         R=np.array(sorted(set(Rs)), dtype=int),
         Rblocks=np.asarray(Rs, dtype=int),
         ijs=np.asarray(ijs, dtype=int),
@@ -357,7 +469,8 @@ class WannierModel:
     kind = "wannier90"
 
     def __init__(self, win: dict, hr: dict, tau: np.ndarray | None = None,
-                 tau_source: str = "centres", wsvec_path: str | None = None):
+                 tau_source: str = "centres", wsvec_path: str | None = None,
+                 wsvec_use_ws_distance: bool | None = None):
         if win["num_wann"] != hr["num_wann"]:
             raise WannierInputError(
                 f"num_wann mismatch: win={win['num_wann']} hr={hr['num_wann']}")
@@ -381,9 +494,10 @@ class WannierModel:
         self.wsvec_info = None
         self.Rlist_full = None
         self.HR_full = None
-        self._init_wsvec(wsvec_path)
+        self._init_wsvec(wsvec_path, wsvec_use_ws_distance)
 
-    def _init_wsvec(self, wsvec_path: str | None):
+    def _init_wsvec(self, wsvec_path: str | None,
+                    override: bool | None = None):
         """Build the expanded (Wannier90 ws_apply_ndegen) representation.
 
         With ``use_ws_distance=.true.`` and ``write_ndegen_applied`` absent,
@@ -401,18 +515,38 @@ class WannierModel:
         if not wsvec_path or not os.path.exists(wsvec_path):
             return
         wv = read_wsvec(wsvec_path)
+        header_flag = wv["header_use_ws_distance"]
+        if override is not None:
+            flag, source = bool(override), "config override"
+        elif header_flag is not None:
+            flag, source = header_flag, "header"
+        else:
+            # wannier90 writes wannier90_wsvec.dat only when
+            # use_ws_distance=.true., so a token-free header means "true".
+            # This is an inference, not a fallback: it is recorded below.
+            flag, source = True, "inferred (wsvec.dat exists)"
+        has_shifts = bool(np.any(np.asarray(wv["shifts_flat"]) != 0))
+        if override is None and header_flag is False and has_shifts:
+            raise WannierInputError(
+                f"{wsvec_path}: header says use_ws_distance=.false. but the "
+                f"file lists {int(wv['blocks'])} shift blocks; the input is "
+                f"self-contradictory. Set files.wsvec_use_ws_distance to "
+                f"resolve it explicitly.")
         info = dict(path=wsvec_path, header=wv["header"],
-                    use_ws_distance=bool(wv["use_ws_distance"]),
+                    use_ws_distance=flag,
+                    use_ws_distance_source=source,
+                    header_use_ws_distance=header_flag,
+                    config_override=override,
                     write_ndegen_applied=bool(wv["write_ndegen_applied"]),
                     n_blocks=int(wv["blocks"]),
                     n_nonzero_shift_blocks=int(np.sum(
                         np.any(wv["shifts_flat"] != 0, axis=1))),
                     n_multi_shift_blocks=int(np.sum(wv["n_wsvec"] > 1)))
         self.wsvec_path = wsvec_path
-        if not wv["use_ws_distance"] or wv["write_ndegen_applied"]:
+        if not flag or wv["write_ndegen_applied"]:
             info.update(applied_to_model=False,
-                        reason=("use_ws_distance=false" if not
-                                wv["use_ws_distance"] else
+                        reason=("use_ws_distance=false (%s)" % source if not
+                                flag else
                                 "write_ndegen_applied=true (already folded "
                                 "into hr.dat)"))
             self.wsvec_info = info
@@ -472,7 +606,8 @@ class WannierModel:
     @classmethod
     def from_files(cls, win_path: str, hr_path: str,
                    centres_path: str | None = None,
-                   wsvec_path: str | None = None):
+                   wsvec_path: str | None = None,
+                   wsvec_use_ws_distance: bool | None = None):
         win = read_win(win_path)
         hr = read_hr(hr_path)
         tau = None
@@ -480,12 +615,14 @@ class WannierModel:
         if centres_path and os.path.exists(centres_path):
             tau = read_centres(centres_path, hr["num_wann"])
             src = "wannier90_centres.xyz"
-        return cls(win, hr, tau, src, wsvec_path=wsvec_path)
+        return cls(win, hr, tau, src, wsvec_path=wsvec_path,
+                   wsvec_use_ws_distance=wsvec_use_ws_distance)
 
     @classmethod
     def from_chk(cls, chk_path: str, hr_path: str,
                  centres_path: str | None = None,
-                 wsvec_path: str | None = None):
+                 wsvec_path: str | None = None,
+                 wsvec_use_ws_distance: bool | None = None):
         """Build a model when wannier90.win is unavailable.
 
         The missing win metadata (lattice, k points, num_wann/num_bands,
@@ -515,7 +652,8 @@ class WannierModel:
         if centres_path and os.path.exists(centres_path):
             tau = read_centres(centres_path, hr["num_wann"])
             src = "wannier90_centres.xyz"
-        return cls(win, hr, tau, src, wsvec_path=wsvec_path)
+        return cls(win, hr, tau, src, wsvec_path=wsvec_path,
+                   wsvec_use_ws_distance=wsvec_use_ws_distance)
 
     @classmethod
     def from_chk_eig(cls, chk_path: str, eig_path: str,
@@ -628,8 +766,7 @@ class WannierModel:
             self._R_cart = self.Rlist @ self.lattice
         return self._R_cart
 
-    def Hk(self, k_frac) -> np.ndarray:
-        """H(k) for a single k point (fractional coordinates)."""
+    def _Hk_raw(self, k_frac) -> np.ndarray:
         k = np.asarray(k_frac, float).reshape(3)
         if getattr(self, "HR_full", None) is not None:
             phase = np.exp(2j * np.pi * (self.Rlist_full @ k))
@@ -637,13 +774,34 @@ class WannierModel:
         phase = np.exp(2j * np.pi * (self.Rlist @ k))
         return np.einsum("r,rij->ij", phase / self.ndegen, self.HR)
 
-    def Hk_batch(self, kpts) -> np.ndarray:
+    def Hk(self, k_frac, check: bool = True) -> np.ndarray:
+        """H(k) for a single k point (fractional coordinates).
+
+        With ``check=True`` (default) a non-Hermitian result raises
+        :class:`HermiticityError` instead of being silently averaged or fed to
+        ``eigvalsh``.  ``check=False`` exists for diagnostics that need to
+        *measure* the residual.
+        """
+        H = self._Hk_raw(k_frac)
+        if check:
+            assert_hermitian(H, k_frac)
+        return H
+
+    def _Hk_batch_raw(self, kpts) -> np.ndarray:
         kpts = np.atleast_2d(np.asarray(kpts, float))
         if getattr(self, "HR_full", None) is not None:
             phases = np.exp(2j * np.pi * (kpts @ self.Rlist_full.T))
             return np.einsum("kr,rij->kij", phases, self.HR_full)
         phases = np.exp(2j * np.pi * (kpts @ self.Rlist.T))   # (nk,nrpts)
         return np.einsum("kr,rij->kij", phases / self.ndegen, self.HR)
+
+    def Hk_batch(self, kpts, check: bool = True) -> np.ndarray:
+        """H(k) on many k points; ``check`` as in :meth:`Hk`."""
+        Hk = self._Hk_batch_raw(kpts)
+        if check:
+            assert_hermitian(Hk, None, what="H(k) batch")
+        return Hk
+
 
     def static_bands(self, kpts) -> np.ndarray:
         return np.linalg.eigvalsh(self.Hk_batch(kpts))
@@ -671,21 +829,53 @@ class WannierModel:
 
     # ---- checks
     def hermiticity_errors(self, ktest=None) -> dict:
-        """H(-R) = H(R)^dagger and H(k) = H(k)^dagger errors."""
+        """Hermiticity residuals, split by representation.
+
+        ``HR_hermiticity_folded``  : max|H(-R) - H(R)^dag| on the *folded* R
+            set from ``_hr.dat``.  ``None`` when that set is not closed under
+            R -> -R, in which case the residual is *undefined* (reporting 0.0
+            there used to be a false PASS).
+        ``Hk_hermiticity_expanded`` : max|H(k) - H(k)^dag|, evaluated through
+            :meth:`_Hk_batch_raw` so it covers ``HR_full`` (wsvec-expanded)
+            models as well.  The probe mesh includes **off-mesh** k points:
+            wsvec shifts are integer supercell vectors, so at any k with
+            k*mp_grid integral the shift phases are all 1 and the expansion
+            is invisible -- an on-mesh-only probe cannot detect a one-sided
+            wsvec block set.
+        """
         Ridx = {tuple(r): i for i, r in enumerate(self.Rlist)}
         err_hr = 0.0
+        unpaired = []
         for i, r in enumerate(self.Rlist):
             j = Ridx.get(tuple(-r))
             if j is None:
+                unpaired.append(tuple(int(x) for x in r))
                 continue
             err_hr = max(err_hr, float(np.max(np.abs(self.HR[i]
                                                      - self.HR[j].conj().T))))
+        folded = None if unpaired else err_hr
         if ktest is None:
             ktest = np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0],
-                              [0.25, 0.25, 0.0]])
-        err_k = max(float(np.max(np.abs(H - H.conj().T)))
-                    for H in self.Hk_batch(ktest))
-        return dict(HR_hermiticity=err_hr, Hk_hermiticity=err_k)
+                              [0.25, 0.25, 0.0],
+                              # off-mesh probes: make the wsvec shifts visible
+                              [0.137, 0.083, 0.021],
+                              [0.3211, 0.1129, 0.0473]])
+        ktest = np.atleast_2d(np.asarray(ktest, float))
+        per_k = [float(np.max(np.abs(H - H.conj().T)))
+                 for H in self._Hk_batch_raw(ktest)]
+        err_k = max(per_k)
+        return dict(
+            HR_hermiticity_folded=folded,
+            HR_hermiticity=folded,          # legacy alias, same semantics
+            n_unpaired_R=len(unpaired),
+            unpaired_R=unpaired[:8],
+            Hk_hermiticity=err_k,           # legacy alias
+            Hk_hermiticity_expanded=err_k,
+            Hk_per_k=np.asarray(per_k),
+            ktest=ktest,
+            wsvec_expanded=getattr(self, "HR_full", None) is not None,
+        )
+
 
     def ndegen_consistency(self) -> dict:
         """Check that R and -R pairs share the same degeneracy factor."""

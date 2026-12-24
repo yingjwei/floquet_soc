@@ -21,14 +21,13 @@ import numpy as np
 
 from .core.validation import (ValidationReport, PASS, FAIL, WARN, BLOCKED,
                               SKIP)
-from .core.wannier import WannierModel, WannierInputError, read_win, read_hr
+from .core.wannier import WannierInputError, read_win, read_hr, write_hr
 from .core.cache import load_model_spin_cached
+from .core.provenance import collect as prov_collect, write as prov_write
 from .core.spin_operator import (read_wannier_spn, validate_spin_matrices,
                                  load_spin_for_model, MissingTransformError,
-                                 SpinInputError, TRANSFORM_CANDIDATES,
-                                 spin_texture_from_spn)
-from .core.symmetry import find_kpairs
-from .drives.peierls import Drive, peierls_Hk
+                                 SpinInputError)
+from .drives.peierls import Drive, peierls_hr_components
 from .solvers.evolution import floquet_modes
 from .version import __version__
 from . import plot_style as ps
@@ -38,89 +37,42 @@ from .observables.spin_texture import (spin_texture,
 from .observables.pst import pst_collinearity
 from .observables.spectral import spectral_function
 from .observables.soc_splitting import (adjacent_splitting,
-    spin_paired_splitting, gap_edge_pairs, edge_pair_splitting,
-    fit_linear_model, soc_off_difference)
+    gap_edge_pairs, edge_pair_splitting)
 from .observables.rashba_fit import fit_gap_edge_pair
-from .observables.pst import (analyse_texture, pst_change,
+from .observables.pst import (analyse_texture,
                               gauge_invariance_test)
+from .observables.spin_texture_map import (resolve_band, full_kpts,
+                                            window_kpts, compute_map, plot_map)
+from .validation.dft_spin import (read_spin_texture_dat, compare as dft_compare,
+                                  save_and_plot as dft_save_plot)
+from .observables.floquet_points import (resolve_points, run_points,
+                                         valley_asymmetry, rashba_effective,
+                                         local_grid_at_hw, make_drive,
+                                         save_and_plot as fp_save)
+from .observables.floquet_bands import (compute_path as fb_compute,
+                                        save_and_plot as fb_save)
+from .observables.soc_scan import (run_scan as soc_scan_run,
+                                   save as soc_scan_save)
 from .observables.spin_plot import (plot_spin_texture_2d,
                                     plot_spin_texture_panels,
                                     plane_kpts)
 from .workflows.scan import run_scan, rows_to_arrays, observable_map
 from .workflows.parallel import run_chunks
 from .workflows.converge import run_convergence
-from .observables.floquet_spin import (floquet_spin_observables,
-                                       spin_spectral_density)
+from .observables.floquet_spin import floquet_spin_observables
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUT = os.path.join(HERE, "outputs")
+# Output root: explicit env var, otherwise ./runs in the current directory.
+# Never derive it from __file__: that made the output land next to the install
+# (site-packages/runs) and depended on where the package happened to live.
+DEFAULT_OUT = os.environ.get("FLOQUET_SOC_OUT") or os.path.join(
+    os.getcwd(), "runs")
 
 
 # ------------------------------------------------------------------ config
-def load_config(path: str) -> dict:
-    with open(path, encoding="utf-8") as f:
-        cfg = json.load(f)
-    root = cfg.get("root")
-    base = cfg.get("_config_dir", os.path.dirname(os.path.abspath(path)))
-    if root:
-        base = root if os.path.isabs(root) else os.path.join(base, root)
-    cfg["_root"] = base
-    cfg["_config_dir"] = os.path.dirname(os.path.abspath(path))
-    for key in ("files",):
-        for name, p in (cfg.get(key) or {}).items():
-            if p is None:
-                continue
-            if not os.path.isabs(p):
-                cfg[key][name] = os.path.normpath(os.path.join(base, p))
-    spin = cfg.get("spin", {})
-    for key in ("file", "chk", "eig", "u_mat", "u_dis_mat"):
-        if spin.get(key) and not os.path.isabs(spin[key]):
-            spin[key] = os.path.normpath(os.path.join(base, spin[key]))
-    return cfg
-
-
-def build_model(cfg):
-    kind = cfg.get("kind")
-    if kind == "wannier90":
-        files = cfg["files"]
-        win_path = files.get("win")
-        hr_path = files.get("hr")
-        chk_path = files.get("chk")
-        eig_path = files.get("eig")
-        has_win = bool(win_path and os.path.exists(win_path))
-        has_hr = bool(hr_path and os.path.exists(hr_path))
-        has_chk = bool(chk_path and os.path.exists(chk_path))
-        has_eig = bool(eig_path and os.path.exists(eig_path))
-        if has_win and has_hr:
-            return WannierModel.from_files(win_path, hr_path,
-                                           files.get("centres"),
-                                           wsvec_path=files.get("wsvec"))
-        if has_chk and has_hr:
-            # win file not available: reconstruct metadata from the checkpoint
-            return WannierModel.from_chk(chk_path, hr_path,
-                                         files.get("centres"),
-                                         wsvec_path=files.get("wsvec"))
-        if has_chk and has_eig:
-            # no hr.dat: rebuild H(R) from the checkpoint on its k-mesh
-            return WannierModel.from_chk_eig(chk_path, eig_path,
-                                             win_path if has_win else None)
-        raise WannierInputError(
-            "Wannier model needs one of: win+hr, chk+hr, or chk+eig "
-            "(win/hr missing)")
-    if kind == "analytic":
-        from .benchmarks.rashba import RashbaModel
-        from .benchmarks.rashba_dresselhaus import RashbaDresselhausModel
-        m = cfg["model"]
-        typ = m["type"]
-        if typ == "rashba":
-            return RashbaModel(hbar2_over_2m=m.get("hbar2_over_2m", 0.5),
-                               alpha=m.get("alpha", 0.1))
-        if typ == "rashba_dresselhaus":
-            return RashbaDresselhausModel(
-                hbar2_over_2m=m.get("hbar2_over_2m", 0.5),
-                alpha=m.get("alpha", 0.1), beta=m.get("beta", 0.1))
-        raise ValueError(f"unknown analytic model type {typ!r}")
-    raise ValueError(f"unknown material kind {kind!r}")
+# load_config / build_model live in core.model_factory (no core->cli
+# dependency); re-exported here for the existing callers.
+from .core.model_factory import load_config, build_model  # noqa: F401
 
 
 def kpath_from_cfg(cfg, nk_seg=None):
@@ -237,7 +189,11 @@ def cmd_validate(args):
     cfg = load_config(args.config)
     name = cfg.get("name", os.path.basename(args.config))
     rep = ValidationReport(f"validate: {name}")
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
+    try:
+        prov_write(prov_collect(args.config, cfg), outdir)
+    except Exception:                                     # noqa: BLE001
+        pass
     try:
         model = build_model(cfg)
     except (WannierInputError, ValueError) as exc:
@@ -259,12 +215,21 @@ def cmd_validate(args):
                 f"spinors={win['spinors']}, kpoints={nkpts_win}, "
                 f"mp_grid={win['mp_grid']}; source={win_src}")
         herr = model.hermiticity_errors()
-        rep.add("H_R_hermiticity",
-                PASS if herr["HR_hermiticity"] < 1e-10 else FAIL,
-                f"max|H(-R)-H(R)^dag| = {herr['HR_hermiticity']:.2e} (tol 1e-10)")
+        folded = herr["HR_hermiticity_folded"]
+        if folded is None:
+            rep.add("H_R_hermiticity", WARN,
+                    f"-R pairing incomplete on the folded R set "
+                    f"(n_unpaired={herr['n_unpaired_R']}); H(R) hermiticity "
+                    f"is undefined, judged through H(k) instead")
+        else:
+            rep.add("H_R_hermiticity",
+                    PASS if folded < 1e-10 else FAIL,
+                    f"max|H(-R)-H(R)^dag| = {folded:.2e} (tol 1e-10)")
         rep.add("Hk_hermiticity",
-                PASS if herr["Hk_hermiticity"] < 1e-10 else FAIL,
-                f"max|H(k)-H(k)^dag| = {herr['Hk_hermiticity']:.2e} (tol 1e-10)")
+                PASS if herr["Hk_hermiticity_expanded"] < 1e-10 else FAIL,
+                f"max|H(k)-H(k)^dag| = {herr['Hk_hermiticity_expanded']:.2e} "
+                f"(tol 1e-10, {len(herr['ktest'])} k probes incl. off-mesh, "
+                f"wsvec={'applied' if herr['wsvec_expanded'] else 'no'})")
         nd = model.ndegen_consistency()
         rep.add("ndegen_consistency",
                 PASS if nd["ndegen_mismatch"] == 0 else FAIL,
@@ -333,7 +298,7 @@ def cmd_bands(args):
         kpts = np.array([[k, 0.0, 0.0] for k in np.linspace(0, 0.3, 121)])
         labels = None
     e = model.static_bands(kpts)
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"))
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"), "static")
     os.makedirs(outdir, exist_ok=True)
     npz = os.path.join(outdir, "bands.npz")
     np.savez(npz, kpts=kpts, energies=e,
@@ -345,12 +310,12 @@ def cmd_bands(args):
     ylabel = ("Energy $-$ $E_{\\rm VBM}$ (eV)" if ne else "Energy (eV)")
     _plot_bands(kpts, e, labels, os.path.join(outdir, "bands.png"),
                 window=cfg.get("band_window"), lattice=_model_lattice(model),
-                e_zero=e_zero, ylabel=ylabel)
+                e_zero=e_zero, ylabel=ylabel, ne=ne)
     return 0
 
 
 def _plot_bands(kpts, e, labels, path, window=None, lattice=None,
-                e_zero=0.0, ylabel="Energy (eV)"):
+                e_zero=0.0, ylabel="Energy (eV)", ne=None):
     """Static band structure in the phonkit PRL style (v0.1.2-rc1+).
 
     Bands are drawn as continuous lines over the full k path (no NaN masking
@@ -364,11 +329,23 @@ def _plot_bands(kpts, e, labels, path, window=None, lattice=None,
     pad = 0.25 * (yhi - ylo)
     with ps.apply_style():
         fig, ax = plt.subplots(figsize=ps.FIG_SINGLE, constrained_layout=True)
+        pair_lo = pair_hi = None
         for ib in range(e.shape[1]):
             band = e[:, ib] - e_zero
             if not ((band >= ylo - pad) & (band <= yhi + pad)).any():
                 continue
-            ax.plot(kd, band, color=ps.COLOR_SINGLE, lw=0.6, alpha=0.85)
+            ax.plot(kd, band, color=ps.COLOR_SINGLE, lw=0.6, alpha=0.75)
+        if ne:
+            pair_lo = [int(ne) - 2, int(ne) - 1]
+            pair_hi = [int(ne), int(ne) + 1]
+            for ib in pair_lo:
+                if 0 <= ib < e.shape[1]:
+                    ax.plot(kd, e[:, ib] - e_zero, color="#0072B2", lw=1.4,
+                            label="valence pair" if ib == pair_lo[0] else None)
+            for ib in pair_hi:
+                if 0 <= ib < e.shape[1]:
+                    ax.plot(kd, e[:, ib] - e_zero, color="#D55E00", lw=1.4,
+                            label="conduction pair" if ib == pair_hi[0] else None)
         ps.add_reference_line(ax, 0.0)
         if labels:
             ps.add_sym_labels(ax, kd, labels)
@@ -377,6 +354,9 @@ def _plot_bands(kpts, e, labels, path, window=None, lattice=None,
             ax.set_xlabel("k distance (1/$\\AA$)")
         ax.set_ylabel(ylabel, fontsize=ps.FONTS["label"])
         ax.set_ylim(ylo, yhi)
+        if ne:
+            ax.legend(frameon=False, fontsize=ps.FONTS["legend"],
+                      loc="best")
         ps.save_figure(fig, path)
     print(f"figure: {path}")
 
@@ -393,7 +373,7 @@ def spin_plot_band(cfg):
 def cmd_spin_static(args):
     cfg = load_config(args.config)
     name = cfg.get("name", "material")
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
     os.makedirs(outdir, exist_ok=True)
     n_km, kmax_km = resolve_kmesh(cfg, "kmesh", default_n=21,
                                   default_kmax=0.55)
@@ -522,19 +502,11 @@ def resolve_kmesh(cfg, key, default_n=21, default_kmax=0.55):
             float(km.get("kmax", default_kmax)))
 
 
-class _DriveShim:
-    """Minimal drive-like object for plot titles (hw/gamma only)."""
-
-    def __init__(self, drv):
-        self.hw = float(drv.get("hw", 0.4))
-        self.gamma = float(drv.get("gamma", 0.1))
-
-
 def _jobs_for(args, cfg, nk, min_points=16):
     env = os.environ.get("FLOQUET_SOC_JOBS")
     jobs = getattr(args, "jobs", None)
     if jobs is None and env:
-        jobs = int(env)
+        jobs = env                      # validated by int(jobs) below
     if jobs is None:
         jobs = cfg.get("jobs", 1)
     try:
@@ -558,11 +530,332 @@ def _parallel_ok(cfg, model=None):
     return all(x and os.path.exists(x) for x in (spn, chk, eig))
 
 
+def _load_spin_or_exit(cfg, model):
+    """``load_spin_for_model`` with the framework-wide BLOCKED exit.
+
+    Returns ``None`` after printing a BLOCKED diagnostic when the spin
+    operators cannot be built (missing ``.chk``/``.eig`` transform, unknown
+    source, ...).  Callers do ``if spin is None: return 2``.  Commands that
+    used to call ``load_spin_for_model`` directly leaked a traceback on these
+    inputs -- the same condition that ``spin_static``/``pst`` report cleanly.
+    """
+    try:
+        return load_spin_for_model(cfg, model)
+    except MissingTransformError as exc:
+        print("BLOCKED: spin texture cannot be computed gauge-consistently.")
+        print(str(exc))
+        print("missing files:", ", ".join(exc.missing_files))
+    except SpinInputError as exc:
+        print("BLOCKED: spin operators cannot be built for this material.")
+        print(str(exc))
+    return None
+
+
 def _plot_spin_texture(kpts, spins, path, title="", iband=0, lattice=None,
                        kplane=None):
     plot_spin_texture_2d(kpts, np.asarray(spins)[:, iband, :], path,
                          title=title, lattice=lattice, kplane=kplane)
     print(f"figure: {path}")
+
+
+# ------------------------------------------------------------------ soc scan
+def cmd_soc_scan(args):
+    cfg = load_config(args.config)
+    name = cfg.get("name", "material")
+    model = build_model(cfg)
+    spin = _load_spin_or_exit(cfg, model)
+    if spin is None:
+        return 2
+    spin_at = spin.get("spin_at_k")
+    if spin_at is None:
+        print("BLOCKED: no spin operator available.")
+        return 2
+    drv = cfg.get("drive") or {}
+    hw = float(args.hw if args.hw is not None else drv.get("hw", 0.4))
+    gammas = args.gamma if args.gamma else [0.0, 0.02, 0.05]
+    pols = args.pol if args.pol else ["circ+", "circ-", "linear"]
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet",
+                                         "soc_scan")
+    print(f"soc_scan: hw={hw:g}, gamma={gammas}, pol={pols}")
+    res = soc_scan_run(model, spin_at, cfg, hw, gammas, pols,
+                       points=args.points, n_step=args.n_step,
+                       m_sp=args.m_sp, pst_n=args.pst_n,
+                       pst_kmax=args.pst_kmax)
+    out = soc_scan_save(res, outdir)
+    for pol, rows in res["alpha"].items():
+        print(f"  alpha_R[{pol}]:",
+              {g: round(v["alpha_eff_ev_a"] * 1000, 2)
+               for g, v in rows.items()})
+    for r in res["pst"]:
+        print(f"  PST {r['pol']:7s} g={r['gamma']:.3g} "
+              f"coll={r['collinearity']:.3f} rot={r['axis_rotation_deg']:.1f} deg")
+    print("  ->", out["json"])
+    return 0
+
+
+# ------------------------------------------------------------------ floquet bands
+def cmd_floquet_bands(args):
+    cfg = load_config(args.config)
+    name = cfg.get("name", "material")
+    model = build_model(cfg)
+    kpts, labels = kpath_from_cfg(cfg, nk_seg=args.nk_seg)
+    if kpts is None:
+        print("ERROR: config has no kpath; provide kpath in the JSON.")
+        return 2
+    drv = cfg.get("drive") or {}
+    hw = float(args.hw if args.hw is not None else drv.get("hw", 0.4))
+    gamma = float(args.gamma if args.gamma is not None
+                  else drv.get("gamma", 0.02))
+    pol = args.pol or ("linear" if drv.get("polarization") == "linear"
+                       else "circ+")
+    drive = make_drive(hw, gamma, pol, getattr(model, "a_ref", 1.0))
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet")
+    print(f"floquet_bands: {len(kpts)} k-points on {labels}, "
+          f"hw={hw:g}, gamma={gamma:g}, pol={pol}")
+    res = fb_compute(model, drive, kpts, n_step=args.n_step,
+                     m_sp=args.m_sp, ne=cfg.get("num_electrons"))
+    res["ne"] = cfg.get("num_electrons")
+    out = fb_save(res, labels, outdir)
+    print("  ->", out["figure"])
+    return 0
+
+
+# ------------------------------------------------------------------ floquet points
+def cmd_floquet_points(args):
+    """Band-resolved Floquet spin scan over selected k points."""
+    cfg = load_config(args.config)
+    name = cfg.get("name", "material")
+    model = build_model(cfg)
+    spin = _load_spin_or_exit(cfg, model)
+    if spin is None:
+        return 2
+    spin_at = spin.get("spin_at_k")
+    if spin_at is None:
+        print("BLOCKED: no spin operator available.")
+        return 2
+    points = resolve_points(cfg, args.points)
+    hw = float(args.hw if args.hw is not None
+               else (cfg.get("drive") or {}).get("hw", 0.4))
+    gammas = args.gamma if args.gamma else [0.0, 0.02, 0.05]
+    pols = args.pol if args.pol else ["circ+", "circ-", "linear"]
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet")
+    print(f"floquet_points: hw={hw:g} eV, points={[p[0] for p in points]}, "
+          f"gamma={gammas}, pol={pols}")
+    res = run_points(model, spin_at, cfg, points, hw, gammas, pols,
+                     n_step=args.n_step, m_sp=args.m_sp,
+                     subspace=args.subspace,
+                     subspace_tol=args.subspace_tol)
+    asym = valley_asymmetry(res)
+    extra = {}
+    if args.rashba:
+        kp = [k for lab, k in points if lab in ("K", "K′")]
+        direction = kp[0] if kp else np.array([1 / 3, 1 / 3, 0.0])
+        extra["rashba"] = rashba_effective(
+            model, spin_at, cfg, hw, gammas, direction_frac=direction,
+            tmax=args.rashba_tmax, npts=args.rashba_n,
+            n_step=args.n_step, m_sp=args.m_sp)
+    if args.grid:
+        grid = {}
+        for lab, k in resolve_points(cfg, args.grid_center):
+            grid[lab] = local_grid_at_hw(
+                model, spin_at, cfg, k, args.grid_half, args.grid_n, hw,
+                args.grid_gamma, args.grid_pol,
+                n_step=args.n_step, m_sp=args.m_sp)
+        extra["grid"] = grid
+    if extra:
+        res["extra"] = extra
+    res["provenance"] = prov_collect(args.config, cfg)
+    out = fp_save(res, asym, outdir)
+    names = [res["band_names"][b] for b in res["bands"]]
+    for lab in res["points"]:
+        print(f"  {lab}:")
+        for key, entry in res["points"][lab]["cases"].items():
+            rel = [nm for nm in names
+                   if entry["targets"][nm].get("reliable", True)]
+            dS = max(entry["targets"][nm]["dS_norm"]
+                     for nm in rel) if rel else float("nan")
+            print(f"    {key:16s} max|dS|(reliable)={dS:.3e}  "
+                  f"n_unreliable={len(names)-len(rel)}  "
+                  f"w_main_min={min(entry['targets'][nm]['w_main'] for nm in names):.3f}")
+    for key, rows in asym.items():
+        worst = max(max(rows[k][nm]["dEbar"] for nm in names) for k in rows)
+        print(f"  valley asymmetry {key}: max|dEbar|={worst*1000:.3f} meV")
+    print("  ->", out["json"])
+    return 0
+
+
+# ------------------------------------------------------------------ dressed export
+def cmd_export_dressed(args):
+    """Write the light-dressed Wannier Hamiltonian H_p(R) as _hr.dat files.
+
+    Each file is a standard Wannier90 ``_hr.dat`` whose Fourier sum is the
+    photon component H_p(k) of the driven Hamiltonian; a downstream code can
+    read them and build the Floquet/Sambe problem (or take the p-sum at any
+    time) without reimplementing the Peierls factor.
+    """
+    cfg = load_config(args.config)
+    if cfg.get("kind") != "wannier90":
+        print("ERROR: export_dressed needs a wannier90 config "
+              "(kind='wannier90').")
+        return 2
+    model = build_model(cfg)
+    drive = drive_from_cfg(cfg, model)
+    num = cfg.get("numerics") or {}
+    pmax = args.pmax if args.pmax is not None else int(num.get("pmax", 5))
+    hr = peierls_hr_components(model, drive, pmax=pmax)
+    name = cfg.get("name", "material")
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "dressed")
+    os.makedirs(outdir, exist_ok=True)
+    nw = int(model.nw)
+    nd = hr["ndegen"]
+    if nd is None:                    # expanded wsvec representation
+        nd = np.ones(len(hr["Rlist"]), int)
+    files = []
+    for p in sorted(hr["Hp_R"]):
+        fname = f"wannier90_hr_p{p:+d}.dat"
+        write_hr(os.path.join(outdir, fname), nw, hr["Rlist"], nd,
+                 hr["Hp_R"][p])
+        files.append(fname)
+    meta = dict(name=name, hw=float(drive.hw), gamma=float(drive.gamma),
+                polarization=drive.polarization, sign=int(drive.sign),
+                pmax=int(pmax), gmax=float(hr["gmax"]),
+                bessel_truncation_residual=float(hr["truncation_residual"]),
+                num_wann=nw, nrpts=int(len(hr["Rlist"])),
+                wsvec_expanded=bool(getattr(model, "HR_full", None) is not None),
+                convention=("H_p(k) = sum_R H_p(R)/ndegen exp(2*pi*i k.R); "
+                            "H(k,t) = sum_p H_p(k) exp(-i p omega t)"),
+                files=files)
+    meta_path = os.path.join(outdir, "dressed_meta.json")
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+    print(f"export_dressed: {nw} Wannier, {len(hr['Rlist'])} R points, "
+          f"pmax={pmax}, g_max={hr['gmax']:.4f}, "
+          f"Bessel tail={hr['truncation_residual']:.2e}")
+    for p in sorted(hr["Hp_R"]):
+        print(f"  p={p:+d}  -> "
+              f"{os.path.join(outdir, f'wannier90_hr_p{p:+d}.dat')}")
+    print(f"  meta  -> {meta_path}")
+    return 0
+
+
+# ------------------------------------------------------------------ provenance
+def cmd_provenance(args):
+    cfg = load_config(args.config)
+    name = cfg.get("name", "material")
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
+    prov = prov_collect(args.config, cfg)
+    path = prov_write(prov, outdir)
+    print(f"provenance: {prov['version']}  config sha256 {prov['config']['sha256'][:12]}")
+    for key, e in prov["files"].items():
+        print(f"  {key:8s} {'OK ' if e['exists'] else 'MISS'} "
+              f"{e['path']}" + (f"  sha256 {e['sha256'][:12]}" if e["exists"] else ""))
+    print("  ->", path)
+    return 0
+
+
+# ------------------------------------------------------------------ dft spin check
+def cmd_dft_spin_check(args):
+    """Compare a model spin texture with a DFT spin-texture table."""
+    cfg = load_config(args.config)
+    name = cfg.get("name", "material")
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
+    dft = read_spin_texture_dat(args.dft)
+    try:
+        model, spin = load_model_spin_cached(cfg)
+    except MissingTransformError as exc:
+        print("BLOCKED: spin operator cannot be built gauge-consistently.")
+        print(str(exc))
+        return 2
+    spin_at = spin.get("spin_at_k")
+    if spin_at is None:
+        print("BLOCKED: no spin operator available.")
+        return 2
+    band = resolve_band(cfg, model, args.band) if args.band else None
+    res = dft_compare(model, spin_at, dft, band=band,
+                      mask_split=args.mask_split)
+    res["provenance"] = prov_collect(args.config, cfg)
+    out = dft_save_plot(res, model, spin_at, outdir, prefix=args.prefix)
+    print(f"dft-spin-check: DFT band {dft['band_index']} <-> model band "
+          f"{res['band_wannier']}, {res['n_points']} k-points")
+    print(f"  energy: offset {res['energy']['offset_ev']*1000:.2f} meV, "
+          f"residual RMS {res['energy']['rms_resid_ev']*1000:.2f} meV")
+    print(f"  spin direction: normalized RMS "
+          f"{res['direction']['normalized_rms_all']:.4f} (all), "
+          f"{res['direction']['normalized_rms_non_degenerate']:.4f} "
+          f"(non-degenerate)")
+    print(f"  |S| mean: model {res['scale']['norm_w']:.3f}, DFT "
+          f"{res['scale']['norm_dft']:.3f} (global scale "
+          f"{res['scale']['global_fit']:.3f})")
+    print("  ->", out["json"])
+    return 0
+
+
+# ------------------------------------------------------------------ spin_texture
+def cmd_spin_texture(args):
+    """Generic static spin-texture map (full BZ or a k window)."""
+    cfg = load_config(args.config)
+    name = cfg.get("name", "material")
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
+    os.makedirs(outdir, exist_ok=True)
+    try:
+        model, spin = load_model_spin_cached(cfg)
+    except MissingTransformError as exc:
+        print("BLOCKED: spin texture cannot be computed gauge-consistently.")
+        print(str(exc))
+        print("missing files:", ", ".join(exc.missing_files))
+        return 2
+    except NotImplementedError as exc:
+        print("BLOCKED:", exc)
+        return 2
+    spin_at = spin.get("spin_at_k")
+    if spin_at is None:
+        print("BLOCKED: no spin operator available for this model.")
+        return 2
+    band = resolve_band(cfg, model, args.band)
+    lat = _model_lattice(model)
+    mode = args.mode
+    if mode == "window":
+        if args.center is None:
+            print("ERROR: --mode window needs --center CX CY CZ "
+                  "(fractional coordinates, e.g. K = 1/3 1/3 0).")
+            return 2
+        center = np.asarray(args.center, float)
+        kpts, xy = window_kpts(lat, center, args.half, args.n)
+        lattice = None
+        kplane = None
+        tag = "window"
+    else:
+        kpts = full_kpts(cfg, args.n, args.kmax)
+        xy = kpts
+        lattice = lat
+        kplane = cfg.get("kplane")
+        tag = "full"
+    ratio = (args.inplane_ratio if args.inplane_ratio is not None
+             else float(cfg.get("spin_inplane_ratio", 0.05)))
+    tex = compute_map(model, spin_at, band, kpts,
+                      mask_split=args.mask_split,
+                      inplane_ratio=ratio, chunk=args.chunk)
+    fig = os.path.join(outdir, f"spin_texture_{tag}.png")
+    npz = os.path.join(outdir, f"spin_texture_{tag}.npz")
+    np.savez(npz, kpts=tex["kpts"], energies=tex["energies"],
+             spins_band=tex["spins_band"], split=tex["split"],
+             band=tex["band"])
+    plot_map(xy, tex["spins_band"], fig, lattice=lattice, kplane=kplane,
+             figsize=tuple(args.figsize) if args.figsize else (3.2, 3.0),
+             dot_ratio=ratio)
+    meta = dict(mode=tag, band=tex["band"], n=int(args.n),
+                kmax=float(args.kmax), half=float(args.half),
+                center=(center.tolist() if mode == "window" else None),
+                mask_split=float(args.mask_split),
+                inplane_ratio=float(ratio),
+                n_out_of_plane=int(tex["n_out_of_plane"]),
+                n_points=int(len(kpts)), npz=npz, figure=fig)
+    with open(os.path.join(outdir, f"spin_texture_{tag}.json"), "w",
+              encoding="utf-8") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+    print(f"spin_texture[{tag}]: band {band}, {len(kpts)} k-points "
+          f"-> {npz}")
+    return 0
 
 
 # ------------------------------------------------------------------ stage C helpers
@@ -608,16 +901,32 @@ def cmd_spectrum(args):
         kpts = np.array([[k, 0.0, 0.0] for k in np.linspace(0, kmax, 41)])
         labels = None
     spec_cfg = cfg.get("spectrum", {})
-    emin = args.emin if args.emin is not None else spec_cfg.get("emin", -1.5)
-    emax = args.emax if args.emax is not None else spec_cfg.get("emax", 1.5)
+    # Wannier90 eigenvalues carry an arbitrary energy zero (Pt sits at
+    # +7.6..+40.8 eV, PbNV at -64.8..+6.6 eV), so a hard-coded [-1.5, 1.5] eV
+    # window can miss the whole band manifold and leave A(k,E) ~ 1e-29.
+    # Use the same reference as bands / floquet_bands: E - E_ref.
+    E_static = model.static_bands(kpts)
+    ne = cfg.get("num_electrons")
+    ref = (float(E_static[:, int(ne) - 1].max()) if ne
+           else float(E_static.max()))
+    emin = (args.emin if args.emin is not None
+            else ref + float(spec_cfg.get("emin", -1.5)))
+    emax = (args.emax if args.emax is not None
+            else ref + float(spec_cfg.get("emax", 1.5)))
     nE = int(spec_cfg.get("nE", 1501))
     sigma = float(spec_cfg.get("sigma", 4e-3))
     num = numerics_from_cfg(cfg, model)
     n_step = args.n_step or num["n_step"]
-    m_sp = num["m_sp"]
+    # Photon replicas sit at E = eps - m*hw with eps in [-hw/2, hw/2], so the
+    # order needed to reach the plotted window is |m| ~ |E|/hw.  With the
+    # default m_sp=16 a material whose bands sit at +19 eV (Pt) has *no* weight
+    # inside the window -> A(k,E) comes out as ~1e-29.
+    m_needed = int(np.ceil((max(abs(emin), abs(emax)) + drive.hw)
+                           / drive.hw)) + 2
+    m_sp = max(int(num["m_sp"]), m_needed)
     E_grid = np.linspace(emin, emax, nE)
     name = cfg.get("name", "material")
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet")
     os.makedirs(outdir, exist_ok=True)
     print(f"spectrum: {model.nw} bands, {len(kpts)} k-points, "
           f"hw={drive.hw:g}, gamma={drive.gamma:g}, n_step={n_step}")
@@ -633,26 +942,27 @@ def cmd_spectrum(args):
             print(f"  k {ik + 1}/{len(kpts)}")
     spec = np.array(spec)
     npz = os.path.join(outdir, "spectrum.npz")
-    np.savez(npz, kpts=kpts, E_grid=E_grid, spec=spec,
+    np.savez(npz, kpts=kpts, E_grid=E_grid, spec=spec, ref=ref,
              labels=np.array(labels if labels else []),
              eps=np.array([np.sort(f["eps"]) for f in data]),
              drive=np.array([json.dumps(drive.as_dict())]))
     print(f"  -> {npz}")
-    _plot_spectrum(kpts, E_grid, spec, labels, drive,
-                   os.path.join(outdir, "spectrum.png"),
-                   title=name)
+    _plot_spectrum(kpts, E_grid, spec, labels, ref,
+                   os.path.join(outdir, "spectrum.png"))
     return 0
 
 
-def _plot_spectrum(kpts, E_grid, spec, labels, drive, path, title=""):
+def _plot_spectrum(kpts, E_grid, spec, labels, ref, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     ps.enforce_style()
     fig, ax = plt.subplots(figsize=(7.5, 5.0), constrained_layout=True)
     im = ax.imshow(spec.T, origin="lower", aspect="auto",
-                   extent=[-0.5, len(kpts) - 0.5, E_grid[0], E_grid[-1]],
-                   cmap="Greys", vmin=0, vmax=np.percentile(spec, 99.5),
+                   extent=[-0.5, len(kpts) - 0.5,
+                           E_grid[0] - ref, E_grid[-1] - ref],
+                   cmap="inferno", vmin=0,
+                   vmax=np.percentile(spec, 99.5),
                    interpolation="nearest")
     if labels:
         nseg = (len(kpts) - 1) // (len(labels) - 1)
@@ -660,7 +970,7 @@ def _plot_spectrum(kpts, E_grid, spec, labels, drive, path, title=""):
         ax.set_xticklabels(labels)
     else:
         ax.set_xlabel("k index", fontsize=ps.FONTS["label"])
-    ax.set_ylabel("E (eV)", fontsize=ps.FONTS["label"])
+    ax.set_ylabel(r"$E - E_{\rm ref}$ (eV)", fontsize=ps.FONTS["label"])
     ps.add_colorbar(fig, im, ax, label="A(k,E) [1/eV]")
     fig.savefig(path, dpi=200)
     plt.close(fig)
@@ -671,7 +981,7 @@ def _plot_spectrum(kpts, E_grid, spec, labels, drive, path, title=""):
 def cmd_spin_floquet(args):
     cfg = load_config(args.config)
     name = cfg.get("name", "material")
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet")
     os.makedirs(outdir, exist_ok=True)
     n_km, kmax_km = resolve_kmesh(cfg, "kmesh_spin_floquet", default_n=11,
                                   default_kmax=0.55)
@@ -699,9 +1009,9 @@ def cmd_spin_floquet(args):
         print(f"  -> {npz}")
         ib = min(spin_plot_band(cfg), tex["S_bar_matched"].shape[1] - 1)
         _plot_spin_floquet(tex["kpts"], tex["S_bar_matched"],
-                           tex["S_static"], _DriveShim(drv), 
+                           tex["S_static"],
                            os.path.join(outdir, "spin_floquet.png"),
-                           title=name, iband=ib, lattice=lat,
+                           iband=ib, lattice=lat,
                            kplane=cfg.get("kplane"))
         pur = tex["purity"]
         print(f"  overlap matching purity: median={np.median(pur):.3f}, "
@@ -760,15 +1070,15 @@ def cmd_spin_floquet(args):
              drive=np.array([json.dumps(drive.as_dict())]))
     print(f"  -> {npz}")
     ib = min(spin_plot_band(cfg), Sb.shape[1] - 1)
-    _plot_spin_floquet(kpts, Sb_m, stat, drive,
-                       os.path.join(outdir, "spin_floquet.png"), title=name,
+    _plot_spin_floquet(kpts, Sb_m, stat,
+                       os.path.join(outdir, "spin_floquet.png"),
                        iband=ib, lattice=lat, kplane=kplane)
     print(f"  overlap matching purity: median={np.median(purity):.3f}, "
           f"fraction>0.8={np.mean(purity > 0.8):.3f}")
     return 0
 
 
-def _plot_spin_floquet(kpts, Sb, stat, drive, path, title="", iband=0,
+def _plot_spin_floquet(kpts, Sb, stat, path, iband=0,
                        lattice=None, kplane=None):
     panels = [
         dict(kpts=kpts, spins=stat[:, iband, :], lattice=lattice,
@@ -809,7 +1119,7 @@ def cmd_soc(args):
         from .observables.kramers import (kramers_delta, kramers_summary,
                                           inter_doublet_gaps)
         outdir = args.outdir or os.path.join(
-            DEFAULT_OUT, cfg.get("name", "material"))
+            DEFAULT_OUT, cfg.get("name", "material"), "static")
         os.makedirs(outdir, exist_ok=True)
         d = kramers_delta(E)
         gaps = inter_doublet_gaps(E)
@@ -836,7 +1146,7 @@ def cmd_soc(args):
         print(f"  -> {npz}")
         return 0
     split = adjacent_splitting(E)
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"))
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"), "static")
     os.makedirs(outdir, exist_ok=True)
     ne = cfg.get("num_electrons")
     edge_pairs = gap_edge_pairs(ne, model.nw) if ne else []
@@ -877,7 +1187,6 @@ def cmd_soc(args):
                       f"{r['spin_antiparallel_median']:.3f}")
             _plot_spin_pairs(kpts, edge_spin, labels,
                              os.path.join(outdir, "soc_spin_splitting.png"),
-                             cfg.get("name", ""),
                              lattice=_model_lattice(model))
     except (MissingTransformError, SpinInputError) as exc:
         print(f"  spin splitting skipped: {exc}")
@@ -901,12 +1210,12 @@ def cmd_soc(args):
     if edge_adj:
         _plot_soc(kpts, E, labels, (emin, emax),
                   os.path.join(outdir, "soc_splitting.png"),
-                  cfg.get("name", ""), lattice=_model_lattice(model),
+                  lattice=_model_lattice(model),
                   edge_pairs=edge_pairs, edge_rows=edge_adj)
     return 0
 
 
-def _plot_spin_pairs(kpts, rows, labels, path, title="", lattice=None):
+def _plot_spin_pairs(kpts, rows, labels, path, lattice=None):
     """Spin splitting of the two gap-edge pairs (VBM-1/VBM, CBM/CBM+1)."""
     import matplotlib.pyplot as plt
     kd = ps.kpath_distance(kpts, lattice)
@@ -932,7 +1241,7 @@ def _plot_spin_pairs(kpts, rows, labels, path, title="", lattice=None):
     print(f"  figure: {path}")
 
 
-def _plot_soc(kpts, E, labels, window, path, title="", lattice=None,
+def _plot_soc(kpts, E, labels, window, path, lattice=None,
               edge_pairs=(), edge_rows=()):
     """Gap-edge SOC figures in the phonkit PRL style.
 
@@ -1048,7 +1357,7 @@ def cmd_rashba(args):
     cfg = load_config(args.config)
     model = build_model(cfg)
     name = cfg.get("name", "material")
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
     os.makedirs(outdir, exist_ok=True)
     rf = dict(cfg.get("rashba_fit") or {})
     ne = cfg.get("num_electrons")
@@ -1133,12 +1442,12 @@ def cmd_rashba(args):
             save[f"popt_upper_{n}"] = r["popt_upper"]
     np.savez(npz, **save)
     print(f"  -> {npz}")
-    _plot_rashba_fit(t, results, anchor_label, dir_label, name,
+    _plot_rashba_fit(results, anchor_label, dir_label,
                      os.path.join(outdir, "rashba_fit.png"))
     return 0
 
 
-def _plot_rashba_fit(t, results, anchor_label, dir_label, title, path):
+def _plot_rashba_fit(results, anchor_label, dir_label, path):
     """Rashba fit figure following the user's rashba_refined_fitting.py style.
 
     * two stacked panels: CBM pair on top, VBM pair at the bottom (when both);
@@ -1280,7 +1589,7 @@ def _pst_not_applicable(args, cfg):
           f"axis dot min {g['axis_dot_min']:.3f}")
     print(f"  gauge-invariant subspace spin: mean |0.5 Tr(P sigma)| = "
           f"{g['invariant_mean_norm']:.4f}, max {g['invariant_max_norm']:.4f}")
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"))
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, cfg.get("name", "material"), "static")
     os.makedirs(outdir, exist_ok=True)
     npz = os.path.join(outdir, "pst.npz")
     np.savez(npz, kpts=kpts, energies=E,
@@ -1304,7 +1613,7 @@ def cmd_pst(args):
     name = cfg.get("name", "material")
     if (cfg.get("system") or {}).get("type") == "pt_nonmagnetic":
         return _pst_not_applicable(args, cfg)
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
     os.makedirs(outdir, exist_ok=True)
     n_km, kmax_km = resolve_kmesh(cfg, "kmesh_pst", default_n=21,
                                   default_kmax=0.55)
@@ -1456,7 +1765,9 @@ def cmd_scan(args):
     cfg = load_config(args.config)
     model = build_model(cfg)
     name = cfg.get("name", "material")
-    spin = load_spin_for_model(cfg, model)
+    spin = _load_spin_or_exit(cfg, model)
+    if spin is None:
+        return 2
     spin_arg = spin.get("spin_at_k") if spin.get("spin_at_k") is not None \
         else spin.get("ops")
     if spin_arg is None:
@@ -1472,13 +1783,24 @@ def cmd_scan(args):
     kpt = np.atleast_2d(np.asarray(sc.get("kpt", [[0.05, 0.03, 0.0]]), float))
     n_step = args.n_step or int(sc.get("n_step", 150))
     m_sp = args.m_sp or int(sc.get("m_sp", 16))
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    pmax = getattr(args, "pmax", None) or (cfg.get("numerics") or {}).get("pmax")
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet")
     os.makedirs(outdir, exist_ok=True)
     print(f"scan: {model.nw} bands, hw={hw} eV, gamma={gamma}, "
           f"{len(kpt)} k-point(s), n_step={n_step}, m_sp={m_sp}")
     window = tuple(sc.get("window", (-2.0, 2.0)))
-    rows = run_scan(model, drive_cfg, hw, gamma, kpt, spin_arg,
-                    n_step=n_step, m_sp=m_sp, window=window)
+    track = bool(getattr(args, "track", False))
+    if track:
+        # fixed, adiabatically tracked state set: no window-membership steps
+        from .workflows.scan import run_scan_tracked
+        print("  mode: tracked (state set fixed at gamma_min, continued "
+              "by mode overlap)")
+        rows = run_scan_tracked(model, drive_cfg, hw, gamma, kpt, spin_arg,
+                                n_step=n_step, m_sp=m_sp, window=window,
+                                pmax=pmax)
+    else:
+        rows = run_scan(model, drive_cfg, hw, gamma, kpt, spin_arg,
+                        n_step=n_step, m_sp=m_sp, window=window, pmax=pmax)
     arr = rows_to_arrays(rows)
     npz = os.path.join(outdir, "scan.npz")
     np.savez(npz, kpts=kpt, **arr)
@@ -1489,30 +1811,59 @@ def cmd_scan(args):
                   f"     {r['mean_pol']:.3f}   {r['max_pol']:.3f}"
                   f"   {r['wsum_err']:.1e}")
     print(f"  -> {npz}")
-    _plot_scan(rows, os.path.join(outdir, "scan.png"), name)
+    _plot_scan(rows, os.path.join(outdir, "scan.png"))
     return 0
 
 
-def _plot_scan(rows, path, title=""):
+def _plot_scan(rows, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     ps.enforce_style()
-    hws, gammas = sorted({r["hw"] for r in rows}), \
-        sorted({r["gamma"] for r in rows})
+    hws = np.array(sorted({r["hw"] for r in rows}), float)
+    gammas = np.array(sorted({r["gamma"] for r in rows}), float)
+    is_grid = len(hws) >= 2 and len(gammas) >= 2
     fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.2),
                              constrained_layout=True)
     for ax, q, lab in ((axes[0], "mean_pol", r"mean $|\bar S|$"),
                        (axes[1], "wsum_err", r"max $|\sum_m w - 1|$")):
-        _, _, Z = observable_map(rows, q, ik=0)
-        pcm = ax.pcolormesh(np.array(hws), np.array(gammas), Z,
-                            cmap="viridis", shading="auto")
-        ps.add_colorbar(fig, pcm, ax, label=lab)
-        ax.set_xlabel(r"$\hbar\omega$ (eV)", fontsize=ps.FONTS["label"])
-        ax.set_ylabel(r"$\gamma = A_0 a_{ref}$", fontsize=ps.FONTS["label"])
+        if is_grid:
+            _, _, Z = observable_map(rows, q, ik=0)
+            pcm = ax.pcolormesh(hws, gammas, Z, cmap="viridis",
+                                shading="auto")
+            ps.add_colorbar(fig, pcm, ax, label=lab)
+            ax.set_ylabel(r"$\gamma = A_0 a_{ref}$",
+                          fontsize=ps.FONTS["label"])
+            ax.set_xlabel(r"$\hbar\omega$ (eV)", fontsize=ps.FONTS["label"])
+        else:
+            # 1-D or single-point scan: pcolormesh has no cells to draw and
+            # would silently produce an empty figure, so plot markers instead.
+            _plot_scan_1d(ax, rows, q, lab, hws, gammas)
     fig.savefig(path, dpi=200)
     plt.close(fig)
     print(f"  figure: {path}")
+
+
+def _plot_scan_1d(ax, rows, quantity, label, hws, gammas):
+    """Marker plot for scans that vary one parameter (or none)."""
+    rows = [r for r in rows if r.get("ik", 0) == 0]
+    if len(hws) >= 2:
+        x = np.array([r["hw"] for r in rows], float)
+        xlabel = r"$\hbar\omega$ (eV)"
+    elif len(gammas) >= 2:
+        x = np.array([r["gamma"] for r in rows], float)
+        xlabel = r"$\gamma = A_0 a_{ref}$"
+    else:
+        x = np.zeros(len(rows))
+        xlabel = "scan point"
+    y = np.array([r[quantity] for r in rows], float)
+    ok = np.isfinite(y)
+    ax.plot(x[ok], y[ok], "o-", color="#0072B2", lw=1.2, ms=5)
+    if ok.sum() == 1:
+        ax.annotate(f"{y[ok][0]:.4g}", (x[ok][0], y[ok][0]),
+                    textcoords="offset points", xytext=(6, 6), fontsize=8)
+    ax.set_xlabel(xlabel, fontsize=ps.FONTS["label"])
+    ax.set_ylabel(label, fontsize=ps.FONTS["label"])
 
 
 # ------------------------------------------------------------------ stage D: converge
@@ -1520,7 +1871,9 @@ def cmd_converge(args):
     cfg = load_config(args.config)
     model = build_model(cfg)
     name = cfg.get("name", "material")
-    spin = load_spin_for_model(cfg, model)
+    spin = _load_spin_or_exit(cfg, model)
+    if spin is None:
+        return 2
     spin_arg = spin.get("spin_at_k") if spin.get("spin_at_k") is not None \
         else spin.get("ops")
     if spin_arg is None:
@@ -1532,7 +1885,7 @@ def cmd_converge(args):
     k = kpt[0]
     n_steps = args.n_step or cv.get("n_step", [60, 100, 200, 400])
     m_sps = args.m_sp or cv.get("m_sp", [4, 8, 16, 32])
-    outdir = args.outdir or os.path.join(DEFAULT_OUT, name)
+    outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "floquet")
     os.makedirs(outdir, exist_ok=True)
     ops_k = spin_arg(k) if callable(spin_arg) else spin_arg
     print(f"converge: {model.nw} bands at k={np.round(k, 3)}, "
@@ -1577,7 +1930,7 @@ def cmd_converge(args):
              accepted_m_sp=np.array([res.get("accepted_m_sp") or -1]),
              status=np.array(["PASS" if res["pass_"] else "FAIL"]))
     print(f"  -> {npz}")
-    _plot_converge(res, os.path.join(outdir, "converge.png"), name)
+    _plot_converge(res, os.path.join(outdir, "converge.png"))
     print(f"  invariants: sumEbar={res['invariants']['sum_ebar']:.6f} eV, "
           f"sumS={np.round(res['invariants']['sum_sbar'], 6)}, "
           f"sumW={res['invariants']['sum_w']:.6f}")
@@ -1591,7 +1944,7 @@ def cmd_converge(args):
     return 0 if res["pass_"] else 1
 
 
-def _plot_converge(res, path, title=""):
+def _plot_converge(res, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1698,10 +2051,6 @@ def build_parser():
                    version=f"floquet_soc {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    def add_common(sp):
-        sp.add_argument("--config", default=None, help="material JSON config")
-        sp.add_argument("--outdir", default=None)
-
     v = sub.add_parser("validate", help="parse inputs and run numerical checks")
     v.add_argument("--config", required=True)
     v.add_argument("--outdir", default=None)
@@ -1723,6 +2072,117 @@ def build_parser():
                    help="k-point worker processes (default: config 'jobs')")
     s.add_argument("--outdir", default=None)
     s.set_defaults(func=cmd_spin_static)
+
+    stx = sub.add_parser("spin_texture",
+                         help="generic static spin-texture map (full/window)")
+    stx.add_argument("--config", required=True)
+    stx.add_argument("--mode", choices=["full", "window"], default="full")
+    stx.add_argument("--band", default=None,
+                     help="band index or vbm/cbm (default: config/VBM)")
+    stx.add_argument("--center", nargs=3, type=float, default=None,
+                     help="window center in fractional coords (K=0.333 0.333 0)")
+    stx.add_argument("--half", type=float, default=0.05,
+                     help="window half-width in 1/Angstrom")
+    stx.add_argument("--n", type=int, default=41,
+                     help="points per direction")
+    stx.add_argument("--kmax", type=float, default=1.65,
+                     help="full mode: Cartesian |k| bound in 1/Angstrom")
+    stx.add_argument("--mask-split", type=float, default=0.0,
+                     help="suppress in-plane arrows where the neighbour gap "
+                          "is below this value (eV)")
+    stx.add_argument("--inplane-ratio", type=float, default=None,
+                     help="|S_xy|/|S_z| below this cutoff -> out-of-plane "
+                          "(Sx=Sy=0, dot); default: config spin_inplane_ratio "
+                          "or 0.05")
+    stx.add_argument("--chunk", type=int, default=64)
+    stx.add_argument("--figsize", nargs=2, type=float, default=None)
+    stx.add_argument("--outdir", default=None)
+    stx.set_defaults(func=cmd_spin_texture)
+
+    dsc = sub.add_parser("dft-spin-check",
+                         help="compare a DFT spin-texture table with the model")
+    dsc.add_argument("--config", required=True)
+    dsc.add_argument("--dft", required=True, help="DFT spin texture .dat")
+    dsc.add_argument("--band", default=None,
+                     help="model band index / vbm / cbm (default: band_dft-1)")
+    dsc.add_argument("--mask-split", type=float, default=0.05,
+                     help="exclude points with neighbour gap below this (eV)")
+    dsc.add_argument("--prefix", default="dft_spin_compare")
+    dsc.add_argument("--outdir", default=None)
+    dsc.set_defaults(func=cmd_dft_spin_check)
+
+    pv = sub.add_parser("provenance",
+                        help="record version/config/input hashes/settings")
+    pv.add_argument("--config", required=True)
+    pv.add_argument("--outdir", default=None)
+    pv.set_defaults(func=cmd_provenance)
+
+    ed = sub.add_parser("export_dressed",
+                        help="write light-dressed Wannier H_p(R) as _hr.dat "
+                             "files for downstream calculations")
+    ed.add_argument("--config", required=True)
+    ed.add_argument("--pmax", type=int, default=None,
+                    help="photon order (default: config numerics.pmax or 3)")
+    ed.add_argument("--outdir", default=None)
+    ed.set_defaults(func=cmd_export_dressed)
+
+    fp = sub.add_parser("floquet_points",
+                        help="band-resolved Floquet spin scan at k points")
+    fp.add_argument("--config", required=True)
+    fp.add_argument("--points", default=None,
+                    help="comma labels (K,K′,Γ) or semicolon-separated "
+                         "fractional triples")
+    fp.add_argument("--hw", type=float, default=None)
+    fp.add_argument("--gamma", type=float, nargs="+", default=None)
+    fp.add_argument("--pol", nargs="+", default=None,
+                    help="circ+, circ-, linear")
+    fp.add_argument("--n-step", type=int, default=150)
+    fp.add_argument("--m-sp", type=int, default=16)
+    fp.add_argument("--rashba", action="store_true",
+                    help="also scan the Gamma->K effective Rashba slope")
+    fp.add_argument("--rashba-tmax", type=float, default=0.03)
+    fp.add_argument("--rashba-n", type=int, default=7)
+    fp.add_argument("--grid", action="store_true",
+                    help="also compute small valley grids")
+    fp.add_argument("--grid-center", default="K",
+                    help="K, Kp, Gamma or a triple")
+    fp.add_argument("--grid-half", type=float, default=0.01)
+    fp.add_argument("--grid-n", type=int, default=5)
+    fp.add_argument("--grid-gamma", type=float, default=0.05)
+    fp.add_argument("--grid-pol", default="circ+")
+    fp.add_argument("--subspace", action="store_true",
+                    help="also report degenerate-subspace averaged spin")
+    fp.add_argument("--subspace-tol", type=float, default=5e-3,
+                    help="energy tolerance for subspace grouping (eV)")
+    fp.add_argument("--outdir", default=None)
+    fp.set_defaults(func=cmd_floquet_points)
+
+    fb = sub.add_parser("floquet_bands",
+                        help="static vs Floquet quasienergy/Ebar along k path")
+    fb.add_argument("--config", required=True)
+    fb.add_argument("--nk-seg", type=int, default=None)
+    fb.add_argument("--hw", type=float, default=None)
+    fb.add_argument("--gamma", type=float, default=None)
+    fb.add_argument("--pol", default=None,
+                    help="circ+, circ-, linear, elliptical (default: config)")
+    fb.add_argument("--n-step", type=int, default=100)
+    fb.add_argument("--m-sp", type=int, default=16)
+    fb.add_argument("--outdir", default=None)
+    fb.set_defaults(func=cmd_floquet_bands)
+
+    ss = sub.add_parser("soc_scan",
+                        help="standard scan: alpha_R, Delta_spin, PST vs gamma")
+    ss.add_argument("--config", required=True)
+    ss.add_argument("--points", default="K,Kp,Gamma")
+    ss.add_argument("--hw", type=float, default=None)
+    ss.add_argument("--gamma", type=float, nargs="+", default=None)
+    ss.add_argument("--pol", nargs="+", default=None)
+    ss.add_argument("--pst-n", type=int, default=7)
+    ss.add_argument("--pst-kmax", type=float, default=0.35)
+    ss.add_argument("--n-step", type=int, default=100)
+    ss.add_argument("--m-sp", type=int, default=16)
+    ss.add_argument("--outdir", default=None)
+    ss.set_defaults(func=cmd_soc_scan)
 
     bm = sub.add_parser("benchmark", help="analytic model benchmarks")
     bm.add_argument("--which", default="all")
@@ -1763,8 +2223,6 @@ def build_parser():
     soc.add_argument("--config", required=True)
     soc.add_argument("--nk", type=int, default=None)
     soc.add_argument("--kmax", type=float, default=0.3)
-    soc.add_argument("--max-gap", type=float, default=0.20,
-                     help="max energy spacing of a spin-paired split pair (eV)")
     soc.add_argument("--outdir", default=None)
     soc.set_defaults(func=cmd_soc)
 
@@ -1789,6 +2247,12 @@ def build_parser():
     scan.add_argument("--gamma", type=float, nargs="+", default=None)
     scan.add_argument("--n-step", type=int, default=None)
     scan.add_argument("--m-sp", type=int, default=None)
+    scan.add_argument("--pmax", type=int, default=None,
+                      help="photon-order truncation for the Peierls Bessel "
+                           "expansion (default 3; raise for strong drives)")
+    scan.add_argument("--track", action="store_true",
+                      help="fix the state set at gamma_min and track it by "
+                           "mode overlap (removes window-edge steps)")
     scan.add_argument("--outdir", default=None)
     scan.set_defaults(func=cmd_scan)
 
@@ -1799,21 +2263,7 @@ def build_parser():
     conv.add_argument("--outdir", default=None)
     conv.set_defaults(func=cmd_converge)
 
-    for name, stage, hint in ():
-        sp = sub.add_parser(name, help=f"[stage {stage}] {hint} (not implemented)")
-        sp.add_argument("--config", default=None)
-        sp.add_argument("--outdir", default=None)
-        sp.set_defaults(func=_later(name, stage, hint))
     return p
-
-
-def _later(name, stage, hint):
-    def fn(args):
-        print(f"[stage {stage}] '{name}' ({hint}) is not implemented yet. "
-              f"Stage A delivers parsing, spin operators, static spin texture "
-              f"and analytic benchmarks.")
-        return 3
-    return fn
 
 
 def main(argv=None):

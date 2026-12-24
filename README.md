@@ -73,30 +73,41 @@ python -m unittest discover -s tests -v
 
 依赖：Python ≥3.10，numpy，scipy，matplotlib。
 
+## Linux / 服务器部署
+
+```bash
+python -m pip install .              # 或 pip install -e ".[dev]" 做开发
+python -m floquet_soc --version
+python -m floquet_soc validate --config configs/pt.json
+python -m unittest discover -s tests -v
+```
+
+- **无显示环境**：绘图后端在所有绘图模块里强制 `Agg`，不需要 X11 / DISPLAY。
+- **输出与缓存**：产物写 `$FLOQUET_SOC_OUT`（否则 `./runs`）；模型缓存在
+  `$FLOQUET_SOC_CACHE`（否则系统临时目录）。
+- **路径**：配置里的 `root` 与文件路径支持 `${VAR}` 和 `~` 展开，例如
+  `"root": "${FLOQUET_SOC_DATA}/PbNV"`，因此同一份配置可在 Windows / Linux 共用。
+- **并行**：`--jobs N` 通过 `python -m floquet_soc _kchunk` 子进程切分 k 点，
+  Linux 下与 Windows 行为一致。
+- **字体**：无 Arial 时自动回退 Liberation Sans / DejaVu Sans（只影响出图，不影响数值）。
+
 ## 目录结构
 
+完整布局见 [`DIRECTORY.md`](DIRECTORY.md)。摘要：
+
 ```
-floquet.py                     # CLI 入口
-configs/
-  pbnv.json                    # Benchmark 6：PbNV（156 轨道）
-  pt.json                      # Benchmark 7：Pt（18 轨道，chk+eig 输入）
-  rashba.json                  # Benchmark 2
-  rashba_dresselhaus.json      # Benchmark 3
+floquet.py                     # 源码树 CLI 入口（安装后为 `floquet-soc` 或 `python -m floquet_soc`）
+pyproject.toml / LICENSE       # 打包元数据
+configs/                       # 材料配置：pbnv / pt / rashba / rashba_dresselhaus
 benchmarks_data/Pt/            # Benchmark 7 公开数据副本 + README（来源/授权）
-floquet_soc/
-  core/                        # wannier、chk、spin_operator、spin_wannier、
-                               # symmetry、validation
-  drives/peierls.py            # 通用 A(t) + Peierls H(k,t)
-  solvers/                     # evolution、sambe、effective（Stage B）
-  observables/                 # spin_texture、spectral、floquet_spin、
-                               # soc_splitting、pst（Stage C）
-  benchmarks/                  # rashba、rashba_dresselhaus、floquet_rashba、
-                               # pbnv_spin、pt
-  workflows/                   # scan、converge（Stage D）
-tests/                         # 74 项测试（A/B/C/D + PbNV/Pt + release 回归；
-                               # 2 项数据依赖 skip，见 RELEASE_TEST_RESULTS.txt）
-README.md / STAGE_A_REPORT.md / STAGE_B_REPORT.md / STAGE_C_REPORT.md /
-STAGE_D_REPORT.md
+floquet_soc/                   # 包：core / drives / solvers / observables /
+                               #      benchmarks / workflows / validation
+tests/                         # 140 项测试（4 项数据依赖 skip）
+docs/
+  release/                     # 发布说明与测试结果存档（v0.1.1 … v0.1.7）
+  reports/                     # Stage A–D 与 Pt / PbNV 专题报告
+  STATUS_REGISTRY.md / NEW_MATERIAL_GUIDE.md / REQUIREMENTS_GAP_MATRIX.md …
+outputs/                       # 运行产物（git 忽略；每个计算一个子目录）
 ```
 
 ## 重要修正（相对早期报告）
@@ -112,7 +123,8 @@ Stage A/B 时期的 TRS 质量判据曾错误地写成
   NOT_VALIDATED 注记）；
 - Pt（QE pw2wannier90）：TRS 偏差 **0.0000**；
 - 早期“PbNV `.spn` ~1% TRS 残差”的说法部分源于该判据 bug，已在
-  `STAGE_A_REPORT.md` §11 与 `STAGE_D_REPORT.md` §4 更正。
+  [`docs/reports/STAGE_A_REPORT.md`](docs/reports/STAGE_A_REPORT.md) §11 与
+  [`docs/reports/STAGE_D_REPORT.md`](docs/reports/STAGE_D_REPORT.md) §4 更正。
 
 ## 已知限制
 
@@ -128,11 +140,14 @@ Stage A/B 时期的 TRS 质量判据曾错误地写成
 
 ## 最终验收状态（2026-10-23）
 
-详见 `PT_ACCEPTANCE_REPORT.md`、`PT_INTERPOLATION_REPORT.md`、
-`PBNV_PST_REPORT.md`、`PHOTON_TRUNCATION_REPORT.md`。
+详见 [`docs/reports/PT_ACCEPTANCE_REPORT.md`](docs/reports/PT_ACCEPTANCE_REPORT.md)、
+[`docs/reports/PT_INTERPOLATION_REPORT.md`](docs/reports/PT_INTERPOLATION_REPORT.md)、
+[`docs/reports/PBNV_PST_REPORT.md`](docs/reports/PBNV_PST_REPORT.md)、
+[`docs/reports/PHOTON_TRUNCATION_REPORT.md`](docs/reports/PHOTON_TRUNCATION_REPORT.md)。
 
 - **软件实现**：PASS（WS/ndegen Hermiticity、自旋算符；全套 unittest
-  **74 项 OK，2 项数据依赖 skip，0 failure**，见 `RELEASE_TEST_RESULTS.txt`）。
+  **140 项 OK，4 项数据依赖 skip，0 failure**，见
+  [`docs/release/RELEASE_TEST_RESULTS.txt`](docs/release/RELEASE_TEST_RESULTS.txt)）。
 - **静态对称性**：PbNV PASS（T-Kramers 仅限 TRIM，残差 0.31–0.49 meV）；
   Pt 部分 WARN（DFT 网格 Kramers 精确，离网格残差 0.43 meV 中位是
   数值插值误差，`pt_kramers_offgrid=WARN`）。
