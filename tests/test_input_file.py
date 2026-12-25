@@ -15,13 +15,13 @@ class TestParseInput(unittest.TestCase):
         text = """
         # comment line
         calc = topology edge      ! trailing comment
-        name = Fe2Te2O
+        name = BenchmarkModel4
         hw = 12.0
         gamma = 0.509
         """
         cfg = parse_input(text)
         self.assertEqual(cfg["calc"], ["topology", "edge"])
-        self.assertEqual(cfg["name"], "Fe2Te2O")
+        self.assertEqual(cfg["name"], "BenchmarkModel4")
         self.assertEqual(cfg["drive"]["hw"], 12.0)
         self.assertEqual(cfg["drive"]["gamma"], 0.509)
 
@@ -69,8 +69,8 @@ class TestParseInput(unittest.TestCase):
         self.assertEqual(cfg["spin"]["source"], "spn")
 
     def test_quoted_string(self):
-        cfg = parse_input('root = "C:/my data/Fe2Te2O"\n')
-        self.assertEqual(cfg["root"], "C:/my data/Fe2Te2O")
+        cfg = parse_input('root = "C:/my data/BenchmarkModel4"\n')
+        self.assertEqual(cfg["root"], "C:/my data/BenchmarkModel4")
 
     def test_unknown_keyword_rejected(self):
         with self.assertRaises(InputFileError):
@@ -97,15 +97,15 @@ class TestLoadInputFile(unittest.TestCase):
 
     def test_path_resolution_relative_to_input(self):
         with tempfile.TemporaryDirectory() as tmp:
-            data = os.path.join(tmp, "Fe2Te2O")
+            data = os.path.join(tmp, "BenchmarkModel4")
             os.makedirs(data, exist_ok=True)
             input_path = os.path.join(tmp, "fe2te2o.in")
             with open(input_path, "w", encoding="utf-8") as handle:
                 handle.write(
                     "calc = topology\n"
-                    "name = Fe2Te2O\n"
+                    "name = BenchmarkModel4\n"
                     "kind = wannier90\n"
-                    "root = ./Fe2Te2O\n"
+                    "root = ./BenchmarkModel4\n"
                     "hr = wannier90_hr.dat\n"
                     "topo_nk = 21 21\n"
                 )

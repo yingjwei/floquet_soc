@@ -89,10 +89,13 @@ def kpath_from_cfg(cfg: dict, nk_seg: int | None = None):
 
 
 def numerics_from_cfg(cfg: dict, model=None) -> dict:
-    """Solver numerics (``n_step`` / ``m_sp``) from the config block."""
-    num = cfg.get("numerics", {})
-    return dict(n_step=int(num.get("n_step", 150)),
-                m_sp=int(num.get("m_sp", 16)))
+    """Solver numerics (``n_step`` / ``m_sp`` / optional ``pmax``)."""
+    num = cfg.get("numerics", {}) or {}
+    out = dict(n_step=int(num.get("n_step", 150)),
+               m_sp=int(num.get("m_sp", 16)))
+    if num.get("pmax") is not None:
+        out["pmax"] = int(num["pmax"])
+    return out
 
 
 def lattice_from_cfg(cfg: dict):

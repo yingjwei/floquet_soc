@@ -28,7 +28,7 @@ Units and field-strength bookkeeping (single source of truth)
   ``exp(i q(t).d)`` and ``a_ref = |a1|`` that phase is ``q0*|a1|*cos(x)``
   with ``q0*a_ref = 2*pi*eta``, i.e. the corresponding physical drive is
   ``gamma = 2*pi*eta`` (see :func:`gamma_from_phase_eta`), NOT
-  ``gamma = eta``.  For WCCl (a = 12.99727708 Angstrom, hw = 1.5 eV,
+  ``gamma = eta``.  For the benchmark model (a = 12.99727708 Angstrom, hw = 1.5 eV,
   eta = 0.2) this gives gamma = 1.25663706 and E_peak = 1.45026961 V/nm;
   reading eta as gamma would give 0.23081758 V/nm (a 2*pi error).
 """
@@ -46,7 +46,7 @@ HBAR = 1.0        # hbar = 1 in eV units (omega is an angular frequency in eV)
 def gamma_from_phase_eta(eta: float) -> float:
     """Dimensionless drive ``gamma`` matching the legacy phase ``2*pi*eta*R_x``.
 
-    The old WCCl scripts used ``alpha = 2*pi*eta*R[:,0]`` inside
+    The old the benchmark model scripts used ``alpha = 2*pi*eta*R[:,0]`` inside
     ``exp(i alpha cos x)``.  This equals ``exp(i q0 d_x cos x)`` with
     ``q0 = 2*pi*eta/a`` and ``a_ref = a``, i.e. ``gamma = 2*pi*eta``.
     Use this conversion when mapping an old ``eta`` to :class:`Drive`.
@@ -60,6 +60,18 @@ class DriveConfigError(RuntimeError):
 
 class TruncationWarning(UserWarning):
     """Raised when the Bessel series for the Peierls phase is cut too short."""
+
+
+def _finite(value, name: str) -> float:
+    """Float conversion with a DriveConfigError on NaN/inf/bad types."""
+    try:
+        out = float(value)
+    except (TypeError, ValueError) as exc:
+        raise DriveConfigError(f"{name} must be a real number, got "
+                               f"{value!r}") from exc
+    if not np.isfinite(out):
+        raise DriveConfigError(f"{name} must be finite, got {value!r}")
+    return out
 
 
 # De-duplication: a k-scan calls this once per k point, and the warning text
@@ -95,40 +107,89 @@ class Drive:
                  e2=(0.0, 1.0, 0.0), phi: float = 0.5 * np.pi,
                  ellipticity: float | None = None, sign: int = +1,
                  amplitude: float | None = None):
+        hw = _finite(hw, "drive.hw")
         if hw <= 0:
             raise DriveConfigError("photon energy hbar*omega must be positive")
-        self.hw = float(hw)
+        gamma = _finite(gamma, "drive.gamma")
+        if gamma < 0:
+            raise DriveConfigError(
+                f"drive.gamma must be non-negative, got {gamma}")
+        a_ref = _finite(a_ref, "drive.a_ref")
+        if a_ref <= 0:
+            raise DriveConfigError(
+                f"drive.a_ref must be positive, got {a_ref}")
+        self.hw = hw
         self.omega = self.hw / HBAR
-        self.gamma = float(gamma)
-        self.a_ref = float(a_ref)
+        self.a_ref = a_ref
+        # Single source of truth: gamma = e A0 a_ref / hbar (e = hbar = 1).
+        # q0 = |A0| and e_peak = 10 hw q0 are derived properties, never
+        # independent inputs.  Passing both gamma and amplitude is allowed
+        # only when they agree; otherwise the config is ambiguous and rejected
+        # instead of silently letting q0 and gamma disagree.
         if amplitude is not None:
-            self.A0 = float(amplitude)
+            amp = _finite(amplitude, "drive.amplitude")
+            if amp < 0:
+                raise DriveConfigError(
+                    f"drive.amplitude (= e A0/hbar) must be non-negative, "
+                    f"got {amp}")
+            implied_gamma = amp * self.a_ref
+            if gamma != 0.0 and not np.isclose(gamma, implied_gamma,
+                                               rtol=1e-9, atol=1e-12):
+                raise DriveConfigError(
+                    f"drive.gamma={gamma} and drive.amplitude={amp} "
+                    f"(q0) are inconsistent: gamma = amplitude*a_ref = "
+                    f"{implied_gamma}; give only one of them")
+            self.A0 = amp
+            self.gamma = implied_gamma
         else:
-            # gamma = e A0 a_ref / hbar ; here e=hbar=1 (length gauge in eV)
-            self.A0 = self.gamma / self.a_ref
-        e1 = np.asarray(e1, float)
-        e2 = np.asarray(e2, float)
+            self.A0 = gamma / self.a_ref
+            self.gamma = gamma
+        e1 = np.asarray(e1, float).reshape(-1)
+        e2 = np.asarray(e2, float).reshape(-1)
+        if e1.shape != (3,) or e2.shape != (3,):
+            raise DriveConfigError("drive.e1 and drive.e2 must be 3-vectors")
+        if not (np.all(np.isfinite(e1)) and np.all(np.isfinite(e2))):
+            raise DriveConfigError("drive.e1/e2 must be finite")
+        if np.linalg.norm(e1) < 1e-12:
+            raise DriveConfigError("drive.e1 must be nonzero")
         self.e1 = e1 / np.linalg.norm(e1)
         e2p = e2 - np.dot(e2, self.e1) * self.e1
         if np.linalg.norm(e2p) < 1e-12:
             raise DriveConfigError("e1 and e2 are parallel")
         self.e2 = e2p / np.linalg.norm(e2p)
+        if not isinstance(polarization, str):
+            raise DriveConfigError(
+                f"polarization must be a string, got {polarization!r}")
         pol = polarization.lower()
+        try:
+            sign = int(sign)
+        except (TypeError, ValueError) as exc:
+            raise DriveConfigError(
+                f"drive.sign must be +1 or -1, got {sign!r}") from exc
         if pol == "linear":
             ratio, phi = 0.0, 0.0
         elif pol == "circular":
+            if sign not in (-1, 1):
+                raise DriveConfigError(
+                    f"circular drive sign must be +1 or -1, got {sign!r}")
             ratio, phi = 1.0, sign * 0.5 * np.pi
         elif pol == "elliptical":
-            ratio = 1.0 if ellipticity is None else float(ellipticity)
-            phi = float(phi)
+            if ellipticity is None:
+                ratio = 1.0
+            else:
+                ratio = _finite(ellipticity, "drive.ellipticity")
+                if ratio < 0:
+                    raise DriveConfigError(
+                        f"ellipticity must be non-negative, got {ratio}")
+            phi = _finite(phi, "drive.phi")
         else:
             raise DriveConfigError(
                 f"unknown polarization {polarization!r} (linear/circular/"
                 f"elliptical)")
         self.polarization = pol
-        self.ratio = ratio
+        self.ratio = float(ratio)
         self.phi = float(phi)
-        self.sign = int(sign)
+        self.sign = sign
 
     @property
     def period(self) -> float:
@@ -233,7 +294,7 @@ def hkt(model, drive, k, t):
     """Time-dependent Hamiltonian H(k,t) for the generic Floquet solvers.
 
     * Wannier model: Peierls two-centre substitution (exact same H(k,t) as the
-      validated PbNV engine);
+      validated the spinor benchmark model engine);
     * analytic continuum models: minimal coupling H0(k + A(t)) in the same
       length gauge (k and A both in 1/Angstrom).  For lattice models always
       use the Wannier branch.
@@ -245,6 +306,20 @@ def hkt(model, drive, k, t):
 
 
 # ------------------------------------------------------------------ Bessel form
+def _bessel_tail_weight(g, pmax):
+    """Discarded Bessel weight ``sum_{|p|>pmax} J_p(g)^2`` by Parseval.
+
+    ``sum_{p=-N}^{N} J_p(g)^2 = J_0(g)^2 + 2 sum_{n=1}^{N} J_n(g)^2`` and the
+    full sum over all integers equals 1, so the tail is
+    ``max(0, 1 - J_0^2 - 2 sum_{n=1}^{pmax} J_n^2)``.  Vectorised over g.
+    """
+    g = np.asarray(g, float)
+    used = jv(0, g) ** 2
+    for n in range(1, int(pmax) + 1):
+        used = used + 2.0 * jv(n, g) ** 2
+    return np.maximum(0.0, 1.0 - used)
+
+
 def peierls_hr_components(model, drive, pmax=5):
     """Photon-resolved **real-space** Hamiltonian ``H_p(R)``.
 
@@ -265,6 +340,9 @@ def peierls_hr_components(model, drive, pmax=5):
     wsvec representation), ``Hp_R`` {p: (nrpts,nw,nw)}, ``gmax`` and
     ``truncation_residual``.
     """
+    pmax = int(pmax)
+    if pmax < 0:
+        raise DriveConfigError(f"pmax must be non-negative, got {pmax}")
     Rlist, HR, ndegen, d = _hr_arrays(model)
     A0, ratio, phi = drive.A0, drive.ratio, drive.phi
     P = A0 * (drive.e1 + ratio * np.cos(phi) * drive.e2)
@@ -275,13 +353,19 @@ def peierls_hr_components(model, drive, pmax=5):
     theta = np.arctan2(bb, dd)
     # Truncation guard: exp(i A.d) = sum_p i^p J_p(g) e^{i p omega t}, cut at
     # |p|=pmax.  A Hermiticity check is blind to this (H(t) stays Hermitian),
-    # so estimate the largest discarded Bessel weight explicitly.  The tail
-    # |J_p(g)| decays like (e g / 2p)^p, so a short probe past pmax suffices.
+    # so measure the discarded Bessel weight with Parseval's identity:
+    #   sum_{p=-inf}^{inf} J_p(g)^2 = 1
+    #   => discarded weight = 1 - J_0(g)^2 - 2 sum_{p=1..pmax} J_p(g)^2.
+    # The RMS amplitude error of the phase is sqrt(discarded weight).  This
+    # replaces an arbitrary fixed 8-order probe by the exact tail norm.
     gmax = float(np.max(np.abs(g))) if g.size else 0.0
-    tail = 0.0
-    tail_actual = 0.0
-    if gmax > 1e-6:
-        tail = max(abs(jv(p, gmax)) for p in range(pmax + 1, pmax + 9))
+    tail_rms = 0.0
+    tail_rms_actual = 0.0
+    tail_weight = 0.0
+    tail_weight_actual = 0.0
+    if gmax > 1e-12:
+        tail_weight = _bessel_tail_weight(np.array([gmax]), pmax)[0]
+        tail_rms = float(np.sqrt(tail_weight))
         # Tail on the *actual* bonds (only entries with nonzero H(R)):
         # |J_p(g)| is not monotonic in g, so probing gmax alone can miss a
         # larger tail at an intermediate bond length.
@@ -289,26 +373,29 @@ def peierls_hr_components(model, drive, pmax=5):
         g_act = np.abs(g)[hr_mag > 1e-12]
         if g_act.size:
             gu = np.unique(np.round(g_act, 12))
-            for p in range(pmax + 1, pmax + 9):
-                tail_actual = max(tail_actual,
-                                  float(np.max(np.abs(jv(p, gu)))))
+            weights = _bessel_tail_weight(gu, pmax)
+            tail_weight_actual = float(np.max(weights))
+            tail_rms_actual = float(np.sqrt(max(tail_weight_actual, 0.0)))
         global _warned_gmax
-        if max(tail, tail_actual) > 1e-3 and gmax > _warned_gmax:
+        if max(tail_rms, tail_rms_actual) > 1e-3 and abs(gmax - _warned_gmax) > 1e-9:
             _warned_gmax = gmax
             warnings.warn(
-                f"Peierls Bessel truncation at pmax={pmax} drops "
-                f"|J_p(g)| up to {max(tail, tail_actual):.3e} "
-                f"(g_max={gmax:.3f}): the driven H(k,t) is unreliable. Raise "
-                f"the photon order (m_sp / pmax) or lower the drive strength.",
+                f"Peierls Bessel truncation at pmax={pmax} discards an RMS "
+                f"phase weight of {max(tail_rms, tail_rms_actual):.3e} "
+                f"(g_max={gmax:.3f}, Parseval tail): the driven H(k,t) is "
+                f"unreliable. Raise the photon order (m_sp / pmax) or lower "
+                f"the drive strength.",
                 TruncationWarning)
     Hp_R = {}
     for p in range(-pmax, pmax + 1):
         coef = (1j ** p) * jv(p, g) * np.exp(-1j * p * theta)
         Hp_R[p] = np.asarray(HR) * coef
     return dict(Rlist=np.asarray(Rlist, int), ndegen=ndegen, Hp_R=Hp_R,
-                gmax=gmax, truncation_residual=float(tail),
-                truncation_residual_actual=float(tail_actual),
-                pmax=int(pmax))
+                gmax=gmax, truncation_residual=float(tail_rms),
+                truncation_residual_actual=float(tail_rms_actual),
+                truncation_tail_weight=float(tail_weight),
+                truncation_tail_weight_actual=float(tail_weight_actual),
+                pmax=pmax)
 
 
 def peierls_fourier_components(model, drive, k, pmax=5):

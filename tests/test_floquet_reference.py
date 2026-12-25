@@ -95,7 +95,7 @@ class TestFieldStrengthConvention:
     def test_legacy_eta_means_gamma_2pi_eta(self):
         """Phase 2*pi*eta*R_x corresponds to gamma = 2*pi*eta, not eta.
 
-        WCCl: a = 12.99727708 Angstrom, hw = 1.5 eV, eta = 0.2.
+        BenchModel: a = 12.99727708 Angstrom, hw = 1.5 eV, eta = 0.2.
         """
         a = 12.99727708
         eta = 0.2

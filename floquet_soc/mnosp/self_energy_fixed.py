@@ -5,7 +5,7 @@ Diagnosis that motivated this variant
 -------------------------------------
 ``Floquet_Recursive_SelfEnergy.m`` (and our port) updates the resolvent
 energy from the sorted eigenvalues every cycle: ``E <- eig(H0 + Sigma)``.
-On BiSb the 26-band spectrum has near-degeneracies; sorting re-orders nearly
+On the benchmark material the 26-band spectrum has near-degeneracies; sorting re-orders nearly
 equal eigenvalues between cycles, so the self-energy jumps between branches.
 We measured a 0.17 eV eigenvalue discontinuity for a k step of 0.01 -- a
 clear numerical artefact that destroys any Berry-curvature integral.

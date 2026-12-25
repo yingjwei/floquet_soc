@@ -6,8 +6,7 @@ What lives here
 ---------------
 ``find_kpairs``
     Pair every k with its ``-k`` partner modulo a reciprocal lattice vector.
-    Unchanged (signature and behaviour); ``core/spin_wannier.py`` and
-    ``benchmarks/pbnv_spin.py`` import it.
+    Unchanged (signature and behaviour); ``core/spin_wannier.py`` imports it.
 ``kramers_points``
     Detect the time-reversal invariant momenta (TRIM), i.e. the k points with
     ``k = -k (mod G)``, for an arbitrary k list (not only ``mp_grid`` meshes).

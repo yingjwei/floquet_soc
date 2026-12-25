@@ -11,7 +11,7 @@ maps DFT band states to Wannier functions is
 so that  |w_{n k}> = sum_m v_{m n}(k) |u_{m k}>  and any band-basis operator
 O transforms as  O_W(k) = v†(k) O(k) v(k).
 
-The parser was verified on the PbNV checkpoint: U is unitary to 1e-13 and
+The parser was verified on the the spinor benchmark model checkpoint: U is unitary to 1e-13 and
 ``v† diag(eig) v`` reproduces the Wannier Hamiltonian from ``_hr.dat`` to
 9.5e-6 eV over all 36 k points (k ordering, band ordering and gauge all agree).
 

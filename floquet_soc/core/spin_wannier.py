@@ -4,7 +4,7 @@
 Pipeline (all steps validated numerically):
 
 1. ``wannier90.spn`` gives S_band(k) in the DFT/WAVECAR band basis
-   (192 x 192 for PbNV; see ``core.spin_operator.read_vasp_spn``).
+   (192 x 192 for the spinor benchmark model; see ``core.spin_operator.read_vasp_spn``).
 2. ``wannier90.chk`` gives v(k) (num_bands x num_wann) with
    |w_nk> = sum_m v_mn(k)|u_mk>, so
        S_W(k) = v†(k) S_band(k) v(k).
@@ -58,7 +58,7 @@ class WannierSpinOperator:
         calculation (``wannier90_hr.dat``).  This is the preferred route:
         the spin operator then uses the SAME WS R set as H(k), so the two
         interpolations are mutually consistent.  For hexagonal k meshes the
-        Wannier90 WS set is not a simple box (MoSSe 15x15x1: |R| reaches 10),
+        Wannier90 WS set is not a simple box (the Janus benchmark 15x15x1: |R| reaches 10),
         so reconstructing it from the mesh is not equivalent.  When no set is
         provided, fall back to the reconstructed WS box (unshifted mesh) or
         the alias grid fallback (shifted mesh), as before.
@@ -90,7 +90,7 @@ class WannierSpinOperator:
             nd = np.asarray(nd, int).reshape(-1)
             # A Wannier90 WS set can have MORE R vectors than mesh k points
             # (even N: N+1 values per direction, folded by ndegen), e.g.
-            # PbNV 6x6 mesh -> 49 R with ndegen 1/2/4.  The consistency
+            # the spinor benchmark model 6x6 mesh -> 49 R with ndegen 1/2/4.  The consistency
             # conditions are: the residue classes cover the mesh one-to-one
             # and sum_R 1/ndegen(R) = nk.
             if len(R) < nk:

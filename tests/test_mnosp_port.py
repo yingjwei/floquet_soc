@@ -477,7 +477,7 @@ class TestVanVleckCorrectionSign(unittest.TestCase):
         from floquet_soc.drives.peierls import Drive
         from floquet_soc.mnosp.van_vleck import (floquet_fourier_components,
                                                  van_vleck_hk)
-        cfg = load_config(str(REPO / 'configs' / 'bisb_monolayer.json'))
+        cfg = load_config(str(REPO / 'configs' / 'benchmark_model_monolayer.json'))
         m = build_model(cfg)
         d = Drive.from_config(dict(hw=0.5, amplitude=0.10,
                                    polarization='circular'), a_ref=m.a_ref)
@@ -500,7 +500,7 @@ class TestVanVleckCorrectionSign(unittest.TestCase):
         from floquet_soc.core.model_factory import load_config, build_model
         from floquet_soc.drives.peierls import Drive
         from floquet_soc.observables.topology import hamiltonian_fn
-        cfg = load_config(str(REPO / 'configs' / 'bisb_monolayer.json'))
+        cfg = load_config(str(REPO / 'configs' / 'benchmark_model_monolayer.json'))
         m = build_model(cfg)
         k = np.array([0.13, 0.27, 0.0])
         hs = []

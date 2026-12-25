@@ -5,7 +5,7 @@ Why this solver
 ---------------
 The van Vleck / Magnus route (``mnosp/van_vleck.py``) divides by ``q*hw``,
 so it is only valid when ``hw`` exceeds the bandwidth and all multiphoton
-resonances.  On BiSb that window does not exist: the correction needed to
+resonances.  On the benchmark material that window does not exist: the correction needed to
 close the 0.38 eV gap is already 3--53x the smallest level spacing.
 
 Zhou's ``Floquet_Recursive_SelfEnergy.m`` takes a different route.  It keeps

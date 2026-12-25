@@ -77,10 +77,11 @@ __all__ = [
 _KNOWN_TOP_LEVEL_KEYS = frozenset({
     "name", "kind", "model", "root", "files", "spin", "drive", "numerics",
     "kmesh", "kmesh_pst", "kmesh_spin_floquet", "kplane", "kpath", "nk_seg",
-    "num_electrons", "num_wann", "band_window", "system", "jobs",
+    "num_electrons", "num_occupied", "num_wann", "band_window", "system",
+    "jobs",
     "soc", "pst", "rashba_fit", "scan", "converge", "spectrum", "notes",
     "floquet_match_tol", "floquet_sigma", "spin_inplane_ratio",
-    "spin_plot_band", "plot_style_dir", "fermi_ev",
+    "spin_plot_band", "fermi_ev",
     "calc", "topology", "edge", "scan_topology", "optics",
     "_root", "_config_dir",
 })
@@ -429,21 +430,34 @@ class DriveConfig(_Section):
     @classmethod
     def from_dict(cls, data):
         data = _check_subkeys("drive", _as_block(data, "drive"))
+        gamma = _as_float(data.get("gamma"), "drive.gamma", minimum=0)
+        amplitude = _as_float(data.get("amplitude"), "drive.amplitude",
+                              minimum=0)
+        a_ref = _as_float(data.get("a_ref"), "drive.a_ref",
+                          strictly_positive=True)
+        if gamma is not None and amplitude is not None and gamma != 0.0:
+            # gamma = amplitude * a_ref with a_ref = |a1| when not given
+            ref = a_ref if a_ref is not None else 1.0
+            if abs(gamma - amplitude * ref) > 1e-9 * max(1.0, abs(gamma)):
+                raise ValueError(
+                    f"drive.gamma={gamma} and drive.amplitude={amplitude} "
+                    f"are inconsistent (gamma = amplitude*a_ref = "
+                    f"{amplitude * ref}); q0/gamma/E_peak must have one "
+                    f"source")
         return cls(
             hw=_as_float(data.get("hw"), "drive.hw", strictly_positive=True),
-            gamma=_as_float(data.get("gamma"), "drive.gamma", minimum=0),
+            gamma=gamma,
             polarization=_parse_enum(Polarization, data.get("polarization"),
                                      "drive.polarization"),
             sign=_as_int(data.get("sign"), "drive.sign"),
-            a_ref=_as_float(data.get("a_ref"), "drive.a_ref",
-                            strictly_positive=True),
+            a_ref=a_ref,
             ratio=_as_float(data.get("ratio"), "drive.ratio", minimum=0),
             phi=_as_float(data.get("phi"), "drive.phi"),
             e1=_as_vector(data.get("e1"), "drive.e1"),
             e2=_as_vector(data.get("e2"), "drive.e2"),
             ellipticity=_as_float(data.get("ellipticity"),
                                   "drive.ellipticity", minimum=0),
-            amplitude=_as_float(data.get("amplitude"), "drive.amplitude"),
+            amplitude=amplitude,
             _present=frozenset(data),
         )
 
@@ -772,6 +786,7 @@ class ConfigSchema(_Section):
     drive: DriveConfig | None = None
     numerics: NumericsConfig | None = None
     num_electrons: int | None = None
+    num_occupied: int | None = None
     num_wann: int | None = None
     nk_seg: int | None = None
     kpath: tuple | None = None
@@ -798,7 +813,6 @@ class ConfigSchema(_Section):
     floquet_sigma: float | None = None
     spin_inplane_ratio: float | None = None
     spin_plot_band: int | None = None
-    plot_style_dir: str | None = None
     fermi_ev: float | None = None
     _root: str | None = None
     _config_dir: str | None = None
@@ -838,6 +852,8 @@ class ConfigSchema(_Section):
             numerics=_section(NumericsConfig, cfg, "numerics"),
             num_electrons=_as_int(cfg.get("num_electrons"), "num_electrons",
                                   minimum=0),
+            num_occupied=_as_int(cfg.get("num_occupied"), "num_occupied",
+                                 minimum=1),
             num_wann=_as_int(cfg.get("num_wann"), "num_wann", minimum=1),
             nk_seg=_as_int(cfg.get("nk_seg"), "nk_seg", minimum=1),
             kpath=_as_kpath(cfg.get("kpath")),

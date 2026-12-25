@@ -3,68 +3,70 @@
 
 Van Vleck / Schrieffer-Wolff expansion in the photon energy:
 
-    H_eff(ω) = H_0 + (1/ħω) Σ_{n>0} [H_n, H_{-n}]/n + O(1/ω²)
+    H_eff(ω) = H_0 + (1/ħω) Σ_{p>0} [H_p, H_{-p}]/p + O(1/ω²)
 
-with H_n the Fourier components of H(k,t), H_n = (1/T)∫ H(t) e^{-inωt} dt.
-The formula is only valid when ħω is large compared with the bandwidth and
-the drive amplitude (no multiphoton resonances).  ``HighFrequencyNotValid`` is
-raised when the user asks for the expansion in a parameter regime where the
-criterion is clearly violated; the convergence benchmark in
-``benchmarks/floquet_rashba.py`` quantifies the error against the exact
-evolution solver.
+with the Fourier convention ``H(t) = Σ_p H_p e^{+i p ω t}`` and
+``H_p = (1/T)∫ H(t) e^{-i p ω t} dt``.  The formula is only valid when ħω is
+large compared with the bandwidth and the drive amplitude (no multiphoton
+resonances); :func:`floquet_soc.solvers.vv.high_frequency_check` grades the
+correction against the smallest level spacing and the default policy
+(``check_validity="warn"``) emits a :class:`HighFrequencyWarning` instead of
+aborting.  Pass ``check_validity="raise"`` for the historical hard check.
+
+``vv_order`` selects the truncation of the 1/ω expansion: 0 = ``H_0`` only,
+1 = first 1/ω correction.  Higher orders are not implemented and are
+rejected.  The legacy keyword ``order`` (1 = ``H_0``, 2 = first correction)
+keeps its original meaning.
 """
 from __future__ import annotations
 
 import numpy as np
 
 from .sambe import fourier_components
+from .vv import (HighFrequencyNotValid, HighFrequencyWarning,  # noqa: F401
+                 handle_high_frequency, high_frequency_check,
+                 resolve_vv_order, vv_correction, vv_from_components)
 
 
-class HighFrequencyNotValid(RuntimeError):
-    pass
+def effective_hamiltonian(model, drive, k, order=None, n_harm=3, n_step=400,
+                          check_validity="warn", pmax=None, vv_order=None):
+    """Return the effective Hamiltonian matrix ``H_eff(k)``.
 
-
-def effective_hamiltonian(model, drive, k, order=2, n_harm=3, n_step=400,
-                          check_validity=True, pmax=None):
-    """Return H_eff (matrix), order ∈ {1 (H_0 only), 2 (first 1/ω correction)}."""
-    if order > 2:
-        raise ValueError(
-            f"effective_hamiltonian: order={order} is not supported; "
-            f"only the 0th (order=1) and first 1/omega (order=2) corrections "
-            f"are implemented")
+    Parameters
+    ----------
+    order : int, optional
+        Legacy order (1 = ``H_0``, 2 = first 1/ω correction).  Frozen
+        meaning; do not pass together with ``vv_order``.
+    vv_order : {0, 1}, optional
+        New interface: number of commutator orders in the 1/ω expansion.
+    n_harm : int
+        Number of photon blocks in the Sambe sense / minimum Fourier order.
+    n_step : int
+        Time-quadrature samples (affects analytic models only; the Wannier
+        Peierls phase is evaluated exactly from Bessel functions).
+    pmax : int, optional
+        Explicit Fourier/Bessel truncation; independent of ``n_harm``.
+    check_validity : False | True | "warn" | "raise"
+        False disables the check; True/"warn" issues a graded warning;
+        "raise" raises :class:`HighFrequencyNotValid` above the historical
+        threshold.
+    """
+    resolved = resolve_vv_order(order=order, vv_order=vv_order)
     Hp = fourier_components(model, drive, k, n_harm=n_harm, n_step=n_step,
                             pmax=pmax)
-    H0 = Hp[0]
-    if order <= 1:
+    H0 = np.array(Hp[0], dtype=complex, copy=True)
+    if resolved == 0:
         return H0
-    corr = np.zeros_like(H0)
-    for n in range(1, n_harm + 1):
-        if n in Hp and -n in Hp:
-            corr += (Hp[n] @ Hp[-n] - Hp[-n] @ Hp[n]) / (n * drive.hw)
+    p_max = max((p for p in Hp if isinstance(p, (int, np.integer)) and p > 0),
+                default=0)
+    corr = vv_correction(Hp, drive.hw, n_harm=p_max)
     H_eff = H0 + corr
-    if check_validity:
-        # The 1/ω expansion breaks at *resonances*: when ħω is not much larger
-        # than a level spacing the drive can bridge.  The old scale used
-        # max|eig(H0)| -- the full bandwidth, dominated by deep valence bands,
-        # which made this check a permanent no-op.  Use the smallest real
-        # spacing as the resonance scale; on exact degeneracies fall back to
-        # the bandwidth.
-        eig = np.linalg.eigvalsh(H0)
-        spacings = np.diff(np.sort(eig))
-        positive = spacings[spacings > 1e-9]
-        if positive.size:
-            scale = float(np.min(positive))
-        else:
-            scale = float(np.max(np.abs(eig)))
-        if np.max(np.abs(corr)) > 0.5 * max(scale, 1e-12):
-            raise HighFrequencyNotValid(
-                f"1/omega correction ({np.max(np.abs(corr)):.3g} eV) is not "
-                f"small compared with the level-spacing scale ({scale:.3g} eV); "
-                f"the high-frequency expansion is not reliable here")
+    handle_high_frequency(H0, corr, check_validity=check_validity,
+                          context="effective_hamiltonian")
     return H_eff
 
 
-def effective_bands(model, drive, k, order=2, **kw):
+def effective_bands(model, drive, k, order=None, **kw):
     return np.linalg.eigvalsh(effective_hamiltonian(model, drive, k,
                                                     order=order, **kw))
 

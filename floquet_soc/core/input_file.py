@@ -7,7 +7,7 @@ or a VASP ``INCAR``): every keyword is ``key = value``, comments start with
 periodic drive, and the requested calculation types -- is specified in the
 file.  Running it is a single command::
 
-    python -m floquet_soc run fe2te2o.in
+    floquet-soc run floquet.in
 
 The parser maps flat keywords onto the canonical nested config dict that the
 rest of the framework validates through
@@ -17,11 +17,11 @@ ignored option).  JSON configs in ``configs/`` stay fully supported.
 
 Example::
 
-    # Fe2Te2O: Floquet topology input
-    calc          = topology edge
-    name          = Fe2Te2O
+    # Example: Floquet topology input
+    calc          = validate topology edge
+    name          = example
     kind          = wannier90
-    root          = ./Fe2Te2O
+    root          = ./my_material
     win           = wannier90.win
     hr            = wannier90_hr.dat
     chk           = wannier90.chk
@@ -77,7 +77,13 @@ KEYWORDS = {
     "wout": ("files.wout", _STR),
     "use_ws_distance": ("files.wsvec_use_ws_distance", _BOOL),
     "num_electrons": ("num_electrons", _INT),
+    # occupied band count (Chern / edge / WannierTools NumOccupied); for a
+    # non-spin-polarized SOC insulator it equals num_electrons, but keeping
+    # the two names distinct lets magnetic/semimetallic setups set them
+    # independently.
+    "num_occupied": ("num_occupied", _INT),
     "num_wann": ("num_wann", _INT),
+    "fermi_ev": ("fermi_ev", _FLOAT),
     "nk_seg": ("nk_seg", _INT),
     "kpath": ("kpath", _KPATH),
     # spin operator

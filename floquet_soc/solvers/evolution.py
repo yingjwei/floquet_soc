@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Direct time-evolution Floquet solver (stage B).
 
-Ported from the numerically validated PbNV engine
-(``PbNV/floquet_dressed.py``), generalized to any model exposing a time
+Ported from the numerically validated the spinor benchmark model engine
+(``the spinor benchmark model/floquet_dressed.py``), generalized to any model exposing a time
 dependent Hamiltonian through ``drives.peierls.hkt``:
 
     H(k,t)  ->  U(k,T)  ->  Floquet modes  u_alpha(t) = e^{i eps_alpha t} U(t)|psi>
@@ -20,7 +20,7 @@ decomposition of U(T).
 
 H(k,t) is represented by its first Fourier components H_p:
   * Wannier models: Bessel factorization of the Peierls phase (same as the
-    validated PbNV engine, generalized to arbitrary polarization);
+    validated the spinor benchmark model engine, generalized to arbitrary polarization);
   * analytic continuum models: numerical Fourier transform of H(k+A(t))
     (minimal coupling) with a dense midpoint grid;
   * ``pmax`` truncates |p| and is recorded in the diagnostics.

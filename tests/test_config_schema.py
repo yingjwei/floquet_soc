@@ -43,8 +43,9 @@ from floquet_soc.core.config_schema import (  # noqa: E402
 from floquet_soc.core.model_factory import load_config, validate_cfg  # noqa: E402
 from floquet_soc.observables.floquet_points import make_drive, target_bands  # noqa: E402
 
-CONFIG_NAMES = ("mos2_1tp", "mosse", "pbnv", "pt", "rashba",
-                "rashba_dresselhaus")
+CONFIG_NAMES = ("fe", "graphene", "mos2_1tp", "pt", "rashba",
+                "rashba_dresselhaus", "silicon", "strong_drive",
+                "test_si", "test_si_hw2")
 
 # Keys whose value must survive the typed round trip byte for byte.
 COMPARE_KEYS = ("name", "kind", "root", "files", "spin", "drive", "numerics",
@@ -76,7 +77,7 @@ class TestShippedConfigs(unittest.TestCase):
     def test_every_shipped_config_validates(self):
         names = shipped_configs()
         self.assertGreaterEqual(len(names), 6,
-                                f"expected the 6 shipped configs, got {names}")
+                                f"expected the shipped configs, got {names}")
         for name in names:
             with self.subTest(config=name):
                 ConfigSchema.from_dict(load_raw(name))

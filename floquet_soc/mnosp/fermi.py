@@ -4,7 +4,7 @@
 Ports ``MatFuncts/find_FermiLevel.m``, ``band_gap.m`` and
 ``band_gap_EF.m``.  The key improvement over the older workflow is that the
 Fermi level is *derived from the valence electron count* instead of being
-assumed to be 0 -- the exact mistake that misidentified BiSb's 0.38 eV gap
+assumed to be 0 -- the exact mistake that misidentified the benchmark material's 0.38 eV gap
 as a 14 meV semi-metal in an earlier session.
 """
 from __future__ import annotations
