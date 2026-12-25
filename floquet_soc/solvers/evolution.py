@@ -36,7 +36,7 @@ from ..drives.peierls import hkt, peierls_fourier_components
 def hkt_components(model, drive, k, pmax=None):
     """Fourier components H_p of H(k,t), p = -pmax..pmax."""
     if pmax is None:
-        pmax = 3 if hasattr(model, "HR") else 8
+        pmax = 5 if hasattr(model, "HR") else 8
     if hasattr(model, "HR"):
         return peierls_fourier_components(model, drive, k, pmax=pmax)
     # analytic continuum model: H(k + A(t)) with minimal coupling
@@ -81,6 +81,17 @@ def _eig_unitary(U):
     return np.diag(Tw), Z, off
 
 
+def fold_quasienergy(eps, hw):
+    """Fold quasienergies into the first Floquet zone ``[-hw/2, hw/2)``.
+
+    Quasienergies are defined modulo ``hw``; this is the single source of truth
+    for that fold, shared by ``evolution`` and ``sambe`` so the two solvers use
+    the same interval (previously one used ``(-hw/2, hw/2]`` and the other
+    ``[-hw/2, hw/2)``).
+    """
+    return (np.asarray(eps) + hw / 2) % hw - hw / 2
+
+
 def floquet_modes(model, drive, k, n_step=150, want_wspec=False, m_sp=16,
                   pmax=None):
     """Floquet modes at one k point (conventions in the module docstring).
@@ -89,6 +100,13 @@ def floquet_modes(model, drive, k, n_step=150, want_wspec=False, m_sp=16,
     evec, U, unitarity_error, herm_max, schur_offdiag, and -- if
     ``want_wspec`` -- wspec (ms, wm, w_sum, w0, w_main, m_dom) and micromotion
     (Ut, t, T, dt) so that spin averages can include micromotion.
+
+    .. warning::
+        ``eps`` is sorted but ``evec``/``Ebar`` are NOT reordered: they pair
+        with ``eps_u``.  Never index ``evec`` by the ``eps`` ordering -- use
+        ``eps_u``, or match states by overlap (solvers/continuity.match_modes).
+        For pair splittings under drive, sort by identity-tracked parent
+        state, not by quasienergy value.
     """
     H, t, herm, T, dt, pmax = sample_hkt(model, drive, k, n_step, pmax=pmax)
     nw = model.nw
@@ -111,7 +129,7 @@ def floquet_modes(model, drive, k, n_step=150, want_wspec=False, m_sp=16,
             Ut_hist[n] = Vmid
 
     ev, evec, schur_off = _eig_unitary(U)
-    eps_u = (-np.angle(ev) / T).real
+    eps_u = fold_quasienergy((-np.angle(ev) / T).real, drive.hw)
     Ebar = np.real(np.einsum("ia,ij,ja->a", evec.conj(), A / T, evec))
     eps = np.sort(eps_u)
 
