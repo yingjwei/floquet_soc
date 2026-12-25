@@ -10,7 +10,7 @@ This benchmark therefore also validates the checkpoint+eigenvalue input path:
     the 4x4x4 DFT mesh) -- exact on the mesh by construction;
   * the chk-rotated spin operator uses a *proper* spin-matrix file (QE
     pw2wannier90), so Pauli bound and sum rule should be satisfied at the
-    ~1e-3 level (contrast with the pseudo-wavefunction PbNV .spn);
+    ~1e-3 level (contrast with the pseudo-wavefunction the spinor benchmark model .spn);
   * band interpolation between mesh points is compared with the wannier90
     reference bands (``Pt_band.dat``): a documented limitation of the
     hr-less reconstruction.
@@ -78,7 +78,7 @@ def run(cfg=None, outdir=None):
                 f"no official wannier90_hr.dat available: H(R) rebuilt from "
                 f"chk+eig with the Wannier90 WS/ndegen convention "
                 f"({interp}); Hermitian off-grid and validated against the "
-                f"official PbNV hr.dat, but Pt off-grid accuracy is limited "
+                f"official the spinor benchmark model hr.dat, but Pt off-grid accuracy is limited "
                 f"by the 4x4x4 mesh. Backend label: grid-consistent "
                 f"WS/ndegen reconstruction; official-hr comparison pending.")
 
@@ -201,7 +201,7 @@ def run(cfg=None, outdir=None):
 
 
 def _plot(kk, spins, mag, ib, outdir, lattice=None, kplane=None):
-    """PbNV-style single-panel spin texture (S_z bwr + arrows + BZ + dots)."""
+    """the spinor benchmark model-style single-panel spin texture (S_z bwr + arrows + BZ + dots)."""
     import os
 
     from ..observables.spin_plot import plot_spin_texture_2d

@@ -2,7 +2,7 @@
 """Stage-B benchmark: driven 2-band Rashba model.
 
 Validates the Floquet machinery (stage B) on an analytically controllable
-model before touching PbNV:
+model before touching the spinor benchmark model:
 
   B1  zero drive: quasienergies reproduce static bands mod hbar*omega;
       periodic-averaged spin texture reproduces the static spin texture;
