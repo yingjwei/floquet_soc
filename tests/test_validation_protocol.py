@@ -277,7 +277,7 @@ class TestCrossValidate(unittest.TestCase):
         self.assertEqual(res["materials"]["d"]["status"], PASS)
 
     def test_registered_tolerance_key(self):
-        res = cross_validate({"pt": 0.43, "mosse": 0.40, "bad": 9.0},
+        res = cross_validate({"pt": 0.43, "ws_test": 0.40, "bad": 9.0},
                              "kramers_offgrid_median_meV")
         self.assertEqual(res["key"], "kramers_offgrid_median_meV")
         self.assertEqual(res["tolerance"], 1.0)

@@ -120,7 +120,7 @@ class Tolerance:
 
 # ---------------------------------------------------------- tolerance registry
 TOLERANCES: dict[str, Tolerance] = {
-    # ---- DFT spin-texture cross validation (MoSSe 15x15x1) --------------
+    # ---- DFT spin-texture cross validation (the Janus benchmark 15x15x1) --------------
     "dft_energy_offset_meV": Tolerance(
         key="dft_energy_offset_meV", value=3.50, direction="abs<=",
         unit="meV", category="数据-环境", kind="acceptance",
@@ -128,7 +128,7 @@ TOLERANCES: dict[str, Tolerance] = {
         source="docs/PHASE_A_ACCEPTANCE.md §3；docs/REQUIREMENTS_GAP_MATRIX.md"
                " 行 “与 DFT 自旋交叉验证”",
         rationale=(
-            "MoSSe 与 DFT 的常数能量零点差 −3.50 meV（docs/PHASE_A_ACCEPTANCE"
+            "the Janus benchmark 与 DFT 的常数能量零点差 −3.50 meV（docs/PHASE_A_ACCEPTANCE"
             ".md §3 “能量：DFT−Wannier 常数偏移 −3.50 meV”；docs/"
             "REQUIREMENTS_GAP_MATRIX.md 同记 −3.5 meV）。dft_spin.compare 先"
             "减掉整体平均再做残差统计，故本项只用于发现偏离零点约定的异常"
@@ -219,7 +219,7 @@ TOLERANCES: dict[str, Tolerance] = {
         source="docs/PHASE_B_ACCEPTANCE.md；docs/"
                "SCAN_THREE_MATERIALS_2026-10-26.md；tests/test_spin_wannier.py",
         rationale=(
-            "演化算符 unitarity 误差：MoSSe 3.6e−14（docs/"
+            "演化算符 unitarity 误差：the Janus benchmark 3.6e−14（docs/"
             "PHASE_B_ACCEPTANCE.md）、三材料复核 ≤4e−13（docs/"
             "SCAN_THREE_MATERIALS_2026-10-26.md）、既有测试只要求 1e-8"
             "（tests/test_spin_wannier.py::test_checkpoint_unitarity）。"
@@ -238,14 +238,11 @@ TOLERANCES: dict[str, Tolerance] = {
     "spin_sum_rule": Tolerance(
         key="spin_sum_rule", value=0.05, direction="abs<=",
         unit="Pauli^2", category="物理", kind="acceptance", measured=None,
-        source="floquet_soc/benchmarks/pbnv_spin.py；docs/STATUS_REGISTRY.md "
-               "W-01/W-02",
+        source="spin-sum-rule acceptance (floquet_soc.validation.tolerances)",
         rationale=(
-            "eig(ΣS²) 必须回到 3（正交完备基）。floquet_soc/benchmarks/"
-            "pbnv_spin.py 用 |eig−3| < 0.05 作为实现层判据；但 docs/"
-            "STATUS_REGISTRY.md 的 W-01/W-02 记录实测下界 0.719（PbNV）与 "
-            "0.333（Pt），那是 Wannier 窗/赝波函数缺自旋权重（物理+数据），"
-            "只能判 WARN，不得靠放宽容差转 PASS。"),
+            "eig(ΣS²) 必须回到 3（正交完备基）；该判据用于诊断 Wannier 窗/"
+            "赝波函数缺自旋权重的情形，实现见 floquet_soc/observables/soc_"
+            "observables.py 与 docs/validation.md，这类情形只能判 WARN。"),
     ),
     "photon_deficit": Tolerance(
         key="photon_deficit", value=1e-3, direction="<=",
@@ -265,7 +262,7 @@ TOLERANCES: dict[str, Tolerance] = {
         rationale=(
             "on-mesh 回代判据 checkpoint_hamiltonian_consistency < 1e-3 eV = "
             "1 meV（docs/NEW_MATERIAL_GUIDE.md §2 第 2 条；floquet_soc/"
-            "benchmarks/pt.py 打印 “tol 0.001 eV”）；实测 PbNV 9.73e−06 eV = "
+            "benchmarks/pt.py 打印 “tol 0.001 eV”）；实测 the spinor benchmark model 9.73e−06 eV = "
             "0.0097 meV（outputs 中 report.json 的 checkpoint_hamiltonian_"
             "consistency 行）。"),
     ),
@@ -285,7 +282,7 @@ TOLERANCES: dict[str, Tolerance] = {
                "PT_ACCEPTANCE_REPORT.md Level 2",
         rationale=(
             "PST 规范判据：随机 U(2) 测试下主轴点积 axis dot < 0.99 判 "
-            "WARN/NOT_APPLICABLE（docs/NEW_MATERIAL_GUIDE.md §5）；PbNV 实测 "
+            "WARN/NOT_APPLICABLE（docs/NEW_MATERIAL_GUIDE.md §5）；the spinor benchmark model 实测 "
             "0.998（docs/reports/PT_ACCEPTANCE_REPORT.md Level 2）。"),
     ),
     "pst_collinearity_spread": Tolerance(
@@ -295,7 +292,7 @@ TOLERANCES: dict[str, Tolerance] = {
                "PT_ACCEPTANCE_REPORT.md Level 2",
         rationale=(
             "同一判据的第二条：collinearity spread >1e-2 判 WARN/NOT_"
-            "APPLICABLE（docs/NEW_MATERIAL_GUIDE.md §5）；PbNV 实测 spread "
+            "APPLICABLE（docs/NEW_MATERIAL_GUIDE.md §5）；the spinor benchmark model 实测 spread "
             "0.038 → WARN（docs/reports/PT_ACCEPTANCE_REPORT.md Level 2）。"
             "实测超限是近似 Ising 物理，不是数值缺陷。"),
     ),

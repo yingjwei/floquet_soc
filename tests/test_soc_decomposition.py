@@ -21,7 +21,7 @@ Semantic layer anchors:
   ``residual_is_numerical=True``.
 * A non-TRIM point with the same 1 meV gap -> ``near_degenerate_subspace``.
 * ``reliable`` (the 5 meV flag inside ``run_points``) must not decide the class:
-  PbNV's 12 targets have ``reliable=False`` with ``overlap=1.0``/``w_main=1.0``,
+  SpinorTestModel's 12 targets have ``reliable=False`` with ``overlap=1.0``/``w_main=1.0``,
   so matching quality, label determinacy and subspace validity are reported as
   three separate dimensions.
 """
@@ -503,7 +503,7 @@ class TestSemanticClasses(unittest.TestCase):
         self.assertEqual(p["counts"]["symmetry_forced_exact"], 1)
 
     def test_reliable_flag_does_not_decide_the_class(self):
-        """PbNV: reliable=False but overlap=w_main=1.0 -> three dimensions."""
+        """SpinorTestModel: reliable=False but overlap=w_main=1.0 -> three dimensions."""
         targets = {name: dict(static_gap=3.09146e-4, reliable=False,
                               w_main=1.0, overlap=1.0, w_sum=1.0, band=b)
                    for name, b in (("VBM-1", 110), ("VBM", 111))}

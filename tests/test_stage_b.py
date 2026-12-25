@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Stage B tests: Floquet solvers, periodic spin texture, spectral functions,
-PbNV engine regression against the previously validated implementation.
+SpinorTestModel engine regression against the previously validated implementation.
 """
 import json
 import os
@@ -25,7 +25,7 @@ from floquet_soc.observables.floquet_spin import (floquet_spin_observables,
 from floquet_soc.observables.spin_texture import spin_texture
 from floquet_soc.benchmarks.rashba import RashbaModel
 
-CFG = os.path.join(HERE, "configs", "pbnv.json")
+CFG = os.path.join(HERE, "configs", "spinor_test.json")
 TMP = os.path.join(HERE, "outputs", "_tests_b")
 OLD_ENGINE_REF = os.path.join(HERE, "outputs", "_tests_b",
                               "old_engine_ref.npz")
@@ -114,8 +114,8 @@ class TestStageBBenchmarkReport(unittest.TestCase):
         self.assertGreaterEqual(rep.count(PASS), 5)
 
 
-class TestPbNVRegression(unittest.TestCase):
-    """The generalized stage-B engine must reproduce the validated PbNV
+class TestSpinorTestModelRegression(unittest.TestCase):
+    """The generalized stage-B engine must reproduce the validated SpinorTestModel
     engine at the same parameters (n_step=150, pmax=3, circ+ hw=0.4 gamma=0.1).
     """
 
@@ -139,7 +139,7 @@ class TestPbNVRegression(unittest.TestCase):
             dev = max(dev, float(np.max(np.abs(
                 np.sort(fl["eps"]) - np.sort(self.ref["eps"][n])))))
         self.assertLess(dev, 1e-8,
-                        "stage-B engine deviates from the validated PbNV "
+                        "stage-B engine deviates from the validated SpinorTestModel "
                         "engine (same data, should be machine precision)")
 
 

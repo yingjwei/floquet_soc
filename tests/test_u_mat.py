@@ -2,7 +2,7 @@
 """Tests for the Wannier90 ``_u.mat`` / ``_u_dis.mat`` input route.
 
 Everything here is synthetic and written into a ``tempfile`` directory: no
-material data (PbNV/MoSSe/PT) is read, so the tests stay fast and independent
+material data (SpinorTestModel/WsTestModel/PT) is read, so the tests stay fast and independent
 of what happens to be mounted on the machine.
 
 Covered:
@@ -12,7 +12,7 @@ Covered:
 2. ``build_v_matrix_from_u`` against ``core.chk.build_v_matrix`` for the
    disentangled (``lwindow``/``ndimwin``) and dense cases;
 3. ``infer_window`` against a hand-computed window, plus ``NEEDS_INPUT``;
-4. seedname resolution (``PbNV.spn`` -> ``PbNV_u.mat``) and the missing-file
+4. seedname resolution (``SpinorTestModel.spn`` -> ``SpinorTestModel_u.mat``) and the missing-file
    message;
 5. ``WannierModel.from_u_mat`` end to end, cross-checked against
    ``from_chk_eig`` on a synthetic checkpoint;
@@ -266,8 +266,8 @@ class TestReadUMatFormat(TempDirCase):
         self.mats = self.U.swapaxes(1, 2)          # file order (nk, nw, nw)
 
     def test_formatted_and_unformatted_roundtrip(self):
-        p_fmt = write_u_mat_formatted(self.path("PbNV_u.mat"), self.mats)
-        p_bin = write_u_mat_unformatted(self.path("PbNV_bin_u.mat"), self.mats)
+        p_fmt = write_u_mat_formatted(self.path("SpinorTestModel_u.mat"), self.mats)
+        p_bin = write_u_mat_unformatted(self.path("SpinorTestModel_bin_u.mat"), self.mats)
         fmt = read_u_mat(p_fmt)
         bin_ = read_u_mat(p_bin)
         self.assertEqual(fmt["format"], "formatted")
@@ -461,19 +461,19 @@ class TestInferWindow(TempDirCase):
 # ------------------------------------------------------- 4. seedname lookup
 class TestSeednameResolution(TempDirCase):
     def test_seedname_from_spn(self):
-        self.assertEqual(seedname_from_spn(r"C:\data\PbNV.spn"), "PbNV")
+        self.assertEqual(seedname_from_spn(r"C:\data\SpinorTestModel.spn"), "SpinorTestModel")
         self.assertEqual(seedname_from_spn("wannier90.spn"), "wannier90")
         self.assertEqual(seedname_from_spn("odd.SPN"), "odd")
 
     def test_resolves_seedname_u_mat_not_a_missing_error(self):
-        spn = self.path("PbNV.spn")
+        spn = self.path("SpinorTestModel.spn")
         with open(spn, "w", encoding="ascii") as f:
             f.write("placeholder (path resolution only)\n")
-        u = write_u_mat_formatted(self.path("PbNV_u.mat"),
+        u = write_u_mat_formatted(self.path("SpinorTestModel_u.mat"),
                                   np.zeros((1, 2, 2)))
-        eig = write_eig(self.path("PbNV.eig"), np.zeros((1, 2)))
+        eig = write_eig(self.path("SpinorTestModel.eig"), np.zeros((1, 2)))
         res = resolve_transform_files(spn)
-        self.assertEqual(res["seedname"], "PbNV")
+        self.assertEqual(res["seedname"], "SpinorTestModel")
         self.assertEqual(res["files"]["u_mat"], u)
         self.assertEqual(res["files"]["eig"], eig)
         self.assertIsNone(res["files"]["chk"])
@@ -482,7 +482,7 @@ class TestSeednameResolution(TempDirCase):
         self.assertFalse(res["can_chk"])
         self.assertNotIn(u, res["missing"])
         self.assertNotIn(eig, res["missing"])
-        self.assertIn(os.path.join(self.tmp, "PbNV.chk"), res["missing"])
+        self.assertIn(os.path.join(self.tmp, "SpinorTestModel.chk"), res["missing"])
 
     def test_explicit_config_wins(self):
         spn = self.path("M.spn")

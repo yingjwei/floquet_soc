@@ -162,13 +162,26 @@ def _spin_status_wannier(cfg, model, rep):
             "spn matrices have num_bands == num_wann; gauge check required")
 
 
+def _load_cfg_any(path):
+    """Load a JSON config or a keyword ``floquet.in`` input file."""
+    if str(path).lower().endswith(".json"):
+        return load_config(path)
+    from .core.input_file import load_input_file
+    return load_input_file(path)
+
+
 def cmd_validate(args):
-    cfg = load_config(args.config)
-    name = cfg.get("name", os.path.basename(args.config))
+    path = args.config or getattr(args, "input", None)
+    if not path:
+        print("validate: give --config config.json or an input file",
+              file=sys.stderr)
+        return 2
+    cfg = _load_cfg_any(path)
+    name = cfg.get("name", os.path.basename(path))
     rep = ValidationReport(f"validate: {name}")
     outdir = args.outdir or os.path.join(DEFAULT_OUT, name, "static")
     try:
-        prov_write(prov_collect(args.config, cfg), outdir)
+        prov_write(prov_collect(path, cfg), outdir)
     except Exception:                                     # noqa: BLE001
         pass
     try:
@@ -770,7 +783,7 @@ def cmd_export_dressed(args):
             args.config, outdir, run_id=run_id, pmax=args.pmax, hw=args.hw,
             gamma=args.gamma, amplitude=args.amplitude, sign=args.sign,
             nk_seg=args.nk_seg, n_step=args.n_step,
-            do_quasi=not args.no_quasi, style_dir=args.style_dir,
+            do_quasi=not args.no_quasi,
             seed=args.seed, max_bytes=args.max_bytes, args_record=cmd)
     except DressedExportError as exc:
         print(f"ERROR: export_dressed: {exc}")
@@ -953,7 +966,7 @@ def cmd_spectrum(args):
         labels = None
     spec_cfg = cfg.get("spectrum", {})
     # Wannier90 eigenvalues carry an arbitrary energy zero (Pt sits at
-    # +7.6..+40.8 eV, PbNV at -64.8..+6.6 eV), so a hard-coded [-1.5, 1.5] eV
+    # +7.6..+40.8 eV, the spinor benchmark model at -64.8..+6.6 eV), so a hard-coded [-1.5, 1.5] eV
     # window can miss the whole band manifold and leave A(k,E) ~ 1e-29.
     # Use the same reference as bands / floquet_bands: E - E_ref.
     E_static = model.static_bands(kpts)
@@ -1722,7 +1735,7 @@ STATUS = [
     ("core/wannier.py", "Wannier90 win/hr/centres parsing, H(k)", "stage A, benchmarked"),
     ("core/chk.py", "checkpoint (.chk) parser, U/v matrices", "stage A, benchmarked"),
     ("core/spin_operator.py", "VASP binary spn decoding + quality metrics", "stage A, structural checks (see report)"),
-    ("core/spin_wannier.py", "band -> Wannier spin rotation (chk) + interpolation", "stage A, validated on PbNV (H_W-H_hr 9e-6 eV)"),
+    ("core/spin_wannier.py", "band -> Wannier spin rotation (chk) + interpolation", "stage A, validated on the spinor benchmark model (H_W-H_hr 9e-6 eV)"),
     ("core/model_factory.py", "config loading / validation, model construction", "engineering, used by every command"),
     ("core/cache.py", "model + spin cache (schema version in key)", "engineering, LRU + atomic write"),
     ("core/provenance.py", "run provenance (version / config sha256 / inputs)", "engineering, provenance command"),
@@ -1747,10 +1760,9 @@ STATUS = [
     ("observables/rashba_fit.py", "linear Rashba fit of gap-edge pairs (alpha_R)", "ported from user script; model-level"),
     ("validation/dft_spin.py", "DFT spin texture vs model comparison", "stage A/B, dft-spin-check command"),
     ("workflows/scan.py", "drive-parameter scans (hw/gamma)", "stage D, implemented + benchmarked (Rashba)"),
-    ("workflows/converge.py", "n_step / m_sp convergence", "stage D, implemented + benchmarked (Rashba/PbNV)"),
+    ("workflows/converge.py", "n_step / m_sp convergence", "stage D, implemented + benchmarked (Rashba/the spinor benchmark model)"),
     ("workflows/parallel.py", "k-point chunking across processes", "stage D, used by spin_static/scan"),
     ("benchmarks/pt.py", "Benchmark 7: fcc Pt (18 Wannier, chk+eig input)", "stage D, PASS/WARN report"),
-    ("benchmarks/pbnv_spin.py", "Benchmark 6: PbNV spin texture (156 Wannier)", "stage A/B, benchmarked"),
     ("benchmarks/magnetic_soc.py", "Benchmark 8: magnetic SOC analytic model", "stage D, report only"),
     ("benchmarks/spin_degenerate.py", "degenerate-band spin benchmark", "stage D, report only"),
     ("benchmarks/kane_mele.py", "Benchmark 4: Kane-Mele (intrinsic SOC, TRS, Floquet)", "stage D, benchmarked (analytic, 6 checks)"),
@@ -1762,7 +1774,7 @@ STATUS = [
     ("tools/debt_monitor.py", "technical-debt scanner (AST, no deps)", "maintenance, P1/P2/P3 ranking"),
     ("tools/fetch_wannier_data.py", "upstream Wannier data fetch + provenance MANIFEST", "maintenance, dry-run by default"),
     ("benchmarks_data/Pt/", "public tutorial data for Benchmark 7 (provenance in README)", "data, 6.7 MB"),
-    ("thirdparty/MoS2-1Tp/", "WannierTools 1T'-MoS2 example (48 spinor Wannier)", "data, provenance in README"),
+    ("thirdparty/PublicModel-1Tp/", "WannierTools 1T'-PublicModel example (48 spinor Wannier)", "data, provenance in README"),
     ("core/input_file.py", "wannier90-style keyword input file (calc/topo_*/edge_*/scan_*)", "topology stage, run command front end"),
     ("observables/topology.py", "Berry curvature, Chern (Fukui-Hatsugai), spin Chern (Prodan), AHC/SHC", "topology stage, analytic QAH cross-checked 3 ways"),
     ("observables/edge.py", "semi-infinite nanoribbon edge states (Sancho-Rubio iterative GF)", "topology stage, QAH chiral edge test"),
@@ -1782,14 +1794,19 @@ def cmd_status(args):
 # ------------------------------------------------------------------ main
 def build_parser():
     p = argparse.ArgumentParser(
-        prog="floquet.py",
-        description="Wannier/Floquet/SOC engineering framework (stages A-D)")
+        prog="floquet-soc",
+        description="Wannier/Floquet/SOC framework: light-dressed "
+                    "Hamiltonians, quasienergies and topology")
     p.add_argument("--version", action="version",
-                   version=f"floquet_soc {__version__}")
+                   version=f"floquet-soc {__version__} "
+                           f"(floquet_soc {__version__})")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     v = sub.add_parser("validate", help="parse inputs and run numerical checks")
-    v.add_argument("--config", required=True)
+    v.add_argument("--config", default=None,
+                   help="JSON config file (legacy)")
+    v.add_argument("input", nargs="?", default=None,
+                   help="floquet.in keyword input file")
     v.add_argument("--outdir", default=None)
     v.set_defaults(func=cmd_validate)
 
@@ -1875,8 +1892,6 @@ def build_parser():
                     help="time steps for quasienergy bands")
     ed.add_argument("--no-quasi", action="store_true",
                     help="skip quasienergy bands (static/effective only)")
-    ed.add_argument("--style-dir", default=None,
-                    help="directory containing the read-only plot_style.py")
     ed.add_argument("--seed", type=int, default=12345)
     ed.add_argument("--max-bytes", type=int, default=1_500_000_000,
                     help="memory guard for the real-space convolution")
@@ -2082,7 +2097,33 @@ def build_parser():
                      help="keyword input file (default: floquet.in)")
     run.add_argument("--outdir", default=None,
                      help="output root (default: $FLOQUET_SOC_OUT or ./outputs)")
+    run.add_argument("--overwrite", action="store_true",
+                     help="allow writing into an existing non-empty output "
+                          "directory (default: refuse)")
     run.set_defaults(func=cmd_run)
+
+    ini = sub.add_parser("init",
+                         help="write a starter floquet.in input template")
+    ini.add_argument("--outdir", default=".",
+                     help="directory to write floquet.in into (default: .)")
+    ini.add_argument("--overwrite", action="store_true")
+    ini.set_defaults(func=cmd_init)
+
+    ex = sub.add_parser(
+        "example",
+        help="write a self-contained runnable example (Haldane/QWZ model)")
+    ex.add_argument("--outdir", default="floquet_example",
+                    help="directory for the example files")
+    ex.add_argument("--overwrite", action="store_true")
+    ex.set_defaults(func=cmd_example)
+
+    pl = sub.add_parser("plot",
+                        help="re-render PNG figures from saved band .dat tables")
+    pl.add_argument("paths", nargs="+",
+                    help="band table .dat file(s) or directories to scan")
+    pl.add_argument("--outdir", default=None,
+                    help="output directory for PNGs (default: next to input)")
+    pl.set_defaults(func=cmd_plot)
 
     return p
 
@@ -2117,12 +2158,99 @@ def cmd_run(args):
     print(f"model : kind={cfg.get('kind')}, num_wann={getattr(model, 'nw', None)}")
     outroot = args.outdir or DEFAULT_OUT
     try:
-        reports = run_all(cfg, model, outroot, input_path=args.input)
+        reports = run_all(cfg, model, outroot, input_path=args.input,
+                          overwrite=bool(getattr(args, "overwrite", False)))
     except (ValueError, RuntimeError, KeyError) as exc:
         print(f"calculation error: {exc}", file=sys.stderr)
         return 1
     failed = sum(1 for rep in reports.values() if rep.count(FAIL))
     return 1 if failed else 0
+
+
+def cmd_init(args):
+    from .examples import write_init_template
+    try:
+        info = write_init_template(args.outdir,
+                                   overwrite=bool(args.overwrite))
+    except FileExistsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {info['path']}")
+    print("next: edit the paths/parameters, then run")
+    print(f"  floquet-soc run {info['path']}")
+    return 0
+
+
+def cmd_example(args):
+    from .examples import write_haldane_example
+    try:
+        info = write_haldane_example(args.outdir,
+                                     overwrite=bool(args.overwrite))
+    except FileExistsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"example written to {info['outdir']}")
+    print(f"  input : {info['input_file']}")
+    print(f"  model : {info['win']} + {info['hr']} (num_wann=2, "
+          f"num_electrons=1, expected C={info['expected_chern']})")
+    print("run it with:")
+    print(f"  floquet-soc run {info['input_file']} --outdir "
+          f"{os.path.join(info['outdir'], 'runs')}")
+    return 0
+
+
+def cmd_plot(args):
+    """Re-render PNG figures from saved band tables (PNG only)."""
+    from . import plotting as P
+
+    files = []
+    for path in args.paths:
+        if os.path.isdir(path):
+            for name in sorted(os.listdir(path)):
+                if name.endswith(".dat") and (
+                        name.startswith("bands")
+                        or name.startswith("effective")
+                        or name.startswith("static")):
+                    files.append(os.path.join(path, name))
+        elif os.path.isfile(path):
+            files.append(path)
+        else:
+            print(f"plot: not found: {path}", file=sys.stderr)
+            return 1
+    if not files:
+        print("plot: no band .dat file found", file=sys.stderr)
+        return 1
+    made = []
+    for fn in files:
+        try:
+            arr = np.loadtxt(fn, comments="#")
+        except Exception as exc:                          # noqa: BLE001
+            print(f"plot: cannot read {fn}: {exc}", file=sys.stderr)
+            return 1
+        if arr.ndim != 2 or arr.shape[1] < 6:
+            print(f"plot: {fn} is not a band table (need >= 6 columns)",
+                  file=sys.stderr)
+            return 1
+        x = arr[:, 0]
+        e = arr[:, 4:]
+        T = P.tokens("band")
+        outdir = args.outdir or os.path.dirname(os.path.abspath(fn))
+        os.makedirs(outdir, exist_ok=True)
+        out = os.path.join(outdir, os.path.splitext(
+            os.path.basename(fn))[0] + ".png")
+        with P.apply("band"):
+            fig, ax = P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
+            for b in range(e.shape[1]):
+                ax.plot(x, e[:, b], color="k", lw=1.2)
+            ax.set_xlim(x[0], x[-1])
+            ax.set_xlabel("k-path")
+            ax.set_ylabel("Energy (eV)")
+            ax.set_title(os.path.basename(fn), fontsize=T["label_fs"] * 0.9)
+            P.save_png(fig, out, dpi=T["dpi"])
+        made.append(out)
+    for m in made:
+        print(f"figure: {m}")
+    return 0
 
 
 def cmd_tr_audit(args):

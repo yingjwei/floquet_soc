@@ -11,9 +11,9 @@ Supported solver levels (same vocabulary as :mod:`observables.topology`):
 * ``static``: the undriven chain from ``H(R)``;
 * ``effective``: the van Vleck ``H_eff(R)``, obtained by an exact Fourier
   convolution of the photon components ``[H_p, H_-p]`` on the (box-shaped)
-  ``R`` grid -- the Fe2Te2O paper's high-frequency route;
+  ``R`` grid -- the high-frequency effective-Hamiltonian route;
 * ``sambe``: the chain carries the full photon structure (layer matrices of
-  dimension ``nw * (2 n_harm + 1)``), the V2SSeO paper's small-hw route.
+  dimension ``nw * (2 n_harm + 1)``), the small-frequency Sambe route.
 
 Wannier-centre positions (``tau``), when available, refine the layer index
 of each orbital pair: a pair ``(a, b)`` at lattice vector ``R`` contributes

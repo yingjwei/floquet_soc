@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Shared helpers for the migrated legacy gap-scan scripts (WCCl/VPb2N3).
+"""Shared helpers for the migrated legacy gap-scan scripts (the benchmark model/the 156-orbital benchmark).
 
 Single place that maps the legacy phase amplitude ``eta`` (phase
 ``2*pi*eta*R_x``) and legacy helicity label ``s`` onto a :class:`Drive`

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests for the chk-rotated Wannier spin operator and PbNV spin texture."""
+"""Tests for the chk-rotated Wannier spin operator and SpinorTestModel spin texture."""
 import json
 import os
 import sys
@@ -17,10 +17,10 @@ from floquet_soc.core.chk import (read_chk, read_eig, checkpoint_checks,
 from floquet_soc.core.spin_operator import read_wannier_spn
 from floquet_soc.core.spin_wannier import build_wannier_spin_operator
 
-CFG = os.path.join(HERE, "configs", "pbnv.json")
+CFG = os.path.join(HERE, "configs", "spinor_test.json")
 TMP = os.path.join(HERE, "outputs", "_tests_spin")
 # Optional data-dependent check against a *formatted* (text) wannier90 .spn
-# file.  This fixture is 192 bands x 36 k-points of the real PbNV run and is
+# file.  This fixture is 192 bands x 36 k-points of the real SpinorTestModel run and is
 # not shipped; point FLOQUET_SOC_FORMATTED_SPN at a copy to enable the test.
 FORMATTED_SPN = os.environ.get("FLOQUET_SOC_FORMATTED_SPN", "").strip()
 
@@ -72,7 +72,7 @@ class TestCheckpoint(unittest.TestCase):
         if not FORMATTED_SPN or not os.path.exists(FORMATTED_SPN):
             self.skipTest("formatted spn fixture not present; set "
                           "FLOQUET_SOC_FORMATTED_SPN to a wannier90 "
-                          "*formatted* .spn file for the PbNV run")
+                          "*formatted* .spn file for the SpinorTestModel run")
         spn = read_wannier_spn(FORMATTED_SPN)
         self.assertEqual(spn["format"], "formatted-spn")
         self.assertEqual(spn["num_bands"], 192)
@@ -82,7 +82,7 @@ class TestCheckpoint(unittest.TestCase):
         self.assertEqual(old["format"], "vasp-binary-spn")
 
 
-class TestPbNVSpinTexture(unittest.TestCase):
+class TestSpinorTestModelSpinTexture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cfg = load_config(CFG)
@@ -114,7 +114,7 @@ class TestPbNVSpinTexture(unittest.TestCase):
         self.assertEqual(npz["spins"].shape[1], 156)
         self.assertTrue(np.all(np.isfinite(npz["spins"])))
 
-    def test_spin_floquet_pbnv(self):
+    def test_spin_floquet_spinor_test(self):
         """Stage-B Floquet spin texture on the real material (small kmesh)."""
         # load_config() resolves `root`/file paths to absolute paths; dump the
         # *resolved* config so copying it into a scratch dir keeps working
@@ -124,7 +124,7 @@ class TestPbNVSpinTexture(unittest.TestCase):
         cfg["kmesh_spin_floquet"] = {"n": 3, "kmax": 0.10}
         cfg["jobs"] = 1
         cfg["numerics"] = {"n_step": 80, "m_sp": 8}
-        tmp_cfg = os.path.join(TMP, "pbnv_small.json")
+        tmp_cfg = os.path.join(TMP, "spinor_test_small.json")
         os.makedirs(TMP, exist_ok=True)
         json.dump(cfg, open(tmp_cfg, "w", encoding="utf-8"),
                   ensure_ascii=False)

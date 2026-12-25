@@ -25,9 +25,9 @@ from floquet_soc.drives.peierls import Drive, peierls_Hk
 from floquet_soc.benchmarks.rashba import RashbaModel
 from floquet_soc.benchmarks.rashba_dresselhaus import RashbaDresselhausModel
 
-CFG = os.path.join(HERE, "configs", "pbnv.json")
+CFG = os.path.join(HERE, "configs", "spinor_test.json")
 TMP = os.path.join(HERE, "outputs", "_tests")
-PBHV = os.path.join(HERE, "..", "PbNV")
+PBHV = os.path.join(HERE, "..", "SpinorTestModel")
 
 
 class TestWannierInput(unittest.TestCase):
@@ -59,7 +59,7 @@ class TestWannierInput(unittest.TestCase):
         self.assertEqual(self.model.tau.shape, (156, 3))
         self.assertIn("centres.xyz", self.model.tau_source)
 
-    def test_static_gap_matches_pbnv_reference(self):
+    def test_static_gap_matches_spinor_test_reference(self):
         kpts, labels = None, None
         from floquet_soc.cli import kpath_from_cfg
         kpts, labels = kpath_from_cfg(self.cfg)
@@ -238,10 +238,10 @@ class TestDriveAndPeierls(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    def test_validate_pbnv(self):
+    def test_validate_spinor_test(self):
         rc = cli_main(["validate", "--config", CFG, "--outdir", TMP])
         self.assertEqual(rc, 0,
-                         "chk rotation should make the PbNV spin operator usable")
+                         "chk rotation should make the SpinorTestModel spin operator usable")
         md = os.path.join(TMP, "validate.md")
         self.assertTrue(os.path.exists(md))
         with open(md, encoding="utf-8") as f:

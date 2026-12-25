@@ -101,7 +101,7 @@ class TestConfigValidation(unittest.TestCase):
 
     def test_shipped_configs_pass(self):
         for name in ("rashba.json", "rashba_dresselhaus.json",
-                     "pt.json", "pbnv.json"):
+                     "pt.json", "mos2_1tp.json"):
             load_config(os.path.join(HERE, "configs", name))
 
     def test_unknown_subkey_raises(self):

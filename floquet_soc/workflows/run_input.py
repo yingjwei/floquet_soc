@@ -24,7 +24,8 @@ from ..observables.scan_topology import run_scan as run_topology_scan
 from ..cli_plotting import (plot_berry_map, plot_conductivity,
                             plot_edge_spectrum, plot_chern_scan)
 
-CALC_NAMES = ("validate", "topology", "edge", "scan_topology", "mnosp")
+CALC_NAMES = ("validate", "bands", "export_dressed", "topology", "edge",
+              "scan_topology", "mnosp")
 
 
 def _drive(cfg, model):
@@ -43,11 +44,21 @@ def _default_solver(cfg, drive, block):
 
 
 def _n_occ(cfg, block):
-    occ = block.get("occupied") or cfg.get("num_electrons")
+    """Occupied-band count for topology / edge / WannierTools.
+
+    Precedence: block-level ``occupied`` -> top-level ``num_occupied`` ->
+    ``num_electrons`` (legacy).  ``num_occupied`` and ``num_electrons`` are
+    kept distinct in the config: for a non-spin-polarized insulator with SOC
+    they coincide (both are spinor-band counts), while magnetic or
+    semimetallic models may set an occupancy that differs from the electron
+    count.
+    """
+    occ = (block.get("occupied") or cfg.get("num_occupied")
+           or cfg.get("num_electrons"))
     if not occ:
         raise TopologyError(
-            "occupied (or num_electrons) is required for topology/edge/"
-            "scan_topology calculations")
+            "occupied (or num_occupied / num_electrons) is required for "
+            "topology/edge/scan_topology calculations")
     return int(occ)
 
 
@@ -83,6 +94,119 @@ def run_calc_validate(cfg, model, outdir, input_path=None):
                 f"polarization={cfg['drive'].get('polarization')}")
     rep.print()
     rep.save(outdir, "validate")
+    return rep
+
+
+def run_calc_bands(cfg, model, outdir):
+    """Static and light-dressed (effective) bands along the input k-path."""
+    from ..core.model_factory import kpath_from_cfg, numerics_from_cfg
+    from ..solvers.effective import effective_hamiltonian
+    from .dressed_export import DEFAULT_FALLBACK_KPATH
+
+    name = cfg.get("name", "material")
+    rep = ValidationReport(f"bands: {name}")
+    kpts, labels = kpath_from_cfg(cfg)
+    kpath_source = "config kpath"
+    if kpts is None:
+        kpts, labels = kpath_from_cfg({"kpath": DEFAULT_FALLBACK_KPATH})
+        kpath_source = "default G-X-M-G"
+    kpts = np.asarray(kpts, float)
+    energies = np.asarray(model.static_bands(kpts), float)
+    drive = _drive(cfg, model)
+    eff = None
+    if drive is not None:
+        num = numerics_from_cfg(cfg, model)
+        n_harm = max(1, int(num.get("m_sp", 3)))
+        n_step = int(num["n_step"])
+        pmax = num.get("pmax")
+        eff = np.empty_like(energies)
+        for i, k in enumerate(kpts):
+            H = effective_hamiltonian(
+                model, drive, k, vv_order=1, n_harm=n_harm,
+                n_step=n_step, pmax=pmax, check_validity="warn")
+            eff[i] = np.linalg.eigvalsh(0.5 * (H + H.conj().T))
+        rep.add("drive", PASS,
+                f"effective bands with hw={drive.hw}, gamma={drive.gamma}, "
+                f"n_harm={n_harm}, n_step={n_step}")
+    lat = getattr(model, "lattice", None)
+    lat = np.eye(3) if lat is None else np.asarray(lat, float)
+    dk = np.diff(kpts, axis=0)
+    dx = np.linalg.norm(dk @ np.linalg.inv(lat).T, axis=1)
+    x = np.concatenate([[0.0], np.cumsum(dx)])
+
+    def _write(fn, arr, note):
+        with open(os.path.join(outdir, fn), "w", encoding="utf-8") as f:
+            f.write(f"# bands ({note}): x kx ky kz E1..En (eV)\n")
+            f.write(f"# kpath_source: {kpath_source}\n")
+            for i, k in enumerate(kpts):
+                vals = " ".join(f"{v:.12e}" for v in arr[i])
+                f.write(f"{x[i]:.12e} {k[0]:.10f} {k[1]:.10f} {k[2]:.10f} "
+                        f"{vals}\n")
+
+    _write("bands_static.dat", energies, "static")
+    if eff is not None:
+        _write("bands_effective.dat", eff, "first-order van Vleck")
+    try:
+        from .. import plotting as P
+        curves = [("bands_static.png", energies, "static")]
+        if eff is not None:
+            curves.append(("bands_effective.png", eff,
+                           "light-dressed (first-order van Vleck)"))
+        for fn, arr, note in curves:
+            T = P.tokens("band")
+            with P.apply("band"):
+                fig, ax = P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
+                for b in range(arr.shape[1]):
+                    ax.plot(x, arr[:, b], color="k", lw=1.2)
+                ax.set_xlim(x[0], x[-1])
+                ax.set_xlabel("k-path")
+                ax.set_ylabel("Energy (eV)")
+                ax.set_title(f"{name}: {note}",
+                             fontsize=T["label_fs"] * 0.9)
+                P.save_png(fig, os.path.join(outdir, fn), dpi=T["dpi"])
+        rep.add("plots", PASS, "PNG bands written")
+    except Exception as exc:                              # noqa: BLE001
+        rep.add("plots", WARN, f"plotting failed: {exc}")
+    _write_npz(outdir, "bands.npz", dict(kpts=kpts, x=x,
+                                         energies_static=energies,
+                                         energies_effective=eff))
+    rep.add("bands_written", PASS,
+            f"{len(kpts)} k points, {energies.shape[1]} bands, "
+            f"kpath={kpath_source}, labels={labels}")
+    rep.print()
+    rep.save(outdir, "bands")
+    return rep
+
+
+def run_calc_export_dressed(cfg, model, outdir):
+    """Run the light-dressed export (effective_hr.dat + reports) from input."""
+    from .dressed_export import DressedExportError, run_export
+
+    name = cfg.get("name", "material")
+    rep = ValidationReport(f"export_dressed: {name}")
+    sub = os.path.join(outdir, "export")
+    cfg_path = os.path.join(outdir, "resolved_config.json")
+    with open(cfg_path, "w", encoding="utf-8") as handle:
+        json.dump(cfg, handle, ensure_ascii=False, indent=2, default=str)
+    try:
+        res = run_export(cfg_path, sub, run_id=name,
+                         args_record=["floquet-soc", "run", "<input>"])
+    except DressedExportError as exc:
+        rep.add("export", FAIL, str(exc))
+        rep.print()
+        rep.save(outdir, "export_dressed")
+        return rep
+    val_status = res["validation"]["status"]
+    rep.add("readback_validation",
+            PASS if val_status == "PASS" else FAIL,
+            f"effective_hr.dat independent read-back: {val_status}; "
+            f"convergence: {res['convergence']}")
+    wt = res["validation"].get("wt_in", {})
+    rep.add("wanniertools_input", PASS,
+            f"wt.in file_status={wt.get('file_status')}, "
+            f"validation={wt.get('status')} (WannierTools not run)")
+    rep.print()
+    rep.save(outdir, "export_dressed")
     return rep
 
 
@@ -287,7 +411,7 @@ def run_calc_mnosp(cfg, model, outdir):
     InjectCurrent / SHG / OptSpintork family from mNOSP_NLOSimulPack.  The
     Fermi level is derived from ``ne_per_cell`` by
     :func:`floquet_soc.mnosp.fermi.find_fermi_level` -- it is never assumed
-    to be zero (the mistake that previously mis-read BiSb's gap).
+    to be zero (the mistake that previously mis-read the benchmark material's gap).
     """
     from ..mnosp.fermi import band_gap, find_fermi_level
     from ..mnosp.kinematics import band_kinematics
@@ -396,6 +520,8 @@ def run_calc_mnosp(cfg, model, outdir):
 
 _RUNNERS = {
     "validate": run_calc_validate,
+    "bands": run_calc_bands,
+    "export_dressed": run_calc_export_dressed,
     "topology": run_calc_topology,
     "edge": run_calc_edge,
     "scan_topology": run_calc_scan_topology,
@@ -424,8 +550,12 @@ def _archive_input(cfg, outdir, input_path=None):
         json.dump(cfg, handle, ensure_ascii=False, indent=2, default=str)
 
 
-def run_all(cfg, model, outroot, input_path=None):
-    """Execute every calc named in ``cfg["calc"]``, in file order."""
+def run_all(cfg, model, outroot, input_path=None, overwrite=False):
+    """Execute every calc named in ``cfg["calc"]``, in file order.
+
+    Existing non-empty output directories are refused unless ``overwrite``
+    is True: historical results are never silently overwritten.
+    """
     name = cfg.get("name", "material")
     calcs = cfg.get("calc") or ["validate"]
     unknown = [c for c in calcs if c not in _RUNNERS]
@@ -433,6 +563,14 @@ def run_all(cfg, model, outroot, input_path=None):
         raise ValueError(
             f"unknown calc name(s): {', '.join(unknown)}; known: "
             f"{', '.join(_RUNNERS)}")
+    for calc in calcs:
+        target = os.path.join(outroot, name, calc)
+        if (not overwrite and os.path.isdir(target)
+                and os.listdir(target)):
+            raise ValueError(
+                f"output directory {target} exists and is not empty; "
+                f"refusing to overwrite (choose another --outdir or pass "
+                f"overwrite explicitly)")
     reports = {}
     for calc in calcs:
         outdir = os.path.join(outroot, name, calc)

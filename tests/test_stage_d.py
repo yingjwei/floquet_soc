@@ -20,7 +20,7 @@ from floquet_soc.drives.peierls import Drive
 
 TMP = os.path.join(HERE, "outputs", "_tests_d")
 CFG_RASHBA = os.path.join(HERE, "configs", "rashba.json")
-CFG_PBNV = os.path.join(HERE, "configs", "pbnv.json")
+CFG_SPINOR_DATA = os.path.join(HERE, "configs", "spinor_test.json")
 CFG_PT = os.path.join(HERE, "configs", "pt.json")
 
 
@@ -75,12 +75,12 @@ class TestConvergenceWorkflow(unittest.TestCase):
         d = np.load(os.path.join(TMP, "conv", "converge.npz"))
         self.assertEqual(str(d["status"][0]), "PASS")
 
-    def test_converge_pbnv_small(self):
+    def test_converge_spinor_test_small(self):
         from floquet_soc.cli import load_config
-        cfg = load_config(CFG_PBNV)
+        cfg = load_config(CFG_SPINOR_DATA)
         for key in ("chk", "eig"):
             if not os.path.exists(cfg["files"][key]):
-                self.skipTest("PbNV checkpoint data not available")
+                self.skipTest("SpinorTestModel checkpoint data not available")
         cfg["converge"] = {"kpt": [[0.05, 0.03, 0.0]],
                            "n_step": [80, 120, 200],
                            "m_sp": [4, 8],
@@ -90,16 +90,16 @@ class TestConvergenceWorkflow(unittest.TestCase):
                            # m_sp=4 photon-weight deficit is ~1, so the wsum
                            # criterion must be relaxed too for this plumbing
                            # check; physical convergence is covered by the
-                           # PbNV production runs and test_converge_analytic)
+                           # SpinorTestModel production runs and test_converge_analytic)
                            "tol_ebar": 5e-3, "tol_spin": 5e-3,
                            "tol_wsum": 1.5}
         os.makedirs(TMP, exist_ok=True)
-        fn = os.path.join(TMP, "pbnv_conv.json")
+        fn = os.path.join(TMP, "spinor_test_conv.json")
         json.dump(cfg, open(fn, "w", encoding="utf-8"), ensure_ascii=False)
         rc = cli_main(["converge", "--config", fn,
-                       "--outdir", os.path.join(TMP, "pbnv_conv")])
+                       "--outdir", os.path.join(TMP, "spinor_test_conv")])
         self.assertEqual(rc, 0)
-        d = np.load(os.path.join(TMP, "pbnv_conv", "converge.npz"))
+        d = np.load(os.path.join(TMP, "spinor_test_conv", "converge.npz"))
         self.assertEqual(str(d["status"][0]), "PASS")
 
 

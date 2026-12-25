@@ -111,7 +111,7 @@ def write_semantic_report(res, outdir):
               f"{sv.get('n_symmetry_forced', 0)} 个对称性强制简并子空间；"
               f"{'；'.join((sv.get('rows') or [])[:6]) or '—'} |",
               "",
-              "> 三者分离的理由：PbNV 的 12 个 target 是 `reliable=False`，"
+              "> 三者分离的理由：the spinor benchmark model 的 12 个 target 是 `reliable=False`，"
               "但 `overlap=1.0000`、`w_main=1.0000` —— 匹配是理想的，"
               "只有单带「标签」不可判定。把这三件事写成一个布尔，"
               "就会把「标签不可用」误读成「solver 或匹配有问题」。",
@@ -188,7 +188,7 @@ def write_semantic_report(res, outdir):
               "所以它在非 TRIM 的 W/L 上也是精确 0）。",
               "- 因此在上述对称性成立处，价带对/导带对的分裂在精确算术下"
               "**必须是 0**：Pt 的 4×4×4 网格给出精确 0.000 meV，"
-              "PbNV（非中心，只有 TRIM 通道）给出 0.1–0.4 meV。",
+              "the spinor benchmark model（非中心，只有 TRIM 通道）给出 0.1–0.4 meV。",
               "- 这些 meV 值是傅里叶插值/数值残差，与 "
               "`docs/STATUS_REGISTRY.md` 的 W-08（`pt_kramers_offgrid`："
               "median 0.43 meV / max 4.54 meV，4×4×4 插值误差）同源，"

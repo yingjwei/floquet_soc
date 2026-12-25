@@ -122,15 +122,15 @@ class TestStageCCLI(unittest.TestCase):
         d = np.load(os.path.join(TMP, "pst", "pst.npz"))
         self.assertGreater(d["collinearity"], 0.99)
 
-    def test_soc_pbnv(self):
+    def test_soc_spinor_test(self):
         from floquet_soc.cli import load_config
-        cfg = load_config(os.path.join(HERE, "configs", "pbnv.json"))
+        cfg = load_config(os.path.join(HERE, "configs", "spinor_test.json"))
         for key in ("chk", "eig"):
             if not os.path.exists(cfg["files"][key]):
-                self.skipTest("PbNV checkpoint data not available")
+                self.skipTest("SpinorTestModel checkpoint data not available")
         rc = cli_main(["soc", "--config",
-                       os.path.join(HERE, "configs", "pbnv.json"),
-                       "--nk", "5", "--outdir", os.path.join(TMP, "pbnv")])
+                       os.path.join(HERE, "configs", "spinor_test.json"),
+                       "--nk", "5", "--outdir", os.path.join(TMP, "spinor_test")])
         self.assertEqual(rc, 0)
 
 

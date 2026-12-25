@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """Linear Rashba fitting for gap-edge band pairs.
 
-Ported from the user's standalone script
-``C:\\Users\\15756\\Desktop\\_桌面归档\\Python脚本\\rashba_refined_fitting.py``
-(originally written for VASP ``BAND.dat`` + ``KLABELS``), adapted to the
-Wannier model used by this framework.
+Fits gap-edge band pairs from a Wannier model (or a VASP ``BAND.dat`` +
+``KLABELS`` export) with a parabolic background plus a linear-in-|k| Rashba
+term; the fit window is grown until the linear description stops holding.
 
 Method
 ------

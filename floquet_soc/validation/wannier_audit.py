@@ -20,16 +20,14 @@ wannier_tr_audit.py — 一键 Wannier 拟合体检（专抓"差一点点"的时
 ----------------------------------------------------------
 安装后（python install.py 或 install.sh / install.cmd），任意目录下直接：
     wannier-tr-audit --dir /path/to/wannier/output --plot
-    wannier-tr-audit --config configs/bisb_monolayer.json --plot
+    wannier-tr-audit --config configs/example.json --plot
 
 源码模式：
-    python -m floquet_soc.cli tr-audit --config configs/bisb_monolayer.json --plot
-    python tools/wannier_tr_audit.py --config configs/bisb_monolayer.json
-    python tools/wannier_tr_audit.py --dir /path/to/wannier/output --plot
+    python -m floquet_soc tr-audit --config path/to/config.json --plot
+    wannier-tr-audit --dir /path/to/wannier/output --plot
 
-    Linux 上 --config 模式的注意点：config 里的 root / files.* 路径必须是
-    Linux 绝对路径（如 /home/user/BiSb/），不能沿用 Windows 的 "D:/..."。
-    --dir 模式没有这个限制，直接指向 Wannier90 输出目录即可。
+    --config 模式的 root / files.* 路径相对 config 文件所在目录解析；
+    --dir 模式直接指向 Wannier90 输出目录。
 
 输出
 ----

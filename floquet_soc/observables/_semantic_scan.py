@@ -20,7 +20,7 @@ Three independent dimensions (they must not be collapsed into one boolean)
                        spectrum of the degenerate block.  This is about the
                        **subspace**: the only language still available.
 
-The 12 PbNV targets are the reason for the separation: they have
+The 12 the spinor benchmark model targets are the reason for the separation: they have
 ``reliable=False`` yet ``overlap=1.0`` and ``w_main=1.0``.  The matching is
 ideal; only the single-band *label* is undecidable.
 
@@ -30,7 +30,7 @@ Five label classes
 ``symmetry_forced_exact``     k is a TRIM, TRS holds, ``static_gap < 1e-8 eV``
                               (exact Kramers degeneracy - e.g. Pt)
 ``symmetry_forced_residual``  k is a TRIM, TRS holds, ``1e-8 <= gap < tol``
-                              (interpolation residual - e.g. PbNV)
+                              (interpolation residual - e.g. the spinor benchmark model)
 ``near_degenerate_subspace``  not a TRIM (or TRS unknown), ``gap < tol``
 ``insufficient_evidence``     non-finite gap, missing spin operator, missing
                               ``num_electrons`` or missing band window
@@ -41,7 +41,7 @@ At a time-reversal invariant momentum (``k = -k`` modulo a reciprocal lattice
 vector) time-reversal symmetry forces every band to be (at least) twofold
 degenerate.  A splitting measured there is therefore symmetry-forbidden: it is a
 Fourier-interpolation / numerical residual, never SOC splitting.  Pt gives
-exactly ``0.0`` on its 4x4x4 mesh; PbNV gives 0.1-0.4 meV, the same effect as
+exactly ``0.0`` on its 4x4x4 mesh; the spinor benchmark model gives 0.1-0.4 meV, the same effect as
 the ``pt_kramers_offgrid`` W-08 entry in ``docs/STATUS_REGISTRY.md``
 (median 0.43 meV / max 4.54 meV from 4x4x4 interpolation).  Real SOC splittings
 must be measured away from the TRIM, e.g. midway along Gamma->K.
@@ -98,7 +98,7 @@ SEMANTIC_CRITERION = "\n".join([
     "and time_reversal) or (time_reversal and inversion, i.e. PT, which forces "
     "the degeneracy at every k) - and 0 <= static_gap < 1e-8 eV",
     "4) symmetry_forced_residual: the same symmetry condition with "
-    "1e-8 <= static_gap < tol (interpolation residual, e.g. PbNV)",
+    "1e-8 <= static_gap < tol (interpolation residual, e.g. the spinor benchmark model)",
     "5) near_degenerate_subspace: everything else with static_gap < tol "
     "(no Kramers-forcing symmetry, or its flags are unknown)",
     "reliable (static_gap >= floquet_match_tol) is reported but never used as "
@@ -106,7 +106,7 @@ SEMANTIC_CRITERION = "\n".join([
     "not as label evidence",
 ])
 SEMANTIC_SOURCE = (
-    "docs/PHASE_B_ACCEPTANCE.md §3 (PbNV/Pt: sub-5 meV gap-edge pairs make "
+    "docs/PHASE_B_ACCEPTANCE.md §3 (the spinor benchmark model/Pt: sub-5 meV gap-edge pairs make "
     "single-band labels invalid) + docs/STATUS_REGISTRY.md W-08 "
     "(pt_kramers_offgrid: 0.43/4.54 meV is 4x4x4 Fourier-interpolation "
     "residual) and NA-01 (Pt SOC splitting NOT_APPLICABLE: PT symmetry) + "

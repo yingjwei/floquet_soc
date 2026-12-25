@@ -220,9 +220,9 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
         ax.scatter(x[sel], y[sel], s=6.5, c="black", marker="o",
                    linewidths=0.0, zorder=3)
     if s_xy.max() > 1e-12:
-        # reference style (Desktop/plot_spintexture.py): in-plane spin is
-        # normalised to a unit vector, all arrows have the same physical size;
-        # |S_xy|/|Sz| < dot_ratio is drawn as a black dot instead.
+        # in-plane spin is normalised to a unit vector so all arrows have
+        # the same physical size; points with |S_xy|/|Sz| < dot_ratio are
+        # drawn as a black dot instead.
         ratio = s_xy / np.maximum(zz, 1e-12)
         dots = (ratio < float(dot_ratio)) | (s_xy <= 1e-12)
         clip = None
@@ -242,8 +242,7 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
         if arr.any():
             ux = uu[arr] / s_xy[arr]
             uy = vv[arr] / s_xy[arr]
-            # reference Desktop/plot_spintexture.py: width=0.008,
-            # scale=16, pivot="mid", scale_units="inches", default heads
+            # fixed arrow geometry: width=0.008 in, scale=16, pivot="mid"
             q = ax.quiver(x[sel][arr], y[sel][arr], ux, uy,
                           color="black", width=0.008,
                           scale=float(quiver_scale), pivot="mid",

@@ -2,7 +2,7 @@
 """Regression tests for the Wannier90 WS supercell (odd/even mp_grid) fix.
 
 v0.1.5-rc1: ``ws_supercell`` used ``np.arange(-N // 2, ...)`` which is wrong
-for odd N (Python floor division).  For the MoSSe 15x15x1 mesh this produced
+for odd N (Python floor division).  For the WsTestModel 15x15x1 mesh this produced
 512 R points with ndegen 2/4/8 instead of 225 points with ndegen 1, making the
 off-grid spin-operator interpolation non-Hermitian.
 """
@@ -20,17 +20,17 @@ from floquet_soc.core.wannier import ws_supercell, read_wsvec, WannierModel  # n
 from floquet_soc.core.spin_operator import load_spin_for_model    # noqa: E402
 from floquet_soc.core.chk import read_eig                         # noqa: E402
 
-MOSSE = os.path.join(os.path.dirname(HERE), "MoSSe")
-MOSSE_FILES = dict(
-    win=os.path.join(MOSSE, "wannier90.win"),
-    hr=os.path.join(MOSSE, "wannier90_hr.dat"),
-    chk=os.path.join(MOSSE, "wannier90.chk"),
-    eig=os.path.join(MOSSE, "wannier90.eig"),
-    spn=os.path.join(MOSSE, "wannier90.spn"),
-    centres=os.path.join(MOSSE, "wannier90_centres.xyz"),
-    wsvec=os.path.join(MOSSE, "wannier90_wsvec.dat"),
+WS_DATA = os.path.join(os.path.dirname(HERE), "WsTestModel")
+WS_DATA_FILES = dict(
+    win=os.path.join(WS_DATA, "wannier90.win"),
+    hr=os.path.join(WS_DATA, "wannier90_hr.dat"),
+    chk=os.path.join(WS_DATA, "wannier90.chk"),
+    eig=os.path.join(WS_DATA, "wannier90.eig"),
+    spn=os.path.join(WS_DATA, "wannier90.spn"),
+    centres=os.path.join(WS_DATA, "wannier90_centres.xyz"),
+    wsvec=os.path.join(WS_DATA, "wannier90_wsvec.dat"),
 )
-HAVE_MOSSE = all(os.path.exists(v) for v in MOSSE_FILES.values())
+HAVE_WS_DATA = all(os.path.exists(v) for v in WS_DATA_FILES.values())
 
 
 def _lattice():
@@ -77,16 +77,16 @@ class TestWsSupercell(unittest.TestCase):
         self.assertEqual(int(nd[0]), 1)
 
 
-@unittest.skipUnless(HAVE_MOSSE, "MoSSe data not available")
-class TestMoSSeWsSet(unittest.TestCase):
+@unittest.skipUnless(HAVE_WS_DATA, "external Wannier90 dataset not available (docs/limitations.md)")
+class TestWsTestModelWsSet(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.model = WannierModel.from_files(MOSSE_FILES["win"],
-                                            MOSSE_FILES["hr"],
-                                            MOSSE_FILES["centres"])
+        cls.model = WannierModel.from_files(WS_DATA_FILES["win"],
+                                            WS_DATA_FILES["hr"],
+                                            WS_DATA_FILES["centres"])
 
     def test_wsvec_matches_hr_set(self):
-        wsvec = read_wsvec(MOSSE_FILES["wsvec"], keep_vectors=True)
+        wsvec = read_wsvec(WS_DATA_FILES["wsvec"], keep_vectors=True)
         hr_R = _set_of_rows(self.model.Rlist)
         self.assertEqual(_set_of_rows(wsvec["R"]), hr_R)
         nw = self.model.nw
@@ -106,27 +106,27 @@ class TestMoSSeWsSet(unittest.TestCase):
     def test_from_chk_eig_reproduces_hr_on_mesh(self):
         # from_chk_eig uses ws_supercell; on the DFT mesh it must reproduce
         # the chk+hr Hamiltonian (this is the regression for the odd-grid fix)
-        m2 = WannierModel.from_chk_eig(MOSSE_FILES["chk"],
-                                       MOSSE_FILES["eig"],
-                                       MOSSE_FILES["win"])
+        m2 = WannierModel.from_chk_eig(WS_DATA_FILES["chk"],
+                                       WS_DATA_FILES["eig"],
+                                       WS_DATA_FILES["win"])
         from floquet_soc.core.chk import read_chk
-        chk = read_chk(MOSSE_FILES["chk"])
+        chk = read_chk(WS_DATA_FILES["chk"])
         dmax = max(float(np.max(np.abs(self.model.Hk(k) - m2.Hk(k))))
                    for k in chk["kpt_red"])
         self.assertLess(dmax, 1e-3)
 
 
-@unittest.skipUnless(HAVE_MOSSE, "MoSSe data not available")
-class TestMoSSeSpinOffgrid(unittest.TestCase):
+@unittest.skipUnless(HAVE_WS_DATA, "external Wannier90 dataset not available (docs/limitations.md)")
+class TestWsTestModelSpinOffgrid(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.model = WannierModel.from_files(MOSSE_FILES["win"],
-                                            MOSSE_FILES["hr"],
-                                            MOSSE_FILES["centres"])
-        cls.cfg = dict(files=MOSSE_FILES,
-                       spin=dict(source="spn", file=MOSSE_FILES["spn"],
-                                 chk=MOSSE_FILES["chk"],
-                                 eig=MOSSE_FILES["eig"]))
+        cls.model = WannierModel.from_files(WS_DATA_FILES["win"],
+                                            WS_DATA_FILES["hr"],
+                                            WS_DATA_FILES["centres"])
+        cls.cfg = dict(files=WS_DATA_FILES,
+                       spin=dict(source="spn", file=WS_DATA_FILES["spn"],
+                                 chk=WS_DATA_FILES["chk"],
+                                 eig=WS_DATA_FILES["eig"]))
 
     def test_spin_operator_offgrid_hermitian(self):
         spin = load_spin_for_model(self.cfg, self.model)
@@ -142,28 +142,28 @@ class TestMoSSeSpinOffgrid(unittest.TestCase):
         self.assertLess(op.interpolation_error(), 1e-10)
 
 
-PBNV = os.path.join(os.path.dirname(HERE), "PbNV")
-PBNV_FILES = dict(
-    win=os.path.join(PBNV, "wannier90.win"),
-    hr=os.path.join(PBNV, "wannier90_hr.dat"),
-    chk=os.path.join(PBNV, "wannier90.chk"),
-    eig=os.path.join(PBNV, "wannier90.eig"),
-    spn=os.path.join(PBNV, "wannier90.spn"),
-    centres=os.path.join(PBNV, "wannier90_centres.xyz"),
+SPINOR_DATA = os.path.join(os.path.dirname(HERE), "SpinorTestModel")
+SPINOR_DATA_FILES = dict(
+    win=os.path.join(SPINOR_DATA, "wannier90.win"),
+    hr=os.path.join(SPINOR_DATA, "wannier90_hr.dat"),
+    chk=os.path.join(SPINOR_DATA, "wannier90.chk"),
+    eig=os.path.join(SPINOR_DATA, "wannier90.eig"),
+    spn=os.path.join(SPINOR_DATA, "wannier90.spn"),
+    centres=os.path.join(SPINOR_DATA, "wannier90_centres.xyz"),
 )
-HAVE_PBNV = all(os.path.exists(v) for v in PBNV_FILES.values())
+HAVE_SPINOR_DATA = all(os.path.exists(v) for v in SPINOR_DATA_FILES.values())
 
 
-@unittest.skipUnless(HAVE_PBNV, "PbNV data not available")
-class TestPbNVEvenGridSpin(unittest.TestCase):
+@unittest.skipUnless(HAVE_SPINOR_DATA, "external Wannier90 dataset not available (docs/limitations.md)")
+class TestSpinorTestModelEvenGridSpin(unittest.TestCase):
     def test_even_grid_spin_interpolation(self):
-        # PbNV: 6x6 mesh -> Wannier90 WS set has 49 R vectors with
+        # SpinorTestModel: 6x6 mesh -> Wannier90 WS set has 49 R vectors with
         # ndegen 1/2/4 (even-N folding), so len(R) != nk must be allowed.
-        model = WannierModel.from_files(PBNV_FILES["win"], PBNV_FILES["hr"],
-                                        PBNV_FILES["centres"])
-        cfg = dict(files=PBNV_FILES,
-                   spin=dict(source="spn", file=PBNV_FILES["spn"],
-                             chk=PBNV_FILES["chk"], eig=PBNV_FILES["eig"]))
+        model = WannierModel.from_files(SPINOR_DATA_FILES["win"], SPINOR_DATA_FILES["hr"],
+                                        SPINOR_DATA_FILES["centres"])
+        cfg = dict(files=SPINOR_DATA_FILES,
+                   spin=dict(source="spn", file=SPINOR_DATA_FILES["spn"],
+                             chk=SPINOR_DATA_FILES["chk"], eig=SPINOR_DATA_FILES["eig"]))
         spin = load_spin_for_model(cfg, model)
         op = spin["spin_operator"]
         self.assertEqual(op.R_source, "wannier90_hr.dat")

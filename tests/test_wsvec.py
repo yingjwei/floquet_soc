@@ -22,20 +22,20 @@ from floquet_soc.core.wannier import (read_wsvec, WannierModel,
 from floquet_soc.core.spin_operator import load_spin_for_model    # noqa: E402
 from floquet_soc.drives.peierls import peierls_Hk               # noqa: E402
 
-MOSSE = os.path.join(os.path.dirname(HERE), "MoSSe")
+WS_DATA = os.path.join(os.path.dirname(HERE), "WsTestModel")
 FILES = dict(
-    win=os.path.join(MOSSE, "wannier90.win"),
-    hr=os.path.join(MOSSE, "wannier90_hr.dat"),
-    chk=os.path.join(MOSSE, "wannier90.chk"),
-    eig=os.path.join(MOSSE, "wannier90.eig"),
-    spn=os.path.join(MOSSE, "wannier90.spn"),
-    centres=os.path.join(MOSSE, "wannier90_centres.xyz"),
-    wsvec=os.path.join(MOSSE, "wannier90_wsvec.dat"),
+    win=os.path.join(WS_DATA, "wannier90.win"),
+    hr=os.path.join(WS_DATA, "wannier90_hr.dat"),
+    chk=os.path.join(WS_DATA, "wannier90.chk"),
+    eig=os.path.join(WS_DATA, "wannier90.eig"),
+    spn=os.path.join(WS_DATA, "wannier90.spn"),
+    centres=os.path.join(WS_DATA, "wannier90_centres.xyz"),
+    wsvec=os.path.join(WS_DATA, "wannier90_wsvec.dat"),
 )
 HAVE = all(os.path.exists(v) for v in FILES.values())
 
 
-@unittest.skipUnless(HAVE, "MoSSe wsvec data not available")
+@unittest.skipUnless(HAVE, "external Wannier90 dataset not available (docs/limitations.md)")
 class TestWannierWSVec(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -99,7 +99,7 @@ class TestWannierWSVec(unittest.TestCase):
         self.assertIn("spin_wannier_interpolation_set", names)
 
 
-@unittest.skipUnless(HAVE, "MoSSe wsvec data not available")
+@unittest.skipUnless(HAVE, "external Wannier90 dataset not available (docs/limitations.md)")
 class TestWSVecPhysicsConvention(unittest.TestCase):
     def _alpha(self, model):
         lat = np.asarray(model.lattice, float)
