@@ -4,19 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "floquet-soc"
-description = "General Wannier-Floquet-SOC engineering framework"
+description = "Wannier-based Floquet and spin-orbit-coupling toolkit: bands, light-dressed effective Hamiltonians, topology and WannierTools export"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = "MIT"
 authors = [{name = "yingjie wei"}]
-keywords = ["wannier90", "floquet", "spin-orbit coupling", "condensed matter"]
+keywords = ["wannier90", "floquet", "spin-orbit coupling", "topology",
+            "condensed matter", "wanniertools"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Physics",
 ]
 dependencies = [
@@ -30,13 +33,12 @@ dynamic = ["version"]
 dev = [
     "pytest>=7",
     "ruff>=0.1",
+    "build>=1.0",
 ]
 
 [project.scripts]
 floquet-soc = "floquet_soc.cli:main"
-floquet_soc = "floquet_soc.cli:main"
 wannier-tr-audit = "floquet_soc.validation.wannier_audit:main"
-wannier-audit = "floquet_soc.validation.wannier_audit:main"
 
 [tool.setuptools]
 packages = {find = {include = ["floquet_soc*"]}}
@@ -49,6 +51,9 @@ testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = [
     "ignore::DeprecationWarning",
+]
+markers = [
+    "external_data: needs a private-material Wannier90 dataset that is not distributed with the public package (skipped automatically when absent)",
 ]
 
 [tool.ruff]

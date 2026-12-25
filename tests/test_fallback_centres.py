@@ -3,7 +3,7 @@
 
 Regression: ``atoms_as_tau`` used to hold a hard-coded {N:8, V:10, Pb:10}
 table and raised ``WannierInputError`` for every other element, so a
-third-party system (WannierTools 1T'-MoS2: Mo s+d, S p, 48 spinor functions)
+third-party system (WannierTools 1T'-PublicModel: Mo s+d, S p, 48 spinor functions)
 could not be loaded at all without a *_centres.xyz file.  Orbital counts are
 now inferred from ``begin projections``.
 """
@@ -66,10 +66,10 @@ class TestAtomsAsTau(unittest.TestCase):
         win["num_wann"] = 5
         self.assertEqual(len(atoms_as_tau(win)), 5)
 
-    def test_legacy_table_without_projections(self):
-        # no projections block: Pb 5 orbitals x2 spinors = 10 per atom
+    def test_missing_projections_requires_centres_file(self):
         win = self._win([("Pb", (0.0, 0.0, 0.0))], [], 10)
-        self.assertEqual(len(atoms_as_tau(win)), 10)
+        with self.assertRaises(WannierInputError):
+            atoms_as_tau(win)
 
     def test_count_mismatch_is_an_error(self):
         win = self._win([("Mo", (0.0, 0.0, 0.0))], ["Mo : d"], 48)

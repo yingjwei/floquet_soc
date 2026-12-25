@@ -37,7 +37,7 @@ def ws_supercell(ngrid, lattice):
     v0.1.5-rc1 fix: the previous code used ``np.arange(-N // 2, ...)``; for odd
     N Python floor division gives ``-N//2 == -(N+1)//2``, which produced an
     asymmetric, oversized R set (N=15 -> 16 values -8..7; N=1 -> 2 values
-    -1..0).  For the MoSSe 15x15x1 mesh that made the spin-operator
+    -1..0).  For the the Janus benchmark 15x15x1 mesh that made the spin-operator
     interpolation use 512 R points with ndegen 2/4/8 instead of the 225
     points with ndegen 1 written by Wannier90, so the off-grid spin operator
     was non-Hermitian (max|S-S^dag| ~ 1).  The H(k) reader was unaffected
@@ -491,8 +491,9 @@ def atoms_as_tau(win: dict) -> np.ndarray:
     Only used when the ``*_centres.xyz`` file is absent; the result is flagged
     as an approximation in the model metadata (never silently equal to true
     centres).  Per-element orbital counts are inferred from
-    ``begin projections`` so that any Wannier90 system works, with a legacy
-    hard-coded table kept for win files that carry no projection block.
+    ``begin projections`` so that any Wannier90 system works.  A win file
+    without a projection block has no portable way to distribute Wannier
+    functions over atoms, so an explicit error asks for a centres file.
     """
     per_elem: dict[str, int] = {}
     for line in win.get("projections") or []:
@@ -503,9 +504,9 @@ def atoms_as_tau(win: dict) -> np.ndarray:
         if n:
             per_elem[elem.strip()] = n
     if not per_elem:
-        # no projections block (e.g. use_bloch_phases): legacy Pb/N/V table,
-        # given as *orbital* counts so the spinor factor below still applies
-        per_elem = {"N": 4, "V": 5, "Pb": 5}
+        raise WannierInputError(
+            "cannot infer Wannier centres without a 'begin projections' "
+            "block or a *_centres.xyz file")
     nspin = 2 if win.get("spinors") else 1
     tau = []
     for elem, pos in win["atoms"]:
@@ -524,7 +525,7 @@ def atoms_as_tau(win: dict) -> np.ndarray:
 
 # ------------------------------------------------------------------ model
 def _u_mat_seedname(u_mat_path: str) -> str:
-    """wannier90 seedname of a u.mat file (``PbNV_u.mat`` -> ``PbNV``)."""
+    """wannier90 seedname of a u.mat file (``the spinor benchmark model_u.mat`` -> ``the spinor benchmark model``)."""
     base = os.path.basename(os.path.abspath(os.fspath(u_mat_path)))
     low = base.lower()
     for suffix in ("_u_dis.mat", ".u_dis.mat", "_u.mat", ".u.mat"):

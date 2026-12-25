@@ -1,7 +1,13 @@
-# Ship only product files. Local AI memory, run outputs, shortcuts and CI
-# config stay in the repository checkout but never enter an sdist/wheel.
-prune .workbuddy
+# Source distribution contents: package code, public docs, runnable examples
+# and tests.  Large benchmark datasets, third-party data and local run outputs
+# are not part of the sdist/wheel.
+include LICENSE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md
+include pyproject.toml requirements.txt
+recursive-include floquet_soc *.py
+recursive-include docs *.md *.png
+recursive-include tests *.py
+prune benchmarks_data
+prune thirdparty
 prune outputs
 prune .github
-exclude *.lnk
 global-exclude *.py[cod] __pycache__ *.pkl
