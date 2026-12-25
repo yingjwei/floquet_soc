@@ -19,7 +19,10 @@ from floquet_soc.core.spin_wannier import build_wannier_spin_operator
 
 CFG = os.path.join(HERE, "configs", "pbnv.json")
 TMP = os.path.join(HERE, "outputs", "_tests_spin")
-DESKTOP_SPN = r"C:\Users\15756\Desktop\wannier90.spn"
+# Optional data-dependent check against a *formatted* (text) wannier90 .spn
+# file.  This fixture is 192 bands x 36 k-points of the real PbNV run and is
+# not shipped; point FLOQUET_SOC_FORMATTED_SPN at a copy to enable the test.
+FORMATTED_SPN = os.environ.get("FLOQUET_SOC_FORMATTED_SPN", "").strip()
 
 
 class TestCheckpoint(unittest.TestCase):
@@ -66,9 +69,11 @@ class TestCheckpoint(unittest.TestCase):
         self.assertTrue(np.isfinite(info["metrics"]["eig_max"]))
 
     def test_read_wannier_spn_dispatch(self):
-        if not os.path.exists(DESKTOP_SPN):
-            self.skipTest("formatted spn fixture not present")
-        spn = read_wannier_spn(DESKTOP_SPN)
+        if not FORMATTED_SPN or not os.path.exists(FORMATTED_SPN):
+            self.skipTest("formatted spn fixture not present; set "
+                          "FLOQUET_SOC_FORMATTED_SPN to a wannier90 "
+                          "*formatted* .spn file for the PbNV run")
+        spn = read_wannier_spn(FORMATTED_SPN)
         self.assertEqual(spn["format"], "formatted-spn")
         self.assertEqual(spn["num_bands"], 192)
         self.assertEqual(spn["num_kpts"], 36)
@@ -111,11 +116,13 @@ class TestPbNVSpinTexture(unittest.TestCase):
 
     def test_spin_floquet_pbnv(self):
         """Stage-B Floquet spin texture on the real material (small kmesh)."""
-        cfg = json.load(open(CFG, encoding="utf-8"))
+        # load_config() resolves `root`/file paths to absolute paths; dump the
+        # *resolved* config so copying it into a scratch dir keeps working
+        cfg = load_config(CFG)
+        cfg["root"] = cfg["_root"]
         cfg["kmesh"] = {"n": 3, "kmax": 0.10}
         cfg["kmesh_spin_floquet"] = {"n": 3, "kmax": 0.10}
         cfg["jobs"] = 1
-        cfg["numerics"] = {"n_step": 40, "m_sp": 4}
         cfg["numerics"] = {"n_step": 80, "m_sp": 8}
         tmp_cfg = os.path.join(TMP, "pbnv_small.json")
         os.makedirs(TMP, exist_ok=True)

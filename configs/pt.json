@@ -155,5 +155,6 @@
     "type": "pt_nonmagnetic",
     "inversion": true,
     "time_reversal": true
-  }
+  },
+  "floquet_sigma": 0.03
 }

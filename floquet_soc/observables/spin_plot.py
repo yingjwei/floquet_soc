@@ -42,6 +42,37 @@ def plane_matrices(lattice, kplane=None):
     return E, E @ B
 
 
+def resolve_kmesh(cfg, key, default_n=21, default_kmax=0.55):
+    """Resolve a k-mesh config, supporting physical spacing ``dk``.
+
+    ``dk`` is in units of 2*pi/Angstrom (same convention as the VASP KPOINTS
+    generator: K-spacing 0.01 -> n_i = round(BZ_span_i/(0.01*2*pi))).
+    Returns (n_ints, kmax_values) where each may be a tuple (x, y).
+    Living here (not in ``cli``) lets benchmarks use it without importing the
+    command-line layer.
+    """
+    from ..core.model_factory import lattice_from_cfg
+
+    km = dict(cfg.get(key) or cfg.get("kmesh") or {})
+    if km.get("dk") and cfg.get("kind") == "wannier90":
+        lat = lattice_from_cfg(cfg)
+        if lat is not None:
+            kplane = cfg.get("kplane")
+            poly = bz_polygon_plane(lat, kplane)
+            if len(poly) >= 3:
+                _E, M = plane_matrices(lat, kplane)
+                cart = poly @ M
+                span = np.ptp(cart[:, :2], axis=0)
+                step = float(km["dk"]) * 2.0 * np.pi
+                n1 = max(3, int(round(span[0] / step)))
+                n2 = max(3, int(round(span[1] / step)))
+                kmax = (float(np.max(np.abs(poly[:, 0]))) * 1.02,
+                        float(np.max(np.abs(poly[:, 1]))) * 1.02)
+                return (n1, n2), kmax
+    return (int(km.get("n", default_n)),
+            float(km.get("kmax", default_kmax)))
+
+
 def plane_xy(kpts_frac, kplane=None):
     E = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]) if kplane is None \
         else np.atleast_2d(np.asarray(kplane, float))
@@ -183,6 +214,11 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
         sel = path.contains_points(np.column_stack([x, y]))
     uu, vv, zz = u[sel], v[sel], sz_abs[sel]
     s_xy = np.hypot(uu, vv)
+    if s_xy.max() <= 1e-12:
+        # fully out-of-plane: draw dots everywhere (the |S_xy|/|S_z| rule
+        # has set the in-plane components to zero)
+        ax.scatter(x[sel], y[sel], s=6.5, c="black", marker="o",
+                   linewidths=0.0, zorder=3)
     if s_xy.max() > 1e-12:
         # reference style (Desktop/plot_spintexture.py): in-plane spin is
         # normalised to a unit vector, all arrows have the same physical size;
@@ -206,6 +242,8 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
         if arr.any():
             ux = uu[arr] / s_xy[arr]
             uy = vv[arr] / s_xy[arr]
+            # reference Desktop/plot_spintexture.py: width=0.008,
+            # scale=16, pivot="mid", scale_units="inches", default heads
             q = ax.quiver(x[sel][arr], y[sel][arr], ux, uy,
                           color="black", width=0.008,
                           scale=float(quiver_scale), pivot="mid",

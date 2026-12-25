@@ -1,0 +1,22 @@
+# Normalize text files to LF so a Linux checkout and a Windows checkout agree.
+* text=auto eol=lf
+
+*.py      text eol=lf
+*.md      text eol=lf
+*.json    text eol=lf
+*.toml    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.txt     text eol=lf
+*.in      text eol=lf
+.gitignore text eol=lf
+
+# Data / binary payloads: never touch line endings.
+*.chk     binary
+*.spn     binary
+*.npz     binary
+*.npy     binary
+*.pkl     binary
+*.png     binary
+*.pdf     binary
+*.lnk     binary

@@ -1,9 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Analytic benchmark registry (stage A + stage B)."""
+"""Analytic benchmark registry (stage A + stage B + benchmark 4)."""
 from __future__ import annotations
 
-from . import (rashba, rashba_dresselhaus, floquet_rashba,
-               pbnv_spin, pt)
+from . import (
+    floquet_rashba,
+    kane_mele,
+    magnetic_soc,
+    pbnv_spin,
+    pt,
+    rashba,
+    rashba_dresselhaus,
+    spin_degenerate,
+)
 
 BENCHMARKS = {
     "rashba": rashba.run,
@@ -11,6 +19,9 @@ BENCHMARKS = {
     "floquet_rashba": floquet_rashba.run,
     "pbnv_spin": pbnv_spin.run,
     "pt": pt.run,
+    "spin_degenerate": spin_degenerate.run,
+    "magnetic_soc": magnetic_soc.run,
+    "kane_mele": kane_mele.run,
 }
 
 

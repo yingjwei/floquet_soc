@@ -11,9 +11,10 @@ Two sources are supported:
    ``vaspspn`` (header "Created from WAVECAR at ...") contains matrices in the
    *WAVECAR band basis* (num_bands x num_bands, typically > num_wann), NOT in
    the Wannier basis.  Rotating them into the Wannier basis requires the
-   Wannier transformation matrices (wannier90.chk / .u.mat / .u_dis.mat).
-   If those files are missing the framework refuses to guess (see
-   ``MissingTransformError``).
+   Wannier transformation matrices, from either
+   ``wannier90.chk`` **or** ``seedname_u.mat`` (+ ``seedname_u_dis.mat``),
+   together with ``wannier90.eig`` (see ``core.u_mat``).  If *neither* set is
+   complete the framework refuses to guess (see ``MissingTransformError``).
 
 Gauge-consistency rule
 ----------------------
@@ -220,14 +221,127 @@ def read_wannier_spn(path: str) -> dict:
 
 #: files that would allow rotating band-basis spin matrices into Wannier basis
 TRANSFORM_CANDIDATES = ("wannier90.chk", "wannier90.u.mat",
-                        "wannier90.u_dis.mat", "wannier90.amn",
+                        "wannier90.u_dis.mat", "wannier90_u.mat",
+                        "wannier90_u_dis.mat", "wannier90.amn",
                         "wannier90.mmn", "wannier90.eig", "wannier90.nnkp")
+
+#: transformation slot -> accepted config keys / seedname file names
+_TRANSFORM_SLOTS = ("chk", "eig", "u_mat", "u_dis_mat")
+
+#: max |H_W(k) - H_model(k)| accepted when validating v(k) [eV]
+#: (same tolerance the checkpoint route uses: ``h_tolerance=1e-3``)
+H_TOLERANCE_EV = 1e-3
+
+_LEGACY_TRANSFORM_NAMES = {
+    "chk": ("wannier90.chk",),
+    "eig": ("wannier90.eig",),
+    "u_mat": ("wannier90_u.mat", "wannier90.u.mat"),
+    "u_dis_mat": ("wannier90_u_dis.mat", "wannier90.u_dis.mat"),
+}
 
 
 def find_transform_files(spn_path: str) -> dict:
     d = os.path.dirname(os.path.abspath(spn_path)) or "."
     return {name: os.path.join(d, name) for name in TRANSFORM_CANDIDATES
             if os.path.exists(os.path.join(d, name))}
+
+
+def seedname_from_spn(spn_path: str) -> str:
+    """wannier90 seedname of an ``.spn`` file (``PbNV.spn`` -> ``PbNV``)."""
+    base = os.path.basename(os.fspath(spn_path))
+    stem, ext = os.path.splitext(base)
+    return stem if ext.lower() == ".spn" else stem
+
+
+def seedname_transform_names(seedname: str) -> dict:
+    """File names wannier90 writes next to ``seedname.spn``."""
+    s = str(seedname)
+    return {
+        "chk": (f"{s}.chk",),
+        "eig": (f"{s}.eig",),
+        # wannier90 writes 'seedname_u.mat'; the dotted spelling is accepted
+        # because it appears in third-party tooling and in older configs
+        "u_mat": (f"{s}_u.mat", f"{s}.u.mat"),
+        "u_dis_mat": (f"{s}_u_dis.mat", f"{s}.u_dis.mat"),
+    }
+
+
+def resolve_transform_files(spn_path: str, spin_cfg: dict | None = None) -> dict:
+    """Locate the files that rotate band-basis spin matrices into Wannier basis.
+
+    Resolution order, per slot and first existing file wins:
+
+    1. explicit config (``spin.chk``, ``spin.eig``, ``spin.u_mat``,
+       ``spin.u_dis_mat``) — already absolute after ``load_config``;
+    2. names derived from the spn seedname (``PbNV.spn`` -> ``PbNV.chk``,
+       ``PbNV.eig``, ``PbNV_u.mat``, ``PbNV_u_dis.mat``; ``wannier90.spn`` ->
+       ``wannier90.chk``, ``wannier90_u.mat``, ...);
+    3. the legacy ``wannier90.*`` names in the spn directory.
+
+    Returns
+    -------
+    dict
+        ``spn``, ``seedname``, ``directory``, ``files`` (slot -> path|None),
+        ``sources`` (slot -> "config"|"seedname"|"wannier90"|None),
+        ``candidates`` (slot -> every path tried, in order), ``missing`` (the
+        preferred path of every slot that has no file), ``have`` (slot -> bool),
+        ``can_chk`` (chk+eig present), ``can_u`` (u.mat+eig present).
+    """
+    spn_path = os.path.abspath(os.fspath(spn_path))
+    d = os.path.dirname(spn_path) or "."
+    seed = seedname_from_spn(spn_path)
+    cfg = dict(spin_cfg or {})
+    derived = seedname_transform_names(seed)
+
+    files, sources, candidates = {}, {}, {}
+    for slot in _TRANSFORM_SLOTS:
+        cands = []
+        explicit = cfg.get(slot)
+        explicit = None if not explicit else os.path.abspath(
+            os.path.expanduser(str(explicit)))
+        if explicit:
+            cands.append(explicit)
+        cands += [os.path.join(d, n) for n in derived[slot]]
+        cands += [os.path.join(d, n) for n in _LEGACY_TRANSFORM_NAMES[slot]]
+        seen, ordered = set(), []
+        for p in cands:
+            if p not in seen:
+                seen.add(p)
+                ordered.append(p)
+        candidates[slot] = ordered
+        files[slot], sources[slot] = None, None
+        derived_abs = {os.path.join(d, n) for n in derived[slot]}
+        for i, p in enumerate(ordered):
+            if not os.path.exists(p):
+                continue
+            files[slot] = p
+            if explicit and i == 0:
+                sources[slot] = "config"
+            elif p in derived_abs:
+                sources[slot] = "seedname"
+            else:
+                sources[slot] = "wannier90"
+            break
+
+    missing = [candidates[s][0] for s in _TRANSFORM_SLOTS if files[s] is None]
+    return dict(spn=spn_path, seedname=seed, directory=d, files=files,
+                sources=sources, candidates=candidates, missing=missing,
+                have={s: files[s] is not None for s in _TRANSFORM_SLOTS},
+                can_chk=bool(files["chk"] and files["eig"]),
+                can_u=bool(files["u_mat"] and files["eig"]))
+
+
+def _pauli_spin_at_k(_k=None):
+    """``spin_at_k(k) -> S = sigma/2`` for a 2-band analytic model.
+
+    The Pauli source has no k dependence, but every consumer
+    (``run_points``, ``gauge_invariance_test``, ``compute_map``,
+    ``dft_spin.compare``, ``soc_scan``) expects a *callable*.  Without this
+    adapter those commands reported BLOCKED on analytic models while
+    ``spin_static``/``pst``/``spin_floquet`` worked, and
+    ``pst.gauge_invariance_test`` crashed calling an ndarray.
+    """
+    return SPIN_HALF
 
 
 def load_spin_for_model(config: dict, model=None) -> dict:
@@ -253,7 +367,8 @@ def load_spin_for_model(config: dict, model=None) -> dict:
                 f"Pauli spin operators S=sigma/2 are only valid for 2-band "
                 f"models; this model has nw={nw_model}. Provide wannier90.spn "
                 f"+ .chk/.eig for a material spin operator.")
-        return dict(ops=SPIN_HALF, spn=None, basis="pauli", status="ok",
+        return dict(ops=SPIN_HALF, spin_at_k=_pauli_spin_at_k, spn=None,
+                    basis="pauli", status="ok",
                     metadata=dict(source="analytic Pauli matrices S=sigma/2",
                                   units="hbar"),
                     checks=[("spin_operator_source_pauli", True,
@@ -282,44 +397,210 @@ def load_spin_for_model(config: dict, model=None) -> dict:
         return dict(ops=None, spn=spn, basis="wannier", status="ok",
                     metadata=metadata, checks=checks)
 
-    # ---- rotation to the Wannier basis needs the checkpoint + eigenvalues
-    d = os.path.dirname(os.path.abspath(spn_path))
-    chk_path = spin_cfg.get("chk") or os.path.join(d, "wannier90.chk")
-    eig_path = spin_cfg.get("eig") or os.path.join(d, "wannier90.eig")
-    have_chk = os.path.exists(chk_path)
-    have_eig = os.path.exists(eig_path)
-    if not (have_chk and have_eig):
-        missing = [p for p, ok in ((chk_path, have_chk), (eig_path, have_eig))
-                   if not ok]
-        msg = (
-            f"{os.path.basename(spn_path)} has {spn['num_bands']} bands but the "
-            f"Wannier model has num_wann={nw}: the spin matrices are in the "
-            f"WAVECAR band basis, not the Wannier basis. Rotation requires "
-            f"wannier90.chk (U matrices) and wannier90.eig; missing: "
-            f"{', '.join(missing)}")
-        raise MissingTransformError(msg, missing_files=missing)
-    from .spin_wannier import (build_wannier_spin_operator,
-                               WannierSpinOperatorError)
+    # ---- rotation to the Wannier basis: v(k) from .chk, or from
+    #      _u.mat (+_u_dis.mat) when no checkpoint was written
+    res = resolve_transform_files(spn_path, spin_cfg)
+    files = res["files"]
+
+    if res["can_chk"]:
+        chk_path, eig_path = files["chk"], files["eig"]
+        from .spin_wannier import (build_wannier_spin_operator,
+                                   WannierSpinOperatorError)
+        try:
+            op, info = build_wannier_spin_operator(spn_path, chk_path,
+                                                   eig_path, model=model)
+        except WannierSpinOperatorError as exc:
+            raise SpinInputError(
+                f"spin-operator rotation failed: {exc}") from exc
+        checks.extend(info["checks"])
+        metadata = dict(source=os.path.basename(spn_path),
+                        format=spn["format"], header=spn["header"],
+                        num_bands=spn["num_bands"], num_kpts=spn["num_kpts"],
+                        num_wann=nw, basis="wannier",
+                        transform=os.path.basename(chk_path),
+                        v_source="chk",
+                        eig=os.path.basename(eig_path),
+                        seedname=res["seedname"],
+                        transform_resolution=dict(res["sources"]),
+                        h_consistency_ev=(None if info["h_consistency"] is None
+                                          else info["h_consistency"]["max_H_diff"]),
+                        metrics=info["metrics"],
+                        spn_quality=info["metrics"],
+                        units="Pauli (eigenvalue bound 1)")
+        return dict(ops=None, spin_at_k=op.at, spin_operator=op, spn=spn,
+                    basis="wannier", status="ok", metadata=metadata,
+                    checks=checks)
+
+    if res["can_u"]:
+        op, metadata = _spin_operator_from_u_mat(
+            spn, spn_path, model, nw, files, res, checks, metrics)
+        return dict(ops=None, spin_at_k=op.at, spin_operator=op, spn=spn,
+                    basis="wannier", status="ok", metadata=metadata,
+                    checks=checks)
+
+    # ---- nothing usable: name the files that are actually missing
+    found_u = [p for p in (res["candidates"]["u_mat"]
+                           + res["candidates"]["u_dis_mat"])
+               if os.path.exists(p)]
+    msg = (
+        f"{os.path.basename(spn_path)} has {spn['num_bands']} bands but the "
+        f"Wannier model has num_wann={nw}: the spin matrices are in the WAVECAR "
+        f"band basis, not the Wannier basis. Rotation requires either "
+        f"(.chk + .eig) or (_u.mat [+ _u_dis.mat] + .eig), resolved from the "
+        f"config (spin.chk/spin.eig/spin.u_mat/spin.u_dis_mat), then from the "
+        f"seedname '{res['seedname']}' next to the spn file, then from the "
+        f"legacy wannier90.* names. Missing: {', '.join(res['missing'])}")
+    if found_u:
+        msg += ("; U-matrix files present ("
+                + ", ".join(os.path.basename(p) for p in found_u)
+                + ") but there is no .eig file to reconstruct H(k)")
+    raise MissingTransformError(msg, missing_files=res["missing"])
+
+
+def _spin_operator_from_u_mat(spn, spn_path, model, nw, files, res, checks,
+                              metrics, h_tolerance=H_TOLERANCE_EV):
+    """Rotate band-basis spin matrices with v(k) rebuilt from ``_u.mat``.
+
+    ``v(k)`` is assembled exactly as :func:`core.chk.build_v_matrix` would from
+    a checkpoint, then validated by requiring
+    ``H_W(k) = v† diag(eig) v ≈ H_model(k)`` on the mesh (``h_tolerance`` eV),
+    which simultaneously tests k ordering, Bloch gauge and the outer window.
+    The window decision is taken from ``dis_win_min/max`` in the model's ``win``
+    (``infer_window``) and recorded in ``metadata["window"]``; it is never
+    guessed.
+
+    Returns ``(WannierSpinOperator, metadata)``.  Raises
+    :class:`SpinInputError` (as the checkpoint route does) when the inputs are
+    incomplete or numerically inconsistent.
+    """
+    from .chk import hamiltonian_consistency, read_eig
+    from .spin_wannier import (WannierSpinOperator, WannierSpinOperatorError,
+                               rotate_spin_to_wannier)
+    from .u_mat import (UMatError, build_v_matrix_from_u, infer_window,
+                        read_u_mat, u_mat_checks)
+
+    u_path, eig_path, ud_path = files["u_mat"], files["eig"], files["u_dis_mat"]
     try:
-        op, info = build_wannier_spin_operator(spn_path, chk_path, eig_path,
-                                               model=model)
+        u = read_u_mat(u_path)
+        ud = read_u_mat(ud_path) if ud_path else None
+    except UMatError as exc:
+        raise SpinInputError(
+            f"cannot read the Wannier U matrices: {exc}") from exc
+    eig = np.asarray(read_eig(eig_path), float)
+    nk, nw_u = int(u["nk"]), int(u["nw"])
+    if eig.shape[0] != nk:
+        raise SpinInputError(
+            f"k-point count mismatch: {u_path} has {nk} k points, {eig_path} "
+            f"has {eig.shape[0]}; not the same run")
+    nb = int(eig.shape[1])
+    if ud is None and nb != nw:
+        raise SpinInputError(
+            f"{eig_path} has num_bands={nb} but {u_path} is a dense "
+            f"{nw} x {nw} matrix: the disentangling _u_dis.mat is missing, so "
+            f"v(k) cannot be assembled")
+    if nw_u != nw:
+        raise SpinInputError(
+            f"{u_path} has num_wann={nw_u} but this model has num_wann={nw}")
+
+    win = dict(getattr(model, "win", None) or {}) if model is not None else {}
+    kpts, ngrid = win.get("kpoints"), win.get("mp_grid")
+    if kpts is None or ngrid is None:
+        raise SpinInputError(
+            "the _u.mat rotation needs the DFT k mesh, which comes from the "
+            "model built with its .win (mp_grid + kpoints) or from a .chk; "
+            "neither is available here, and the mesh is not guessed")
+    kpts = np.asarray(kpts, float)
+    ngrid = np.asarray(ngrid, int).reshape(-1)
+    if len(kpts) != nk:
+        raise SpinInputError(
+            f"k-point count mismatch: {u_path} has {nk} k points, the model "
+            f"mesh has {len(kpts)}")
+    kmesh_source = win.get("source") or "model k mesh (win/chk metadata)"
+
+    window_info = None
+    lwindow = ndimwin = None
+    if win.get("dis_win_min") is not None and win.get("dis_win_max") is not None:
+        window_info = infer_window(win, eig)
+        if window_info["status"] != "OK":
+            raise SpinInputError(
+                f"window inference from the .win failed: "
+                f"{window_info['reason']}")
+        lwindow, ndimwin = window_info["lwindow"], window_info["ndimwin"]
+        window_desc = "from .win " + window_info["source"]
+    elif ud is not None and int(ud["nb"]) > nw:
+        raise SpinInputError(
+            f"{os.path.basename(ud_path)} has num_bands={int(ud['nb'])} > "
+            f"num_wann={nw}, but the model's .win carries no "
+            f"dis_win_min/dis_win_max: the disentangling window is unknown and "
+            f"v(k) cannot be assembled (the window is never guessed)")
+    else:
+        window_desc = (f"dense: no u_dis and no dis_win in the model .win "
+                       f"(num_bands={nb}, num_wann={nw})")
+
+    try:
+        v = build_v_matrix_from_u(u, ud, lwindow=lwindow, ndimwin=ndimwin)
+    except UMatError as exc:
+        raise SpinInputError(
+            f"cannot assemble v(k) from the U matrices: {exc}") from exc
+    if v.shape != (nk, nb, nw):
+        raise SpinInputError(
+            f"v(k) has shape {v.shape}, expected "
+            f"(num_kpts, num_bands, num_wann) = ({nk}, {nb}, {nw}); the "
+            f"u.mat / u_dis.mat / eig files are not from the same run")
+
+    hc = None
+    if model is not None:
+        hc = hamiltonian_consistency(
+            dict(v_matrix=v, num_kpts=nk, kpt_red=kpts), eig, model)
+        if hc["max_H_diff"] > h_tolerance:
+            raise SpinInputError(
+                f"spin-operator rotation failed: v(k) rebuilt from "
+                f"{os.path.basename(u_path)} does not reproduce the Wannier "
+                f"Hamiltonian: max|H_W - H_model| = {hc['max_H_diff']:.2e} eV > "
+                f"{h_tolerance:g} eV over {nk} k points; the k ordering, the "
+                f"Bloch gauge or the window (lwindow/ndimwin) may be "
+                f"inconsistent with the model")
+    try:
+        Sw = rotate_spin_to_wannier(spn, {"v_matrix": v})
+        interp = None
+        if getattr(model, "Rlist", None) is not None:
+            interp = (np.asarray(model.Rlist, int),
+                      np.asarray(model.ndegen, int))
+        op = WannierSpinOperator(
+            kpts, ngrid, Sw,
+            lattice=None if model is None else getattr(model, "lattice", None),
+            interpolation_set=interp, ws_model=model)
     except WannierSpinOperatorError as exc:
         raise SpinInputError(f"spin-operator rotation failed: {exc}") from exc
-    checks.extend(info["checks"])
-    metadata = dict(source=os.path.basename(spn_path),
-                    format=spn["format"], header=spn["header"],
-                    num_bands=spn["num_bands"], num_kpts=spn["num_kpts"],
-                    num_wann=nw, basis="wannier",
-                    transform=os.path.basename(chk_path),
-                    eig=os.path.basename(eig_path),
-                    h_consistency_ev=(None if info["h_consistency"] is None
-                                      else info["h_consistency"]["max_H_diff"]),
-                    metrics=info["metrics"],
-                    spn_quality=info["metrics"],
-                    units="Pauli (eigenvalue bound 1)")
-    return dict(ops=None, spin_at_k=op.at, spin_operator=op, spn=spn,
-                basis="wannier", status="ok", metadata=metadata,
-                checks=checks)
+
+    checks.extend(op.checks())
+    uchecks = u_mat_checks(u, ud, lwindow=lwindow, ndimwin=ndimwin)
+    checks.extend(uchecks["checks"])
+    if hc is not None:
+        checks.append(("u_mat_hamiltonian_consistency",
+                       hc["max_H_diff"] <= h_tolerance,
+                       f"max|H_W - H_model| = {hc['max_H_diff']:.2e} eV "
+                       f"(tol {h_tolerance:g} eV over {nk} k points)"))
+
+    metadata = dict(
+        source=os.path.basename(spn_path), format=spn["format"],
+        header=spn["header"], num_bands=spn["num_bands"],
+        num_kpts=spn["num_kpts"], num_wann=nw, basis="wannier",
+        transform=os.path.basename(u_path),
+        v_source=("u_mat+u_dis" if ud is not None else "u_mat"),
+        u_mat=os.path.basename(u_path),
+        u_dis_mat=None if ud_path is None else os.path.basename(ud_path),
+        eig=os.path.basename(eig_path),
+        seedname=res["seedname"],
+        window=window_desc,
+        kmesh_source=kmesh_source,
+        num_bands_eig=nb,
+        transform_resolution=dict(res["sources"]),
+        h_consistency_ev=(None if hc is None else hc["max_H_diff"]),
+        metrics=metrics, spn_quality=metrics,
+        units="Pauli (eigenvalue bound 1)",
+        u_mat_checks={k: v for k, v in uchecks.items() if k != "checks"})
+    return op, metadata
 
 
 def spin_texture_from_spn(spn: dict, k_indices=None) -> np.ndarray:

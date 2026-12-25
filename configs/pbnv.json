@@ -1,7 +1,7 @@
 {
   "name": "PbNV",
   "kind": "wannier90",
-  "root": "D:/Floquet/PbNV",
+  "root": "../../PbNV",
   "files": {
     "win": "wannier90.win",
     "hr": "wannier90_hr.dat",
@@ -155,5 +155,6 @@
     "type": "noncentrosymmetric_soc",
     "inversion": false,
     "time_reversal": true
-  }
+  },
+  "floquet_sigma": 0.015
 }

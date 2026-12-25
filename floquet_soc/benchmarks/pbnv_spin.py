@@ -40,12 +40,12 @@ from ..core.symmetry import find_kpairs
 
 def run(cfg=None, outdir=None):
     if cfg is None:
-        from ..cli import load_config
+        from ..core.model_factory import load_config
         cfg = load_config(os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(
                 os.path.abspath(__file__)))), "configs", "pbnv.json"))
     rep = ValidationReport("Benchmark 6: PbNV spin operator (chk-rotated)")
-    from ..cli import build_model, kpath_from_cfg
+    from ..core.model_factory import build_model, kpath_from_cfg
     model = build_model(cfg)
     spin = load_spin_for_model(cfg, model)
     op = spin["spin_operator"]
