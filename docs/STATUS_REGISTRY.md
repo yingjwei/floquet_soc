@@ -274,3 +274,20 @@ B-01/B-02、NA-01 全部保持原 token。新增功能没有“修复”旧材�
 | VPb2N3 旧 η 扫描 | 同上；另外旧脚本的 VW2N3 中心来源错误已去除，新材料结果与原日志不可逐值比较 | `outputs/VPb2N3/remediation_2026-12-24/summary.json` |
 | WCCl/VPbN 数据文件 | WCCl `.win` 在原始 hr 目录缺失，借用同晶胞 `W6CCl16/xy/wannier90.win`（晶胞与 488 WF 一致）；WCBr/WCI/WTa2N3/NaHfBr6/CaHfBr6 在 `scan_all_gaps.py` 标 MISSING | `outputs/WCCl/scan_all_gaps_2026-12-24.json` |
 | `export_dressed` `wt.in` 下游 | NOT_VALIDATED（未运行 WannierTools/下游计算） | `outputs/_baseline_2026-12-24/export_toy_check3/validation.json` |
+
+## 2026-12-25 第二轮（手性约定更正 + 精确定位）
+
+| 项目 | 状态 | 证据/来源 |
+|---|---|---|
+| 手性映射 | 已更正：论文右手 η=−1 ↔ `Drive(sign=+1)`；上表 12-24 的“手性相反”为标签错误 | `docs/ROUND2_REPORT_2026-12-25.md` §0 |
+| BiSb 静态 Γ 隙 | 0.3950 eV（论文 0.37，+0.025 eV） | `outputs/BiSb/round2_2026-12-25/export_AF0.6_right_v2/validation.json` |
+| BiSb van Vleck 临界 A_F | 闭隙在 ≈0.44 与 0.54–0.55（连续全 BZ 最小化，非 0.5）；A_F=0.5 最小 10.0 meV（右）/20.4 meV（左） | `outputs/BiSb/round2_2026-12-25/gapmin_af.csv` |
+| BiSb van Vleck Chern | 右：−1(0.47–0.52)→0(0.54)→+1(0.55–0.58)→+2(0.59–0.60)；左反号；nk=24/36/48 一致 | `outputs/BiSb/round2_2026-12-25/scan_af_nk{24,36,48}.csv` |
+| 论文 A_F=0.6 C=+1（右） | DIFFERS：本计算 C=+2（符号正确；幅值 2 vs 1） | `docs/ROUND2_REPORT_2026-12-25.md` §2.1 |
+| 精确演化 vs van Vleck（Γ） | 一致到 4–24 meV（A_F=0.5 右 129.7 vs 133.5 meV；A_F=0.6 右 52.0 vs 66.8 meV；Bessel p8≡p24） | `outputs/BiSb/round2_2026-12-25/exact_evolution.json` |
+| 精确演化 vs van Vleck（Γ 外口袋） | 不一致：van Vleck 近 Γ 口袋 10.0 meV，精确 U(T) 162.7 meV；深带折叠单光子共振 | 同上 |
+| 精确 Chern | 未给出：折叠谱无全局准能隙，Sambe m=0 选态不稳定（M=2/3/4、nk=12/18 不一致） | `outputs/BiSb/round2_2026-12-25/floquet_crosscheck.json` |
+| 导出 effective_hr.dat 回读 | PASS（最大矩阵元差 4.62e−14 eV、路径带差 5.51e−14 eV；nrpts=1089） | `outputs/BiSb/round2_2026-12-25/export_AF0.6_right_v2/validation.json` |
+| `wt.in` 下游 | NOT_VALIDATED（WannierTools 未安装） | 同上 |
+| 第二轮旧图恢复 | 完成（Sz 彩图 / 2×3 Fig3 / 风格对比三联图） | `outputs/BiSb/round2_2026-12-25/figs/` |
+
