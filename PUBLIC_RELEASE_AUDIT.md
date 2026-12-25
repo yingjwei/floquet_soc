@@ -1,5 +1,11 @@
 # Public release audit — floquet_soc 0.2.0
 
+> **Historical document.** This audit describes the 0.2.0 state of the
+> package. In 0.3.0 all topology calculations and the WannierTools
+> interface were removed from the public software; see `CHANGELOG.md`
+> and `FINAL_EXPORT_VALIDATION.md` for the current feature boundary and
+> validation results.
+
 Date: 2026-12-25
 Baseline tag: `public-release-baseline` → commit `142f2a9`
 (an earlier worktree snapshot is `pre-public-release-2026-12-25`; a full

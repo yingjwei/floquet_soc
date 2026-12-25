@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "floquet-soc"
-description = "Wannier-based Floquet and spin-orbit-coupling toolkit: bands, light-dressed effective Hamiltonians, topology and WannierTools export"
+description = "Wannier-based Floquet toolkit: light-field control of tight-binding models, bands, spin properties and light-dressed wannier90_hr.dat export"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{name = "yingjie wei"}]
-keywords = ["wannier90", "floquet", "spin-orbit coupling", "topology",
-            "condensed matter", "wanniertools"]
+keywords = ["wannier90", "floquet engineering", "spin-orbit coupling",
+            "light-dressed Hamiltonian", "effective Hamiltonian",
+            "condensed matter", "tight-binding"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",

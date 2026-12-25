@@ -3,7 +3,7 @@
 This document states the definitions and sign conventions used by the code.
 Each convention has a single implementation and is covered by regression tests
 (`tests/test_physics_core.py`, `tests/test_floquet_reference.py`,
-`tests/test_topology.py`, `tests/test_topology_admission.py`).
+`tests/test_export_scenarios.py`, `tests/test_effective_hr_export.py`).
 
 ## 1. Wannier Hamiltonian and Fourier transform
 
@@ -103,48 +103,7 @@ exponentialization on `n_step` slices.  Quasienergies are obtained from the
 eigenphases after removing the `m hbar omega` shift; `n_step` convergence is
 checked by doubling it.
 
-## 5. Chern number and FHS algorithm
-
-For a set of occupied states `|u_n(k)>` (from the effective or Sambe
-Hamiltonian), link variables and plaquette phases are
-
-```
-U_mu(k) = det( <u(k) | u(k + delta_mu)> ) / |det|
-F(k)    = angle( U_x(k) U_y(k+dx) U_x*(k+dy) U_y*(k) )
-C       = (1/2 pi) sum_plaquettes F(k)
-```
-
-The implementation streams the mesh row by row: only the first row, the
-previous row and the current row are held in memory, so memory scales as
-`O(n_kx * n_occ^2)` instead of storing the full eigenvector mesh.  Singular
-values of the link overlap matrices are tracked; a small minimum singular
-value indicates a gauge/band-crossing problem and appears in the admission
-report.
-
-Conventions: a Qi-Wu-Zhang model with `m = +1` gives `C = +1`; `m = -1` gives
-`C = -1`.  The sign is tested for Haldane, Kane-Mele and random U(N) models.
-
-## 6. Topology admission
-
-`observables/topology_admission.py` separates four logically independent
-questions:
-
-1. **subspace topology** — is a Chern number well defined for the chosen
-   subspace (FHS singular values, plaquette phases, mesh convergence)?
-2. **insulator gap** — is the direct gap positive and is the indirect gap
-   positive on the mesh?
-3. **numerical convergence** — do Chern number and gap survive mesh
-   refinement?
-4. **Floquet approximation status** — is the chosen solver valid in its
-   regime (e.g. high-frequency ratio)?
-
-A positive direct gap with a negative indirect gap means the occupied
-subspace still has a well-defined Chern number, but the system is a
-semimetal, not a Chern insulator: the report says
-`subspace Chern number only (not a Chern insulator)` and
-`is_chern_insulator = false`.
-
-## 7. Real-space effective Hamiltonian export
+## 5. Real-space effective Hamiltonian export
 
 `solvers/effective_hr.py` computes
 
@@ -160,17 +119,23 @@ written in Wannier90 `_hr.dat` format with `ndegen = 1` and LF line endings,
 and is read back by an independent parser to check matrix/spectrum/Hermiticity
 agreement (`validation.json`).
 
-## 8. WannierTools interface
+## 6. Real-space effective Hamiltonian export (file format)
 
-`io/wanniertools.py` is the single generator of `wt.in`:
+`export_dressed` writes `wannier90_hr.dat` in standard Wannier90 `_hr.dat`
+format: a leading comment line, `num_wann`, `nrpts`, `nrpts` degeneracy
+weights (all one, because `H_eff(R)` is defined directly on the R grid),
+followed by one line per block with columns
+`R1 R2 R3 m n Re Im` (indices `m, n = 1..num_wann`, 15 decimals, LF line
+endings).  The orbital count and ordering are identical to the input model.
+The file is static: it represents `H_eff(k)`, not the time-dependent
+Hamiltonian or the Floquet quasi-spectrum.  `model_info.json` records the
+lattice, Wannier centres, orbital order, SOC flag, energy reference, drive
+parameters with units, solver and truncation settings.
 
-- `PROJECTORS` lists the number of spatial Wannier orbitals per atom
-  (projection block of `wannier90.win`, or Wannier centres matched to atoms);
-  with SOC the sum of projector counts equals `num_wann / 2`;
-- `SOC = 1`, `NumOccupied` = occupied spinor band count, `E_FERMI` from
-  `fermi_ev`;
-- aesthetics such as the k path, surface and slab thickness are explicit
-  options; missing mandatory fields produce `! MISSING:` comments and
-  `file_status = NEEDS_INPUT` rather than a crash;
-- running WannierTools externally records executable version and exit code,
-  but `validation_status` always remains `NOT_VALIDATED`.
+## 7. Validation of the export
+
+`validation.json` reports an independent read-back of the written file:
+Hermiticity of `H_eff(R)` under `R -> -R`, full-matrix difference
+`max |H_read(k) - H_eff(k)|`, eigenvalue difference of the read-back
+Hermitian matrices, and zero-field regression against the undriven Wannier
+model (`max |H_read(k) - H_0(k)|` when `gamma = 0`).

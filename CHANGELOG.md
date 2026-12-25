@@ -1,6 +1,71 @@
 # Changelog
 
-## 0.2.0 — public release
+## 0.3.0 — final public release (light-field control of Wannier models)
+
+This release narrows the package to a lightweight, standalone tool for
+light-field control of Wannier tight-binding models.  The physical core
+(Peierls drive, Fourier/Hamiltonian kernels, van Vleck, Sambe, time evolution,
+effective real-space export) is unchanged relative to 0.2.0; the changes are
+a strict reduction of the public feature boundary and a strengthened export
+contract.
+
+### Removal of the WannierTools interface
+
+- Deleted `floquet_soc/io/wanniertools.py` and the `floquet_soc/io/`
+  subpackage: no `wt.in` generation, no projector/surface/k-path templates,
+  no executable detection, no subprocess runner, no run-status record.
+- `workflows/dressed_export.py`: removed the `wt.in` block, the `wt_options`
+  argument and the `wt_in` validation record.
+- `workflows/run_input.py`, `cli.py`, `configs/mos2_1tp.json`,
+  `thirdparty/MoS2-1Tp/` (removed `wt.in`), `tests/` and `docs/`: all
+  WannierTools-specific interfaces removed.
+- The package has no dependency on any external code and no longer generates
+  input files for one.  `wannier90_hr.dat` remains a standard Wannier90 file
+  that third-party codes can read.
+
+### Removal of topology calculations
+
+- Deleted `observables/topology.py`, `observables/topology_admission.py`,
+  `observables/edge.py`, `observables/scan_topology.py` and
+  `workflows/tiered.py`, together with their CLI commands, plot helpers,
+  status rows, configuration blocks (`topology`, `edge`, `scan_topology`,
+  `num_occupied`) and tests (`test_topology*.py`, `test_edge.py`,
+  `test_tiered.py`, `test_fhs_and_admission.py`).
+- `mnosp/layer.py` keeps only `layer_projectors`; layer-resolved Wilson loop
+  and layer polarization were removed.
+- `solvers/dispatch.py` now hosts the shared `hamiltonian_fn` dispatcher
+  (previously in `observables/topology.py`).
+- `observables` keeps the band/gap/spin helper functions used by `bands` and
+  `export_dressed`.
+- `calc` accepts `validate`, `bands`, `export_dressed` and `mnosp`.
+
+### Strengthened light-dressed Wannier export
+
+- `export_dressed` now writes `wannier90_hr.dat` (renamed from
+  `effective_hr.dat`) in standard Wannier90 `_hr.dat` format: same number and
+  order of orbitals as the input, all degeneracy weights one, 15 decimals, LF
+  line endings.
+- New `model_info.json` (schema `floquet_soc.model_info/1`) records the
+  lattice, Wannier centres and their source, orbital order, SOC/spinor
+  information, energy reference, drive parameters with units, solver,
+  expansion order, harmonic truncation and export validation summary.
+- New `bands_comparison.png` overlays static and light-dressed bands.
+- New `tests/test_export_scenarios.py` covers zero field, linear, left/right
+  circular and elliptical polarization, multi-orbital centre displacement,
+  non-trivial `ndegen`, `wsvec` expansion and a real spinor dataset
+  (`external_data`), comparing full `H(k)` matrices and eigenvalues read back
+  by an independent parser.
+- The exported file is the static effective Hamiltonian `H_eff(k)`; the
+  Floquet quasi-spectrum remains data-only (`bands_quasi.dat`).
+
+### Packaging
+
+- Version 0.3.0 (`VERSION`, `floquet_soc/version.py`, `CITATION.cff`).
+- `pyproject.toml` description/keywords, `README.md`, `docs/` and CI updated
+  to the reduced feature set; CI asserts `wannier90_hr.dat`, `model_info.json`
+  and `bands_comparison.png` and forbids removed modules in the wheel.
+
+## 0.2.0 — first public release (superseded by 0.3.0)
 
 This release turns the research codebase into a portable public package for
 Linux workstations and HPC clusters.  Physical results and historical data
@@ -48,7 +113,7 @@ improvements plus bug fixes found during the public release audit.
   arrays and a peak-memory estimate independent of `pmax`; the output remains
   an exact complex LF `_hr.dat` with `ndegen = 1`.
 
-### Topology and WannierTools
+### Topology and WannierTools (removed in 0.3.0)
 
 - Streaming Fukui-Hatsugai-Suzuki Chern number (`fhs_from_rows`) using the
   first, previous and current mesh rows, SVD link conditioning and plaquette
@@ -69,7 +134,7 @@ improvements plus bug fixes found during the public release audit.
   truncation; `bessel_tail`, `pmax`, `time_step` and `kpath_gap` checks
   reported separately.
 
-### Tiered workflow
+### Tiered workflow (removed in 0.3.0)
 
 - `workflows/tiered.py`: gap-only eigensolver subset, streaming FHS states,
   m0 photon-weight selection with modulo-`hbar omega` de-duplication, and

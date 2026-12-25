@@ -16,7 +16,7 @@ accepted by `floquet-soc validate DIR/floquet.in`.
 
 | Keyword | Values | Meaning |
 | --- | --- | --- |
-| `calc` | list of names | calculations to run: `validate`, `bands`, `export_dressed`, `topology`, `edge`, `scan_topology`, `mnosp` |
+| `calc` | list of names | calculations to run: `validate`, `bands`, `export_dressed`, `mnosp` |
 | `name` | string | material/run name; output goes to `RUNS/<name>/<calc>/` |
 
 ## Material and Wannier files
@@ -29,24 +29,18 @@ accepted by `floquet-soc validate DIR/floquet.in`.
 | `centres` | Wannier centres file (`.xyz`); optional but recommended |
 | `chk`, `eig`, `spn`, `wout`, `wsvec` | optional files for spin operators, symmetry checks and `use_ws_distance` interpolation |
 | `use_ws_distance` | `.true.`/`.false.` override for wsvec handling |
-| `num_electrons` | electron count of the cell |
-| `num_occupied` | number of occupied spinor bands used by topology/edge/WannierTools; defaults to `num_electrons` |
+| `num_electrons` | electron count of the cell (number of occupied spinor bands for plots and gaps) |
 | `num_wann` | optional check of the Wannier function count |
-| `fermi_ev` | Fermi level in eV for plots and `wt.in` |
+| `fermi_ev` | Fermi level in eV for plots and energy-reference metadata |
 | `kpath` | `L kx ky kz ; ...` path, e.g. `G 0 0 0 ; X 0.5 0 0 ; M 0.5 0.5 0 ; G 0 0 0` |
 | `nk_seg` | points per k-path segment (default 20) |
 | `spin_source` | spin operator source when `.spn`/`.chk` are present |
 
-`num_electrons` and `num_occupied` are kept separate: for a non-spin-polarized
-insulator with SOC they coincide (both count spinor bands), while magnetic or
-metallic models can set a different occupied-band count without editing the
-electron count.  Calculation blocks may override with `topo_occupied` /
-`edge_occupied`.
-
 If `centres` is absent, Wannier centres are approximated by atomic positions
 with orbital counts read from the `begin projections` block of the win file;
-this is flagged in the model metadata.  A win file without a projection block
-requires an explicit centres file.
+this is flagged in the model metadata (`model_info.json`,
+`provenance.json`).  A win file without a projection block requires an
+explicit centres file.
 
 ## Periodic drive
 
@@ -82,37 +76,6 @@ is distinct from the harmonic order of the high-frequency expansion.
 The driver emits a `TruncationWarning` when the discarded Bessel weight
 (computed exactly by Parseval's identity) exceeds `1e-3`.
 
-## Topology block
-
-| Keyword | Meaning |
-| --- | --- |
-| `topo_nk` | `nkx nky` mesh (default 101 101) |
-| `topo_solver` | `static`, `effective` (first-order van Vleck), `van_vleck`, `sambe`, `self_energy`; default `sambe` when a drive is present, else `static` |
-| `topo_n_harm` | harmonic order for `effective`/`sambe` (default 3) |
-| `topo_pmax` | Bessel truncation for topology (default: `n_harm`) |
-| `topo_occupied` | occupied band count override |
-| `topo_emin`, `topo_emax`, `topo_nE` | energy window and number of points for AHC/SHC curves |
-| `topo_spin` | `.true.`/`.false.` compute spin-resolved quantities |
-
-## Edge block
-
-| Keyword | Meaning |
-| --- | --- |
-| `edge_along` | ribbon direction (`a1`, `a2`, `a3`) |
-| `edge_nk` | k points along the edge (default 401) |
-| `edge_emin`, `edge_emax`, `edge_nE` | energy window |
-| `edge_delta` | imaginary broadening in eV |
-| `edge_solver` | solver for the ribbon Hamiltonian |
-| `edge_n_harm`, `edge_pmax`, `edge_occupied` | solver and occupancy overrides |
-
-## Phase-diagram scan block
-
-| Keyword | Meaning |
-| --- | --- |
-| `scan_param` | drive parameter to scan (e.g. `hw`, `gamma`) |
-| `scan_from`, `scan_to`, `scan_n` | scan range and number of points |
-| `scan_nk`, `scan_solver`, `scan_n_harm`, `scan_pmax`, `scan_occupied` | topology settings per scan point |
-
 ## Nonlinear optics (mnosp) block
 
 | Keyword | Meaning |
@@ -128,7 +91,7 @@ The driver emits a `TruncationWarning` when the discarded Bessel weight
 | --- | --- |
 | `floquet-soc --version` / `--help` | version and command list |
 | `floquet-soc init --outdir DIR [--overwrite]` | write a starter `floquet.in` |
-| `floquet-soc example --outdir DIR [--overwrite]` | write the self-contained Haldane example |
+| `floquet-soc example --outdir DIR [--overwrite]` | write the self-contained two-band example |
 | `floquet-soc validate INPUT` | validate an input file (or `--config file.json` for a JSON config) |
 | `floquet-soc run INPUT --outdir RUNS [--overwrite]` | run all calculations in `calc` |
 | `floquet-soc plot DATA.dat [...] [--outdir DIR]` | plot band `.dat` files to 600 dpi PNG |
@@ -144,9 +107,15 @@ already exists and is non-empty, `run` stops with an error unless
 | --- | --- |
 | `validate` | `validation.json`, `validation.md`, `provenance.json` |
 | `bands` | `bands_static.dat`, `bands_effective.dat`, `bands.npz`, `bands_static.png`, `bands_effective.png` |
-| `export_dressed` | `resolved_config.json`; `export/effective_hr.dat`, `harmonics.npz`, `wt.in`, `validation.json` (includes the `wt_in` readiness record), `convergence.json`, `gap_report.json`, `bands_effective.dat`, `bands_quasi.dat`, `static_bands.dat` and their PNGs, `provenance.json`, `input.json` |
-| `topology` | `topology.json`, `topology.npz`, `berry.png`, `ahc.png`, `shc.png` |
+| `export_dressed` | `resolved_config.json`; `export/wannier90_hr.dat`, `model_info.json`, `harmonics.npz`, `validation.json`, `convergence.json`, `gap_report.json`, `static_bands.dat/.png`, `bands_effective.dat/.png`, `bands_quasi.dat/.png`, `bands_comparison.png`, `provenance.json`, `input.json` |
 | `run.json` | per-run summary and configuration |
+
+`wannier90_hr.dat` is the static light-dressed effective Hamiltonian
+(first-order van Vleck) in standard Wannier90 `_hr.dat` format.  No
+light-dressed or modified `.chk`, `.spn` or `wsvec` files are produced.
+`model_info.json` records the lattice, Wannier centres, orbital order, SOC
+flag, energy reference, drive parameters and units, solver, expansion order
+and harmonic truncation of the exported file.
 
 Band `.dat` files have columns `x kx ky kz E_1 ... E_n`.
 
@@ -159,7 +128,6 @@ Reports use a fixed vocabulary:
 - `FAIL`: check violated;
 - `UNCONVERGED`: convergence criterion not reached;
 - `BLOCKED`: a required input or solver step failed;
-- `NEEDS_INPUT`: mandatory data missing (e.g. WannierTools projectors);
-- `NOT_VALIDATED`: produced but not independently verified (external runs);
+- `NEEDS_INPUT`: mandatory data missing;
 - `NOT_APPLICABLE`: check does not apply to this product;
 - `SKIP`: optional step skipped.

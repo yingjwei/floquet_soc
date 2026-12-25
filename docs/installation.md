@@ -38,7 +38,7 @@ ls dist/
 The wheel can be installed on another machine without the source tree:
 
 ```bash
-python -m pip install dist/floquet_soc-0.2.0-py3-none-any.whl
+python -m pip install dist/floquet_soc-0.3.0-py3-none-any.whl
 ```
 
 The package does not read any file from the repository at runtime; all
@@ -68,12 +68,13 @@ floquet-soc run /tmp/fs_example/floquet.in --outdir /tmp/fs_runs
 - For batch jobs, each calculation is a normal Python process; no daemon or
   database is required.
 
-## Optional external tools
+## Interoperability
 
-- **WannierTools**: `floquet-soc` writes a `wt.in` file and records whether it
-  is `READY` or `NEEDS_INPUT`.  Running WannierTools itself is optional and
-  external; results are never reported as validated without an independent
-  cross-check (`validation_status` stays `NOT_VALIDATED`).
+The exported `wannier90_hr.dat` is a standard seven-column Wannier90
+`_hr.dat` file (one degeneracy weight per line, orbital indices preserved,
+LF line endings) and can be read directly by third-party tight-binding codes.
+The package neither calls nor configures external codes; no network access is
+required.
 
 ## Troubleshooting
 

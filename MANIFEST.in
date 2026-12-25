@@ -2,6 +2,7 @@
 # and tests.  Large benchmark datasets, third-party data and local run outputs
 # are not part of the sdist/wheel.
 include LICENSE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md
+include FINAL_EXPORT_VALIDATION.md
 include pyproject.toml requirements.txt
 recursive-include floquet_soc *.py
 recursive-include docs *.md *.png

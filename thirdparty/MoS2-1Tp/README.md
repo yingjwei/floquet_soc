@@ -1,29 +1,31 @@
 # MoS2-1Tp — third-party validation data
 
-Source: WannierTools examples
-  https://github.com/quanshengwu/wannier_tools
-  directory: examples/MoS2-1Tp
+Source: WannierTools examples (directory `examples/MoS2-1Tp`), used here as a
+public spinor Wannier dataset for read-back and export validation.
 
 System: 1T'-MoS2 monolayer (distorted octahedral 1x1 cell, 2 f.u.), 48 spinor
 Wannier functions (Mo s+d, S p, `spinors = .true.`), 144 DFT bands, mp_grid
-8x4x1.  Reference numbers from the shipped `wt.in`: `NumOccupied = 28`,
-`E_FERMI = -3.60 eV`.  Our static H(k) gives a 0.0503 eV gap between bands 28
-and 29 at -3.611 / -3.561 eV, i.e. it reproduces the WannierTools Fermi level
-without tuning — an independent check of the `wannier90_hr.dat` reader.
+8x4x1.  The dataset is shipped with 28 occupied spinor bands and a reference
+Fermi level of -3.60 eV.  The static Wannier Hamiltonian gives a 0.0503 eV gap
+between bands 28 and 29 at -3.611 / -3.561 eV, reproducing that reference
+level without tuning — an independent check of the `wannier90_hr.dat`
+reader.
 
 ## Files
 
-| File | 说明 |
+| File | Description |
 |---|---|
-| `wannier90.win` | Wannier90 输入（投影、解纠缠窗口） |
-| `wannier90.wout` | Wannier90 输出（含最终能带与收敛信息） |
-| `wannier90_hr.dat` | 紧束缚 H(R)（本仓库测试与 benchmark 实际读取的文件） |
-| `POSCAR` | 结构（注意：标题行写的是 `WSe2`，但元素块是 Mo 2 / S 4 —— 上游示例的笔误） |
-| `wt.in` | WannierTools 输入（Fermi 能、占据带数等参考值来源） |
+| `wannier90.win` | Wannier90 input (projections, disentanglement windows) |
+| `wannier90.wout` | Wannier90 output (final bands and convergence information) |
+| `wannier90_hr.dat` | Tight-binding real-space Hamiltonian H(R) |
+| `POSCAR` | Structure (note: the title line says `WSe2` while the species block is Mo 2 / S 4, a typo in the upstream example) |
 
-## 已知限制
+## Known limitations
 
-- 该示例**不带** `wannier90.spn` / `.chk` / `.eig`，所以本框架里自旋观测量
-  会退到 tau 基算符，`mean|S|` 不具定量意义；可用的是准能量谱与静态能带。
-- 上游仓库未附明确许可证；此处按“引用示例数据用于互操作验证”使用，
-  原始版权归 WannierTools 作者。若需再分发，请先核对上游仓库的许可条款。
+- The dataset ships **no** `wannier90.spn` / `.chk` / `.eig`, so spin
+  observables in this framework fall back to the tau-based operator:
+  `mean|S|` is not quantitative here; the quasienergy spectrum and bands are.
+- The upstream repository does not ship an explicit licence; the data are
+  included for interoperability validation, with original copyright held by
+  the WannierTools authors.  Check the upstream licence terms before
+  redistributing.

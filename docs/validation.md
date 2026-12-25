@@ -30,15 +30,16 @@ list of checks with a status token:
 3. **Solver references** (`tests/test_floquet_reference.py`): evolution vs
    Sambe vs van Vleck on analytic 2-band drives, convergence order, high
    frequency limit.
-4. **Topology** (`tests/test_topology.py`, `tests/test_topology_admission.py`):
-   FHS Chern numbers for Haldane/Qi-Wu-Zhang, Kane-Mele, random U(N) link
-   variables, coarse/fine mesh behavior; admission separation of subspace
-   topology, direct/indirect gap, convergence and Floquet approximation.
-5. **Export read-back** (`tests/test_effective_hr_export.py`): `effective_hr.dat`
-   parsed by an independent reader; matrix agreement `< 1e-10 eV` on small
-   models (production target `1e-6 eV`), Hermiticity `< 1e-10 eV`, zero-field
-   regression `< 1e-10 eV`, off-grid points; `wt.in` projector counts per atom.
-6. **Convergence report** (`convergence.json` in `export_dressed`):
+4. **Export read-back** (`tests/test_effective_hr_export.py`,
+   `tests/test_export_scenarios.py`): `wannier90_hr.dat` parsed by an
+   independent reader; full-matrix agreement and eigenvalue agreement on the
+   exported grid; Hermiticity `< 1e-10 eV`; zero-field regression
+   `< 1e-10 eV`; off-grid points.  Scenarios cover zero field, linear, left
+   and right circular and elliptical polarization, multi-orbital models with
+   Wannier-centre displacements, non-trivial `ndegen`, `wsvec` expansion and
+   a real spin-orbit material dataset (marked `external_data`).
+   `model_info.json` fields are checked against the input configuration.
+5. **Convergence report** (`convergence.json` in `export_dressed`):
    - `pmax`: compare `pmax` vs `pmax + 2` (PASS if eigenvalue difference
      `<= 1e-4 eV`);
    - `bessel_tail`: Parseval tail and time-sample reconstruction residual
@@ -54,24 +55,21 @@ list of checks with a status token:
 ## Interpreting statuses
 
 - `PASS` on a convergence check only covers the tested observable and model.
-- `validation.status = PASS` for `effective_hr.dat` means the read-back
+- `validation.status = PASS` for `wannier90_hr.dat` means the read-back
   matches the in-memory effective Hamiltonian; it does not by itself certify
   physical validity of the high-frequency expansion.  Check
   `convergence.json` and the high-frequency warning.
-- `wt.in` has two independent fields:
-  `file_status` (`READY` or `NEEDS_INPUT`) and `validation_status`
-  (`NOT_VALIDATED` until an external WannierTools run is compared).
-- Topology results report `categories` separately
-  (`subspace_topology`, `insulator_gap`, `convergence`,
-  `floquet_approximation`) and a `classification` string; a nonzero Chern
-  number with a negative indirect gap is not a Chern insulator.
+- `validation.json` also reports `exported_hr_file`, `model_info_file`, the
+  maximum matrix and spectral read-back differences, and the zero-field
+  regression difference; the same numbers are summarized in
+  `model_info.json` under `exported_hr`.
 
 ## Tests
 
 ```bash
 pytest                       # full suite
 pytest -m "not external_data"  # explicit core-only run
-pytest -m external_data      # list tests needing private/external datasets
+pytest -m external_data      # list tests needing external datasets
 ```
 
 The core suite must pass without skips.  Tests in `external_data` are skipped

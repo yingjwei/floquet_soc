@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Floquet-SOC framework version information."""
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __release__ = (
-    "Public release 0.2.0: portable Wannier-Floquet-SOC toolkit with a "
-    "single input file (floquet-soc init/run), public Haldane example "
-    "(floquet-soc example), light-dressed effective Hamiltonian export "
-    "(effective_hr.dat + WannierTools wt.in generator), unified Fourier "
-    "conventions, streaming Fukui-Hatsugai-Suzuki Chern numbers, tiered "
-    "validation workflow and publication-style PNG plotting.")
+    "Public release 0.3.0: lightweight, standalone light-field control of "
+    "Wannier tight-binding models - Wannier90 interpolation, arbitrary "
+    "periodic drives, effective Hamiltonian and Floquet quasienergies, "
+    "static/effective/spin bands, direct and indirect gaps, light-dressed "
+    "wannier90_hr.dat export with independent read-back validation, and "
+    "publication-style PNG-only plotting.")

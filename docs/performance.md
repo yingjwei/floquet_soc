@@ -36,9 +36,8 @@ Notes:
   includes the interpreter, numpy/scipy, the input `HR` array and the photon
   components, and is measured as the peak working set of the process at the
   end of each model (ascending sizes, so it is an upper bound).
-- The streaming FHS implementation keeps only three mesh rows in memory; its
-  memory is `O(n_kx * n_occ^2)` for states plus the eigenvalue row array, not
-  the full eigenvector mesh.
+- The real-space export streams pairwise photon orders and releases temporary
+  arrays before the next pair, so peak memory does not grow with `pmax`.
 - BLAS threads can be limited with `FLOQUET_SOC_THREADS=N` (sets
   `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`,
   `NUMEXPR_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS` before numpy is imported)

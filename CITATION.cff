@@ -2,14 +2,16 @@ cff-version: 1.2.0
 message: "If you use floquet_soc in academic work, please cite this software."
 title: "floquet_soc: Wannier-based Floquet and spin-orbit-coupling toolkit"
 abstract: >-
-  A Python package for Wannier-based Floquet engineering: Peierls-driven
-  Hamiltonians, first-order high-frequency (van Vleck) and time-evolution
-  solvers, light-dressed effective Wannier Hamiltonians, Chern numbers,
-  Berry curvature, anomalous and spin Hall conductivity, and WannierTools
-  input generation.
+  A lightweight Python package for light-field control of Wannier tight-binding
+  models: Wannier90 interpolation, Peierls-coupled periodic drives of arbitrary
+  direction, frequency, strength and polarization, first-order van Vleck
+  effective Hamiltonians, Sambe and time-evolution Floquet solvers, static and
+  light-dressed bands, gaps and spin properties, and export of the
+  light-dressed effective wannier90_hr.dat with independent read-back
+  validation for downstream calculations.
 type: software
 license: MIT
-version: 0.2.0
+version: 0.3.0
 date-released: 2026-12-25
 repository-code: "https://github.com/yingjwei/floquet_soc"
 url: "https://github.com/yingjwei/floquet_soc"
@@ -20,14 +22,13 @@ keywords:
   - Wannier90
   - Floquet engineering
   - spin-orbit coupling
-  - topological materials
-  - anomalous Hall effect
-  - spin Hall effect
-  - WannierTools
+  - effective Hamiltonian
+  - Wannier tight-binding model
+  - light-matter interaction
 preferred-citation:
   type: software
   title: "floquet_soc"
-  version: 0.2.0
+  version: 0.3.0
   authors:
     - family-names: Wei
       given-names: Yingjie

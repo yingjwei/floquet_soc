@@ -17,10 +17,10 @@ Python >= 3.10 is required.  Install optional build tools with
 
 1. **Keep conventions single-sourced.**  The drive parameters live in
    `floquet_soc/drives/peierls.py` (`Drive`), the high-frequency kernel in
-   `floquet_soc/solvers/vv.py`, the FHS streaming implementation in
-   `floquet_soc/observables/topology.py`, and the WannierTools generator in
-   `floquet_soc/io/wanniertools.py`.  New code must call these instead of
-   duplicating formulas.
+   `floquet_soc/solvers/vv.py`, the real-space convolution in
+   `floquet_soc/solvers/effective_hr.py`, and the light-dressed export in
+   `floquet_soc/workflows/dressed_export.py`.  New code must call these
+   instead of duplicating formulas.
 2. **Physics changes need regression tests.**  Add tests for signs,
    conventions, limits (zero field, high frequency) and invariant behavior
    (gauge, orbital reordering, integer translations).
@@ -38,8 +38,9 @@ Python >= 3.10 is required.  Install optional build tools with
 7. **Update the removal of old code.**  Replace implementations directly
    rather than keeping dead branches or `.bak`/`_old` files; history is in
    git.
-8. **Line endings.**  `wt.in` and `.hr` files must be written with LF endings
-   so they work on Linux and Windows alike.
+8. **Line endings.**  `.hr` files (and every text output read by Linux
+   tools) must be written with LF endings so they work on Linux and Windows
+   alike.
 
 ## Submitting changes
 
