@@ -59,6 +59,7 @@
 | `figs/round3_berry_wt_vs_python.png` | 2×3，上排 WT、下排 Python Kubo，Ω_z 分布（Å²）逐点一致 |
 | `figs/round3_edge_states.png` | 1×3，投影体带 + WT BS（红）/TS（蓝）高权重态，标投影带隙 0.395 / 0.012 / 0.051 eV |
 | `figs/round3_band_inversion_zoom.png` | k* 附近 A_F=0.560 / 0.5872 / 0.600 的带 10/11 局部放大，颜色为 ⟨S_z⟩，展示自旋极化反转与闭合 |
+| `figs/round3_sz_projected_bands.png` | A_F=0/0.56/0.60 三光场完整 ⟨S_z⟩ 投影能带（K–M–Γ–K，26 带，600 dpi，RdBu_r ±0.5），由 `tools/round3_sz_bands.py` 生成；同主题旧图见第二轮 `BiSb_static_bands_Sz.png`、`BiSb_fig3_bands_restored.png` |
 | `figs/round3_mechanism_summary.png` | (a) 最小隙 V 形 vs A_F（A_F*=0.5872）；(b) 121 网格 FHS 验证的 C(A_F)；(c) Ω_z(k*)·Δ(k*)² 符号翻转 |
 
 ---
