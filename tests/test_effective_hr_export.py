@@ -329,26 +329,47 @@ def test_write_hr_uses_unix_line_endings(tmp_path):
 
 def test_wt_in_projectors_are_per_atom():
     """WannierTools reads PROJECTORS per atom and, with SOC=1, requires
-    sum(nprojs) == num_wann/2; VW2N3 is 6 N (4) + 2 V (9) + 4 W (9) = 78."""
-    import importlib.util
-    from pathlib import Path
-    tool = (Path(__file__).resolve().parents[1] / "tools"
-            / "wvn_export_effective.py")
-    spec = importlib.util.spec_from_file_location("wvn_export_effective",
-                                                  tool)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    sum(nprojs) == num_wann/2; the test model is 6 N (4) + 2 V (9) + 4 W (9)
+    = 78 spatial projectors for num_wann = 156 spinor Wannier functions."""
+    from floquet_soc.io.wanniertools import build_wt_input, projector_counts
 
     class _M:
+        nw = 156
         lattice = np.diag([5.2808417, 5.7631016, 28.7424978])
+        tau = None
+        win = {
+            "num_wann": 156, "spinors": True,
+            "lattice": np.diag([5.2808417, 5.7631016, 28.7424978]),
+            "atoms": ([("N", np.array([0.0, 0.0, 0.0]))] * 6
+                      + [("V", np.array([0.0, 0.0, 0.0]))] * 2
+                      + [("W", np.array([0.0, 0.0, 0.0]))] * 4),
+            "projections": ["N: s;p", "V: s;p;d", "W: s;p;d"],
+        }
 
-    atoms = ([("N", [0.0, 0.0, 0.0])] * 6 + [("V", [0.0, 0.0, 0.0])] * 2
-             + [("W", [0.0, 0.0, 0.0])] * 4)
-    block = mod.atom_block(_M(), atoms)
-    i = block.index("PROJECTORS")
-    counts = [int(x) for x in block[i + 1].split()]
-    assert len(counts) == 12 == len(atoms)
+    counts, source, _msgs = projector_counts(_M())
+    assert source == "projections"
+    assert counts == [4] * 6 + [9] * 2 + [9] * 4
     assert sum(counts) == 78
-    assert len(block) - i - 2 == 12
-    text = "\n".join(block)
-    assert "PROJECTORS\n 4 4 4 4 4 4 9 9 9 9 9 9\n" in text
+    rep = build_wt_input(_M(), num_occupied=78, fermi_ev=0.0)
+    assert rep["status"] == "READY"
+    assert rep["validation_status"] == "NOT_VALIDATED"
+    block = rep["text"].splitlines()
+    i = block.index("PROJECTORS")
+    line = block[i + 1].strip()
+    assert line == "4 4 4 4 4 4 9 9 9 9 9 9"
+    assert len(line.split()) == 12 == rep["num_atoms"]
+    assert sum(int(x) for x in line.split()) == 78
+    assert rep["soc"] == 1
+    assert "NumOccupied = 78" in rep["text"]
+    assert "SOC = 1" in rep["text"]
+    # a model without atoms/projections must be NEEDS_INPUT, not fabricated
+    class _NoAtoms:
+        nw = 2
+        win = {"num_wann": 2, "spinors": False, "lattice": np.eye(3) * 5}
+        tau = None
+    rep2 = build_wt_input(_NoAtoms(), num_occupied=1, fermi_ev=0.0)
+    assert rep2["status"] == "NEEDS_INPUT"
+    assert any("PROJECTORS" in m or "ATOM_POSITIONS" in m
+               for m in rep2["missing"])
+    assert "! MISSING:" in rep2["text"]
+

@@ -20,10 +20,9 @@ Physics: T_eff(R) is the real-space matrix convolution of the first-order
 van Vleck expansion (see :mod:`floquet_soc.solvers.effective_hr`).  The
 exported ``effective_hr.dat`` has ``ndegen = 1`` everywhere and carries no
 wsvec information; its plain Fourier sum is the effective Hamiltonian.
-All figures use the read-only style baseline via
-``from plot_style import apply_style, tokens, save_png``; if the baseline
-module is unavailable the numerical products are still written and the
-plot status is recorded as ``BLOCKED`` (never a PDF substitute).
+All figures use the in-package plotting presets (:mod:`floquet_soc.plotting`,
+PNG only, 600 dpi); the raw band tables are written as ``.dat`` next to the
+figures so every figure can be redrawn without repeating the calculation.
 """
 from __future__ import annotations
 
@@ -41,6 +40,7 @@ from ..core.model_factory import (build_model, kpath_from_cfg, load_config,
                                   numerics_from_cfg)
 from ..core.provenance import collect as prov_collect, write as prov_write
 from ..core.wannier import assert_hermitian, read_hr, write_hr
+from ..io.wanniertools import build_wt_input
 from ..drives.peierls import (Drive, drive_from_cfg,
                               peierls_fourier_components, peierls_Hk,
                               peierls_hr_components)
@@ -50,8 +50,6 @@ from ..solvers.effective_hr import (EffectiveHRError, effective_real_space,
 from ..solvers.evolution import floquet_modes
 from ..solvers.sambe import sambe_modes
 
-DEFAULT_STYLE_DIR = ("C:/Users/15756/WorkBuddy/2026-12-14-00-35-54/"
-                     "plot_style")
 DEFAULT_FALLBACK_KPATH = [["G", [0.0, 0.0, 0.0]], ["X", [0.5, 0.0, 0.0]],
                           ["M", [0.5, 0.5, 0.0]], ["G", [0.0, 0.0, 0.0]]]
 _STATUS_ORDER = ("PASS", "WARN", "FAIL", "UNCONVERGED", "NEEDS_INPUT",
@@ -171,72 +169,46 @@ def _write_bands_dat(path, meta, kpts, x, energies, extra_cols=None,
 
 
 # ------------------------------------------------------------------ style
-def load_plot_style(style_dir=None, cfg=None):
-    """Import the read-only ``plot_style`` baseline, or return (None, reason)."""
-    candidates = []
-    if style_dir:
-        candidates.append(style_dir)
-    if cfg and cfg.get("plot_style_dir"):
-        candidates.append(cfg["plot_style_dir"])
-    if os.environ.get("FLOQUET_PLOT_STYLE_DIR"):
-        candidates.append(os.environ["FLOQUET_PLOT_STYLE_DIR"])
-    candidates.append(DEFAULT_STYLE_DIR)
-    for cand in candidates:
-        p = os.path.join(cand, "plot_style.py")
-        if os.path.isfile(p):
-            if cand not in sys.path:
-                sys.path.insert(0, cand)
-            import matplotlib
-            matplotlib.use("Agg")
-            import plot_style as ps
-            if os.path.abspath(ps.__file__) != os.path.abspath(p):
-                continue
-            return ps, None
-    return None, ("plot_style.py not found in " + ", ".join(candidates) +
-                  "; PNG plotting skipped (numerical outputs unaffected)")
-
-
-def _plot_bands(ps, path, x, nodes, labels, energies, *, title, ylabel,
+def _plot_bands(path, x, nodes, labels, energies, *, title, ylabel,
                 e_ref=0.0, window=None, legend=None, replicas=None):
-    import matplotlib.pyplot as plt
-    ps.apply_style()
-    T = ps.tokens()
-    fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
-    e = np.asarray(energies, float) - e_ref
-    if replicas is not None:
-        for k, er in enumerate(replicas):
-            er = np.asarray(er, float) - e_ref
-            for ib in range(er.shape[1]):
-                ax.plot(x, er[:, ib], color="0.72", lw=T["band_lw"] * 0.8,
-                        alpha=0.55, zorder=1,
-                        label=("Photon replicas" if (k == 0 and ib == 0)
-                               else None))
-    for ib in range(e.shape[1]):
-        ax.plot(x, e[:, ib], color=T["band_color"], lw=T["band_lw"],
-                alpha=T["band_alpha"], zorder=2,
-                label=(legend.get("curve") if (legend and ib == 0) else None))
-    for ik in nodes:
-        ax.axvline(x[ik], color=T["kgrid_color"], ls=T["kgrid_ls"],
-                   lw=T["kgrid_lw"], alpha=T["kgrid_alpha"], zorder=0)
-    if nodes and labels:
-        ax.set_xticks([x[i] for i in nodes])
-        ax.set_xticklabels(labels)
-    else:
-        ax.set_xticks([])
-    ax.set_xlim(x[0], x[-1])
-    if window is not None:
-        ax.set_ylim(window[0], window[1])
-    ax.set_ylabel(ylabel)
-    ax.set_title(title, fontsize=T["ax_label_fs"] * 0.9)
-    if legend and legend.get("entries"):
-        handles = [plt.Line2D([], [], color=c, lw=lw, ls=ls)
-                   for (lab, c, lw, ls) in legend["entries"]]
-        ax.legend(handles, [e[0] for e in legend["entries"]],
-                  fontsize=T["legend_fs"] * 0.85, loc="best")
-    fig.tight_layout()
-    out = ps.save_png(fig, path)
-    plt.close(fig)
-    return out
+    """PNG-only band figure using the in-package ``band`` preset."""
+    from .. import plotting as P
+    T = P.tokens("band")
+    plt = P.plt
+    with P.apply("band"):
+        fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
+        e = np.asarray(energies, float) - e_ref
+        if replicas is not None:
+            for k, er in enumerate(replicas):
+                er = np.asarray(er, float) - e_ref
+                for ib in range(er.shape[1]):
+                    ax.plot(x, er[:, ib], color="0.72",
+                            lw=T["band_lw"] * 0.8, alpha=0.55, zorder=1)
+        for ib in range(e.shape[1]):
+            ax.plot(x, e[:, ib], color=T["band_color"], lw=T["band_lw"],
+                    alpha=T["band_alpha"], zorder=2,
+                    label=(legend.get("curve") if (legend and ib == 0)
+                           else None))
+        for ik in nodes:
+            ax.axvline(x[ik], color=T["kgrid_color"], ls=T["kgrid_ls"],
+                       lw=T["kgrid_lw"], alpha=T["kgrid_alpha"], zorder=0)
+        if nodes and labels:
+            ax.set_xticks([x[i] for i in nodes])
+            ax.set_xticklabels(labels)
+        else:
+            ax.set_xticks([])
+        ax.set_xlim(x[0], x[-1])
+        if window is not None:
+            ax.set_ylim(window[0], window[1])
+        ax.set_ylabel(ylabel)
+        ax.set_title(title, fontsize=T["label_fs"] * 0.9)
+        if legend and legend.get("entries"):
+            handles = [plt.Line2D([], [], color=c, lw=lw, ls=ls)
+                       for (lab, c, lw, ls) in legend["entries"]]
+            ax.legend(handles, [e[0] for e in legend["entries"]],
+                      fontsize=T["legend_fs"] * 0.85, loc="best")
+        fig.tight_layout()
+        P.save_png(fig, path, dpi=T["dpi"])
 
 
 # ------------------------------------------------------------- band sums
@@ -312,8 +284,8 @@ def _wrap_diff(a, b, hw):
 # ------------------------------------------------------------------ main
 def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                gamma=None, amplitude=None, sign=None, nk_seg=None,
-               n_step=None, do_quasi=True, style_dir=None, seed=12345,
-               max_bytes=1_500_000_000, args_record=None):
+               n_step=None, do_quasi=True, seed=12345,
+               max_bytes=1_500_000_000, args_record=None, wt_options=None):
     """Execute one export run; returns a summary dict (also written as JSON)."""
     t0 = time.perf_counter()
     cfg_path = os.path.abspath(config_path)
@@ -429,47 +401,48 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
         e_ref = 0.0
     window = cfg.get("band_window")
     plot_status = {}
-    ps, style_reason = load_plot_style(style_dir=style_dir, cfg=cfg)
-    if ps is None:
-        for fig in ("static_bands.png", "bands_effective.png",
-                    "bands_quasi.png"):
-            plot_status[fig] = dict(status="BLOCKED", reason=style_reason)
-    else:
-        ylab = ("E - E_VBM^static (eV)" if nocc else "Energy (eV)")
-        try:
-            _plot_bands(ps, os.path.join(outdir, "static_bands.png"), x,
-                        nodes, labels, e_static,
-                        title=f"{name}: static bands", ylabel=ylab,
-                        e_ref=e_ref, window=window)
-            _plot_bands(ps, os.path.join(outdir, "bands_effective.png"), x,
-                        nodes, labels, e_eff,
-                        title=f"{name}: effective van Vleck bands (p<={pmax})",
-                        ylabel=ylab, e_ref=e_ref, window=window)
-            plot_status["static_bands.png"] = dict(status="PASS")
-            plot_status["bands_effective.png"] = dict(status="PASS")
-            if quasi is not None:
-                reps = [quasi["energies"] + m * drive.hw for m in (-1, 1)]
-                _plot_bands(
-                    ps, os.path.join(outdir, "bands_quasi.png"), x, nodes,
-                    labels, quasi["energies"],
-                    title=(f"{name}: quasienergies (evolution N={n_step}, "
-                           f"replicas +-hw)"),
-                    ylabel="Quasienergy (eV)", e_ref=e_ref, window=window,
-                    replicas=reps,
-                    legend=dict(
-                        curve="Folded quasienergies (m=0)",
-                        entries=[("Folded quasienergies",
-                                  ps.tokens()["band_color"],
-                                  ps.tokens()["band_lw"], "-"),
-                                 ("Photon replicas (m=+-1)", "0.72",
-                                  ps.tokens()["band_lw"] * 0.8, "-")]))
-                plot_status["bands_quasi.png"] = dict(status="PASS")
-            plot_status["plot_style"] = dict(
-                path=os.path.abspath(ps.__file__), status="PASS",
-                rule="read-only baseline; PNG only")
-        except Exception as exc:                          # noqa: BLE001
-            plot_status["plot_style"] = dict(
-                status="BLOCKED", reason=f"plotting failed: {exc}")
+    ylab = ("E - E_VBM^static (eV)" if nocc else "Energy (eV)")
+    try:
+        _plot_bands(os.path.join(outdir, "static_bands.png"), x,
+                    nodes, labels, e_static,
+                    title=f"{name}: static bands", ylabel=ylab,
+                    e_ref=e_ref, window=window)
+        _plot_bands(os.path.join(outdir, "bands_effective.png"), x,
+                    nodes, labels, e_eff,
+                    title=f"{name}: effective van Vleck bands (p<={pmax})",
+                    ylabel=ylab, e_ref=e_ref, window=window)
+        plot_status["static_bands.png"] = dict(status="PASS")
+        plot_status["bands_effective.png"] = dict(status="PASS")
+        if quasi is not None:
+            import matplotlib
+            from .. import plotting as P
+            T = P.tokens("band")
+            reps = [quasi["energies"] + m * drive.hw for m in (-1, 1)]
+            _plot_bands(
+                os.path.join(outdir, "bands_quasi.png"), x, nodes,
+                labels, quasi["energies"],
+                title=(f"{name}: quasienergies (evolution N={n_step}, "
+                       f"replicas +-hw)"),
+                ylabel="Quasienergy (eV)", e_ref=e_ref, window=window,
+                replicas=reps,
+                legend=dict(
+                    curve="Folded quasienergies (m=0)",
+                    entries=[("Folded quasienergies", T["band_color"],
+                              T["band_lw"], "-"),
+                             ("Photon replicas (m=+-1)", "0.72",
+                              T["band_lw"] * 0.8, "-")]))
+            plot_status["bands_quasi.png"] = dict(status="PASS")
+        plot_status["plot_style"] = dict(
+            status="PASS", module="floquet_soc.plotting", preset="band",
+            backend=matplotlib.get_backend(), rule="PNG only, 600 dpi")
+    except Exception as exc:                              # noqa: BLE001
+        for name_fig in ("static_bands.png", "bands_effective.png",
+                         "bands_quasi.png"):
+            plot_status.setdefault(name_fig,
+                                   dict(status="BLOCKED",
+                                        reason=f"plotting failed: {exc}"))
+        plot_status["plot_style"] = dict(
+            status="BLOCKED", reason=f"plotting failed: {exc}")
 
     # ---- gap report ------------------------------------------------------
     gaps = {
@@ -557,11 +530,10 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
         meets_small_model_target=bool(dspec <= 1e-10),
         meets_production_target=bool(dspec <= 1e-6),
     )
-    val["wt_in"] = dict(
-        status="NOT_VALIDATED",
-        reason="WannierTools executable was not run in this environment; "
-               "wt.in is a generated template with explicit missing fields",
-        file="wt.in")
+    # wt.in is generated below by the single WannierTools generator; its
+    # validation status is always NOT_VALIDATED until an external run is
+    # recorded (see io.wanniertools.run_wanniertools).
+    val["wt_in"] = dict(status="NOT_VALIDATED", file="wt.in")
     _dump_json(os.path.join(outdir, "validation.json"), val)
 
     # ---- convergence -----------------------------------------------------
@@ -617,27 +589,37 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
             status="PASS" if worst_dt <= 1e-4 else "UNCONVERGED")
     except Exception as exc:                              # noqa: BLE001
         conv["time_step"] = dict(status="BLOCKED", reason=str(exc))
-    # Sambe photon-sector convergence
+    # Sambe photon-sector convergence.  The harmonic-order sweep is isolated
+    # from the Bessel/Fourier truncation: every M is evaluated with the same
+    # pmax (>= 2*M, so the Sambe matrix is never truncated by pmax alone),
+    # and convergence is judged from the last increment M=2 -> M=3.
     try:
-        m_list = [1, 2]
+        m_list = [1, 2, 3, 4]
+        pmax_probe = max(int(pmax), 2 * max(m_list))
         mism = {}
+        evo_cache = [floquet_modes(model, drive, k, n_step=n_step,
+                                   pmax=pmax_probe)["eps"]
+                     for k in kconv]
         for M in m_list:
             worst = 0.0
-            for k in kconv:
-                evo = floquet_modes(model, drive, k, n_step=n_step,
-                                    pmax=pmax)["eps"]
-                sam = sambe_modes(model, drive, k, n_harm=M)
-                mism[M] = mism.get(M, 0.0)
+            for k, evo in zip(kconv, evo_cache):
+                sam = sambe_modes(model, drive, k, n_harm=M,
+                                  pmax=pmax_probe)
                 worst = max(worst, _wrap_diff(evo, sam["eigenvalues"],
                                               drive.hw))
             mism[M] = worst
+        deltas = {f"{m_list[i]}_to_{m_list[i + 1]}":
+                  float(abs(mism[m_list[i + 1]] - mism[m_list[i]]))
+                  for i in range(len(m_list) - 1)}
+        last_delta = abs(mism[m_list[-1]] - mism[m_list[-2]])
         conv["photon_sectors"] = dict(
             n_harm=list(m_list), max_mismatch_vs_evolution_ev=mism,
-            change_M1_to_M2_ev=float(abs(mism[2] - mism[1])),
-            pmax_components=int(pmax),
-            pmax_needed_for_M2=4,
-            status=("PASS" if abs(mism[2] - mism[1]) <= 1e-4
-                    and mism[2] <= 1e-3 else "UNCONVERGED"))
+            change_M1_to_M2_ev=deltas["1_to_2"],
+            changes_ev=deltas,
+            pmax_components=int(pmax_probe),
+            pmax_needed_for_Mmax=2 * max(m_list),
+            status=("PASS" if last_delta <= 1e-4
+                    and mism[m_list[-1]] <= 1e-3 else "UNCONVERGED"))
     except Exception as exc:                              # noqa: BLE001
         conv["photon_sectors"] = dict(status="BLOCKED", reason=str(exc))
     # k-path gap refinement
@@ -674,44 +656,43 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                            warnings=bad + warnings_list)
     _dump_json(os.path.join(outdir, "convergence.json"), conv)
 
-    # ---- wt.in -----------------------------------------------------------
-    wt_missing = []
-    soc = 1 if (model.win.get("spinors") or model.win.get("spinor")) else 0
-    nocc_line = str(int(nocc)) if nocc is not None else "MISSING"
-    if nocc is None:
-        wt_missing.append("NumOccupied (num_electrons not configured)")
+    # ---- wt.in (single generator in floquet_soc.io.wanniertools) ----------
+    wt_opts = dict(wt_options or {})
     fermi = cfg.get("fermi_ev")
-    if fermi is None:
-        wt_missing.append("E_FERMI (fermi_ev not provided)")
-    wt_missing.append("ATOM_POSITIONS/PROJECTORS (projection block not "
-                      "stored in the JSON config)")
-    wt_missing.append("WannierTools executable validation (not run here)")
+    wt_report = build_wt_input(
+        model, hrfile="effective_hr.dat", num_occupied=nocc,
+        fermi_ev=fermi,
+        bulk_kpath=wt_opts.get("bulk_kpath", cfg.get("kpath")),
+        slab_kpath=wt_opts.get("slab_kpath"),
+        slab=bool(wt_opts.get("slab", False)),
+        nslab=int(wt_opts.get("nslab", 10)),
+        surface=wt_opts.get("surface"),
+        surface_indices=wt_opts.get("surface_indices"),
+        nk=tuple(wt_opts.get("nk", (101, 101, 1))),
+        omega=tuple(wt_opts.get("omega", (-2.0, 2.0, 401))),
+        hrfile_exists=os.path.join(outdir, "effective_hr.dat"))
     wt_path = os.path.join(outdir, "wt.in")
-    with open(wt_path, "w", encoding="utf-8") as f:
-        f.write("! Generated by floquet_soc export_dressed\n")
-        f.write(f"! run_id: {run_id}; status: NOT_VALIDATED\n")
-        f.write("! Hrfile: effective_hr.dat (first-order van Vleck, "
-                "ndegen=1, complex)\n")
-        for miss in wt_missing:
-            f.write(f"! MISSING/UNVERIFIED: {miss}\n")
-        f.write("&TB_FILE\n  Hrfile = 'effective_hr.dat'\n"
-                "  Package = 'VASP'\n/\n")
-        f.write("&CONTROL\n  BulkBand_calc = T\n  DOS_calc = F\n"
-                "  SlabBand_calc = F\n  SlabSS_calc = F\n"
-                "  wanniercenter_calc = F\n/\n")
-        f.write("&SYSTEM\n  NSLAB = 1\n"
-                f"  NumOccupied = {nocc_line} ! occupied bands\n"
-                f"  SOC = {soc}\n"
-                f"  E_FERMI = {float(fermi) if fermi is not None else 0.0}"
-                + (" ! MISSING: not provided" if fermi is None else "") + "\n/\n")
-        f.write("&PARAMETERS\n  OmegaNum = 401\n  OmegaMin = -2.0\n"
-                "  OmegaMax = 2.0\n  Nk1 = 101\n  Nk2 = 101\n  NP = 1\n/\n")
-        f.write("LATTICE\nAngstrom\n")
-        for row in lattice:
-            f.write("  %18.12f %18.12f %18.12f\n" % tuple(row))
-        f.write("WANNIER_CENTRES\nCartesian\n")
-        for row in np.asarray(model.tau, float):
-            f.write("  %16.8f %16.8f %16.8f\n" % tuple(row))
+    with open(wt_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(wt_report["text"])
+    val["wt_in"] = dict(
+        status="NOT_VALIDATED",
+        file_status=wt_report["status"],
+        file="wt.in",
+        projector_source=wt_report["projector_source"],
+        num_atoms=wt_report["num_atoms"],
+        num_projectors=wt_report["num_projectors"],
+        num_wann=wt_report["num_wann"],
+        soc=wt_report["soc"],
+        num_occupied=wt_report["num_occupied"],
+        fermi_ev=wt_report["fermi_ev"],
+        missing=list(wt_report["missing"]),
+        notes=list(wt_report["notes"]),
+        surface=wt_report["surface"],
+        reason=("WannierTools executable was not run in this environment; "
+                "wt.in is generated by floquet_soc.io.wanniertools and is "
+                "explicitly NOT_VALIDATED until an external run record "
+                "(version + exit code) exists"))
+    _dump_json(os.path.join(outdir, "validation.json"), val)
 
     # ---- provenance / input summary -------------------------------------
     files_prov = {}

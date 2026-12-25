@@ -58,17 +58,29 @@ def _grid_arrays(R, comps, nw):
 
 
 def estimate_bytes(R, comps, nw, max_bytes):
-    """Estimate peak memory of :func:`effective_real_space`."""
+    """Peak-memory estimate of :func:`effective_real_space` (pairwise FFT).
+
+    The pairwise streaming implementation keeps at most four output-box
+    arrays alive at once (``F_p``, ``F_-p``, the accumulator and one product
+    temporary) plus one input-box buffer while the FFT is being built; it
+    does *not* grow with the number of photon orders ``pmax``.  This function
+    therefore reports a pmax-independent peak and raises before allocation
+    when it exceeds ``max_bytes``.
+    """
     _, _, shape, out_shape, _, n_out = _grid_arrays(R, comps, nw)
     per_mat = n_out * nw * nw * 16            # complex128
-    n_fft = sum(1 for p in comps if p != 0)   # |p|>0 grids kept in k space
-    est = per_mat * (2 * n_fft + 4) + int(np.prod(shape)) * nw * nw * 16
+    grid_bytes = int(np.prod(shape)) * nw * nw * 16
+    n_pairs = sum(1 for p in comps
+                  if isinstance(p, (int, np.integer)) and p > 0
+                  and -p in comps)
+    est = per_mat * 4 + grid_bytes + max(n_pairs, 1) * 0
     if est > max_bytes:
         raise EffectiveHRError(
             f"effective_real_space needs ~{est / 2**20:.0f} MB "
-            f"(out_grid={out_shape}, nw={nw}, {len(comps)} photon orders); "
-            f"limit is {max_bytes / 2**20:.0f} MB. Reduce pmax or set a "
-            f"larger max_bytes if the machine can take it.")
+            f"(out_grid={out_shape}, nw={nw}, {n_pairs} photon pairs, "
+            f"pairwise streaming); limit is {max_bytes / 2**20:.0f} MB. "
+            f"Reduce pmax or set a larger max_bytes if the machine can "
+            f"take it.")
     return int(est)
 
 
@@ -132,23 +144,32 @@ def effective_real_space(R, comps, hw, p_list=None, max_bytes=1_500_000_000):
             continue
 
     # FFTs padded to 2*shape-1 (exact linear convolution, no aliasing).
+    # Pairwise streaming: build F_p and F_-p, accumulate the commutator and
+    # release both immediately.  Peak memory is independent of pmax (four
+    # output-box arrays + one input-box buffer during the FFT).
     def _fft(mat):
-        return np.fft.fftn(_to_box(mat), s=out_shape, axes=(0, 1, 2))
-
-    f_pos = {p: _fft(comps[p]) for p in positive}
-    f_neg = {p: _fft(comps[-p]) for p in positive}
+        buf = _to_box(mat)
+        out = np.fft.fftn(buf, s=out_shape, axes=(0, 1, 2))
+        del buf
+        return out
 
     acc = np.zeros(out_shape + (nw, nw), dtype=complex)
     for p in positive:
-        fp, fm = f_pos[p], f_neg[p]
-        acc += (fp @ fm - fm @ fp) / (p * hw)
+        fp = _fft(comps[p])
+        fm = _fft(comps[-p])
+        tmp = fp @ fm
+        tmp -= fm @ fp
+        del fp, fm
+        tmp /= (p * hw)
+        acc += tmp
+        del tmp
     corr = np.fft.ifftn(acc, axes=(0, 1, 2))
+    del acc
 
     # Add T_0 at its own R positions (origin rmin maps to index -rmin in the
-    # doubled box whose origin is 2*rmin).
+    # doubled box whose origin is 2*rmin).  Reuse the ``corr`` buffer.
     out_min = 2 * rmin
-    heff = np.zeros(out_shape + (nw, nw), dtype=complex)
-    heff += corr
+    heff = corr
     for ir in range(R.shape[0]):
         idx = tuple(int(R[ir, d] - out_min[d]) for d in range(3))
         heff[idx] += comps[0][ir]

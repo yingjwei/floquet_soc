@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Tiered topology workflow: spend compute only where the physics needs it.
 
-The five tiers follow the cost ladder used for the BiSb Floquet benchmark
-(``docs/ROUND3_REPORT_2026-12-26.md``):
+The five tiers follow a cost ladder that starts with a cheap gap screening
+and escalates only when the physics requires it:
 
 ======== ===== =============== ===============================================
 tier     mesh  calculator      purpose
@@ -23,9 +23,9 @@ Design rules:
 * ``critical`` reuses the mesh states of the ``candidate`` tier when they are
   passed in (no repeated diagonalisation) and only refines the few lowest-gap
   points.
-* The FHS sign convention is the one cross-checked against WannierTools
-  ``wcc.dat`` winding on BiSb (C = +1 at A_F = 0.56, +2 at A_F = 0.60); it is
-  algebraically identical to ``observables.topology.chern_plaq``.
+* The FHS sign convention is shared with ``observables.topology``
+  (:func:`observables.topology.fhs_from_rows`): identical link orientation,
+  streaming row-by-row accumulation, smallest-link-singular-value diagnostic.
 """
 from __future__ import annotations
 
@@ -33,7 +33,9 @@ import time
 
 import numpy as np
 
-from ..observables.topology import mesh2d
+from scipy.linalg import eigh as _sp_eigh, eigvalsh as _sp_eigvalsh
+
+from ..observables.topology import fhs_from_rows, mesh2d
 
 __all__ = [
     "TIER_SPECS", "mesh_eigensystem", "min_direct_gap", "fhs_chern",
@@ -61,26 +63,50 @@ CRITICAL_GAP_THRESHOLD = 0.030
 
 
 # --------------------------------------------------------------- mesh part
-def mesh_eigensystem(Hfn, nk):
+def mesh_eigensystem(Hfn, nk, n_occ=None, vectors=True):
     """Eigen-decompose ``H(k)`` on an ``nk x nk`` periodic mesh.
 
     Returns ``(kpts, evals, evecs)`` with ``evals[iy, ix, :]`` and
     ``evecs[iy, ix, :, n]``.  ``kpts`` is the flat mesh (row-major in
     ``(iy, ix)``), matching ``observables.topology.mesh2d``.
+
+    ``n_occ`` restricts the LAPACK problem to the lowest ``n_occ+1`` bands
+    (the occupied states plus one conduction band needed for the direct gap),
+    which is the sensible choice for large Wannier models; ``vectors=False``
+    skips eigenvectors entirely (eigenvalues only).
     """
     nk = int(nk)
     kpts = mesh2d((nk, nk))
     h0 = np.asarray(Hfn(kpts[0]), complex)
     nw = h0.shape[0]
-    ev = np.empty((nk, nk, nw))
-    vec = np.empty((nk, nk, nw, nw), complex)
+    if n_occ is None:
+        nb = nw
+        subset = None
+    else:
+        n_occ = int(n_occ)
+        if not 1 <= n_occ < nw:
+            raise ValueError(f"n_occ={n_occ} must be in [1, {nw - 1}]")
+        nb = n_occ + 1
+        subset = [0, n_occ]
+    ev = np.empty((nk, nk, nb))
+    vec = np.empty((nk, nk, nw, nb), complex) if vectors else None
     for ik, k in enumerate(kpts):
         iy, ix = divmod(ik, nk)
         A = np.asarray(Hfn(k), complex)
         A = 0.5 * (A + A.conj().T)
-        w, v = np.linalg.eigh(A)
-        ev[iy, ix] = w
-        vec[iy, ix] = v
+        if not vectors:
+            w = _sp_eigvalsh(A, subset_by_index=subset) if subset is not None \
+                else np.linalg.eigvalsh(A)
+            ev[iy, ix] = w
+        elif subset is not None:
+            w, v = _sp_eigh(A, subset_by_index=subset,
+                            driver="evr", check_finite=False)
+            ev[iy, ix] = w
+            vec[iy, ix] = v
+        else:
+            w, v = np.linalg.eigh(A)
+            ev[iy, ix] = w
+            vec[iy, ix] = v
     return kpts, ev, vec
 
 
@@ -95,46 +121,71 @@ def min_direct_gap(evals, n_occ):
 
 
 def fhs_chern(evecs, n_occ):
-    """Vectorised Fukui-Hatsugai-Suzuki Chern number of the lowest ``n_occ`` bands.
+    """Streaming FHS Chern number of the lowest ``n_occ`` bands.
 
-    ``evecs`` has shape ``(nk, nk, nw, nw)`` indexed ``[iy, ix, :, band]``.
+    ``evecs`` has shape ``(ny, nx, nw, nband)`` indexed ``[iy, ix, :, band]``
+    (any trailing band count >= ``n_occ``).  Rows are converted to row-state
+    sets lazily and passed to the shared streaming accumulator
+    :func:`floquet_soc.observables.topology.fhs_from_rows`; no shifted copy of
+    the state tensor is ever allocated.  Returns ``chern``,
+    ``max_plaquette_deg``, ``max_plaquette_phase``,
+    ``min_link_singular_value`` and ``plaquette_map`` (the phase array in
+    radians, sign convention ``F = -arg(plaquette)``).
     """
-    U = np.asarray(evecs)[..., :int(n_occ)]          # (ny, nx, nw, nocc)
-    Ub = np.roll(U, -1, axis=1)                       # ix + 1
-    Ud = np.roll(U, -1, axis=0)                       # iy + 1
-    Uc = np.roll(Ud, -1, axis=1)                      # ix + 1, iy + 1
-    L1 = np.einsum("ijkl,ijkm->ijlm", U.conj(), Ub)
-    L2 = np.einsum("ijkl,ijkm->ijlm", Ub.conj(), Uc)
-    L3 = np.einsum("ijkl,ijkm->ijlm", Uc.conj(), Ud)
-    L4 = np.einsum("ijkl,ijkm->ijlm", Ud.conj(), U)
-    detP = np.linalg.det(L1 @ L2 @ L3 @ L4)
-    F = -np.angle(detP)
-    return dict(chern=float(F.sum() / (2.0 * np.pi)),
-                max_plaquette_deg=float(np.degrees(np.abs(F).max())),
-                plaquette_map=F)
+    evecs = np.asarray(evecs)
+    ny, nx, _nw, _nb = evecs.shape
+
+    def _rows():
+        for iy in range(ny):
+            row = []
+            for ix in range(nx):
+                row.append(np.ascontiguousarray(
+                    evecs[iy, ix, :, :int(n_occ)].T))
+            yield row
+
+    f = fhs_from_rows(_rows())
+    return dict(chern=f["chern"],
+                max_plaquette_deg=f["max_plaquette_deg"],
+                max_plaquette_phase=f["max_plaquette_phase"],
+                min_link_singular_value=f["min_link_singular_value"],
+                plaquette_map=f["plaquette_phases"])
 
 
 # ------------------------------------------------------------- mesh tiers
+def _gap_mesh(Hfn, nk, n_occ):
+    """Direct-gap map on an ``nk x nk`` mesh without storing eigenvectors."""
+    nk = int(nk)
+    kpts = mesh2d((nk, nk))
+    n_occ = int(n_occ)
+    gaps = np.empty((nk, nk))
+    for ik, k in enumerate(kpts):
+        iy, ix = divmod(ik, nk)
+        A = np.asarray(Hfn(k), complex)
+        A = 0.5 * (A + A.conj().T)
+        w = _sp_eigvalsh(A, subset_by_index=[n_occ - 1, n_occ],
+                         check_finite=False)
+        gaps[iy, ix] = w[1] - w[0]
+    return gaps
+
+
 def _mesh_tier(Hfn, nk, n_occ, want_fhs):
+    """Gap-only tier (vectors=False); FHS is only used by the candidate tier."""
+    assert not want_fhs
     t0 = time.perf_counter()
-    kpts, ev, vec = mesh_eigensystem(Hfn, nk)
+    gaps = _gap_mesh(Hfn, nk, n_occ)
     t_diag = time.perf_counter() - t0
-    g = min_direct_gap(ev, n_occ)
-    out = dict(tier_nk=int(nk), n_k=int(nk) * int(nk),
-               elapsed_s=round(time.perf_counter() - t0, 3),
-               diag_s=round(t_diag, 3),
-               min_direct_gap_eV=g["gap"], min_gap_k=g["k_frac"],
-               n_occ=int(n_occ))
-    if want_fhs:
-        t1 = time.perf_counter()
-        f = fhs_chern(vec, n_occ)
-        out.update(chern=f["chern"], fhs_max_plaquette_deg=f["max_plaquette_deg"],
-                   fhs_s=round(time.perf_counter() - t1, 3))
-    return out
+    iy, ix = np.unravel_index(int(np.argmin(gaps)), gaps.shape)
+    gap = float(gaps[iy, ix])
+    return dict(tier_nk=int(nk), n_k=int(nk) * int(nk),
+                elapsed_s=round(time.perf_counter() - t0, 3),
+                diag_s=round(t_diag, 3),
+                min_direct_gap_eV=gap,
+                min_gap_k=[ix / int(nk), iy / int(nk), 0.0],
+                n_occ=int(n_occ))
 
 
 def run_fast(Hfn, n_occ):
-    """Tier 1: 15x15 van Vleck gap screening."""
+    """Tier 1: 15x15 van Vleck gap screening (eigenvalues only)."""
     return _mesh_tier(Hfn, TIER_SPECS["fast"]["nk"], n_occ, False)
 
 
@@ -144,19 +195,48 @@ def run_standard(Hfn, n_occ):
 
 
 def run_candidate(Hfn, n_occ, keep_states=False):
-    """Tier 3: 61x61 van Vleck + FHS integer Chern number."""
+    """Tier 3: 61x61 van Vleck + streaming FHS integer Chern number.
+
+    Diagonalises one mesh row at a time with LAPACK restricted to the lowest
+    ``n_occ+1`` bands, feeds the occupied states straight into the streaming
+    FHS accumulator (only two rows of eigenvectors are alive) and stores the
+    full eigenvalue array only when ``keep_states=True`` (needed by the
+    critical tier's seed search).
+    """
     spec = TIER_SPECS["candidate"]
+    nk = int(spec["nk"])
+    n_occ = int(n_occ)
     t0 = time.perf_counter()
-    kpts, ev, vec = mesh_eigensystem(Hfn, spec["nk"])
-    g = min_direct_gap(ev, n_occ)
-    f = fhs_chern(vec, n_occ)
-    out = dict(tier_nk=spec["nk"], n_k=spec["nk"] ** 2,
+    ev_all = np.empty((nk, nk, n_occ + 1)) if keep_states else None
+    gaps = np.empty((nk, nk))
+    kpts = mesh2d((nk, nk))
+
+    def _rows():
+        for iy in range(nk):
+            row = []
+            for ix in range(nk):
+                k = kpts[iy * nk + ix]
+                A = np.asarray(Hfn(k), complex)
+                A = 0.5 * (A + A.conj().T)
+                w, v = _sp_eigh(A, subset_by_index=[0, n_occ],
+                                driver="evr", check_finite=False)
+                gaps[iy, ix] = w[n_occ] - w[n_occ - 1]
+                if ev_all is not None:
+                    ev_all[iy, ix] = w
+                row.append(np.ascontiguousarray(v[:, :n_occ].T))
+            yield row
+
+    fhs = fhs_from_rows(_rows())
+    iy, ix = np.unravel_index(int(np.argmin(gaps)), gaps.shape)
+    out = dict(tier_nk=nk, n_k=nk * nk,
                elapsed_s=round(time.perf_counter() - t0, 3),
-               min_direct_gap_eV=g["gap"], min_gap_k=g["k_frac"],
-               n_occ=int(n_occ), chern=f["chern"],
-               fhs_max_plaquette_deg=f["max_plaquette_deg"])
+               min_direct_gap_eV=float(gaps[iy, ix]),
+               min_gap_k=[ix / nk, iy / nk, 0.0],
+               n_occ=n_occ, chern=fhs["chern"],
+               fhs_max_plaquette_deg=fhs["max_plaquette_deg"],
+               fhs_min_link_singular_value=fhs["min_link_singular_value"])
     if keep_states:
-        out["_evals"] = ev
+        out["_evals"] = ev_all
         out["_kpts"] = kpts
     return out
 
@@ -220,22 +300,80 @@ def _fold(x, hw):
     return (np.asarray(x) + hw / 2.0) % hw - hw / 2.0
 
 
+def _select_sambe_physical(sam, nw, hw, n_occ_unused=None, min_weight=0.3):
+    """Pick the ``nw`` physical Floquet states one-to-one modulo ``hw``.
+
+    The Sambe spectrum contains ``2*n_harm+1`` photon replicas of every band.
+    The physical representative is the state carrying most of its weight in
+    the ``m=0`` sector, but a naive "top ``nw`` weights" selection can pick
+    two replicas of the same quasienergy (whenever the truncated replicas are
+    not exactly degenerate) and miss a band.  Here candidates are visited in
+    descending ``m=0`` weight and accepted only if their folded quasienergy is
+    not already represented (one-to-one modulo ``hw``).
+
+    Returns ``(selected_indices, info)``.  ``info["status"]`` is ``"PASS"`` or
+    ``"NOT_VALIDATED"`` with the reason: fewer than ``nw`` states with weight
+    above ``min_weight`` or insufficient Fourier truncation means the
+    photon-sector identification failed and no Sambe gap should be reported.
+    """
+    w0 = np.asarray(sam["m0_weights"], float)
+    folded = np.asarray(sam["quasienergies"], float)
+    order = np.argsort(w0)[::-1]
+    tol = max(1e-5, 1e-3 * float(hw))
+    sel = []
+    skipped_duplicates = 0
+    for idx in order:
+        if w0[idx] < min_weight:
+            break
+        q = float(folded[idx])
+        if any(abs((q - float(folded[j]) + 0.5 * hw) % hw - 0.5 * hw) < tol
+               for j in sel):
+            skipped_duplicates += 1
+            continue
+        sel.append(int(idx))
+        if len(sel) == int(nw):
+            break
+    info = dict(selected=[int(i) for i in sel],
+                min_m0_weight=float(w0[sel].min()) if sel else 0.0,
+                skipped_duplicate_replicas=int(skipped_duplicates),
+                n_distinct=len(sel), n_needed=int(nw),
+                pmax_sufficient=bool(sam.get("pmax_sufficient", True)))
+    if len(sel) < int(nw):
+        info["status"] = "NOT_VALIDATED"
+        info["reason"] = (
+            f"only {len(sel)} of {nw} physical Floquet states could be "
+            f"identified with m=0 weight >= {min_weight}; the drive is too "
+            f"strong for the truncated Sambe basis")
+    elif not info["pmax_sufficient"]:
+        info["status"] = "NOT_VALIDATED"
+        info["reason"] = (
+            f"Fourier truncation pmax={sam.get('pmax')} < 2*n_harm="
+            f"{2 * int(sam.get('n_harm', 0))}; the Sambe matrix misses "
+            f"sideband couplings")
+    else:
+        info["status"] = "PASS"
+    return sel, info
+
+
 def run_exact(model, drive, kpts, n_occ, n_harm=2, n_step=400,
               evo_steps=(100, 200), nw=None, pmax=None, evo_pmax=12):
     """Tier 5: independent Sambe / time-evolution check at a few key k points.
 
-    For each k the van Vleck gap is compared with two exact quasienergy
-    calculations:
+    For each k the van Vleck (or, for analytic models without an ``HR``
+    Fourier representation, the 1/omega effective Hamiltonian) gap is
+    compared with two exact quasienergy calculations:
 
     * **Sambe**: diagonalise the extended matrix with ``n_harm`` photon
-      blocks; the physical states are the ``nw`` eigenstates with the largest
-      m=0 weight (same rule as the Round-2 solver cross-check);
+      blocks; the physical states are selected one-to-one modulo
+      ``hbar*omega`` by their ``m=0`` weight;
     * **time evolution**: quasienergies from ``floquet_modes`` (two step
       counts, to expose discretisation error).
 
+    If the physical Floquet states cannot be identified (too few states with
+    ``m=0`` weight above threshold, or insufficient Fourier truncation) the
+    point is marked ``NOT_VALIDATED`` instead of returning a misleading gap.
     Sambe and evolution are also compared directly against one another
-    (maximum quasienergy mismatch modulo ``hbar*omega``), which is a statement
-    about the two exact solvers only and does not involve van Vleck.
+    (maximum quasienergy mismatch modulo ``hbar*omega``).
     """
     from ..observables.topology import hamiltonian_fn
     from ..solvers.sambe import sambe_modes
@@ -244,8 +382,15 @@ def run_exact(model, drive, kpts, n_occ, n_harm=2, n_step=400,
     if hasattr(model, "HR"):
         Hvv = hamiltonian_fn(model, drive, "van_vleck", n_harm=n_harm,
                              n_step=n_step)
-    else:  # analytic model (no Wannier HR): compare against its static H(k)
-        Hvv = lambda k: np.asarray(model.Hk(np.asarray(k, float)), complex)
+        vv_kind = "van_vleck"
+    else:
+        # Analytic model: minimal coupling H(k+A(t)); the 1/omega effective
+        # Hamiltonian is the correct high-frequency counterpart of the
+        # Sambe/evolution solvers (comparing with the static H(k) would
+        # silently ignore the drive).
+        Hvv = hamiltonian_fn(model, drive, "effective", n_harm=n_harm,
+                             n_step=n_step)
+        vv_kind = "effective"
     nw = int(model.nw if nw is None else nw)
     t0 = time.perf_counter()
     rows = []
@@ -255,10 +400,13 @@ def run_exact(model, drive, kpts, n_occ, n_harm=2, n_step=400,
         gap_vv = float(ev_vv[int(n_occ)] - ev_vv[int(n_occ) - 1])
         sam = sambe_modes(model, drive, k, n_harm=n_harm, n_step=n_step,
                           pmax=(max(2 * n_harm, 8) if pmax is None else pmax))
-        w0 = sam["m0_weights"]
-        sel = np.argsort(w0)[::-1][:nw]
-        q_phys = np.sort(sam["quasienergies"][sel])
-        gap_sam = float(q_phys[int(n_occ)] - q_phys[int(n_occ) - 1])
+        sel, sel_info = _select_sambe_physical(sam, nw, drive.hw)
+        status = sel_info["status"]
+        if status == "PASS":
+            q_phys = np.sort(sam["quasienergies"][sel])
+            gap_sam = float(q_phys[int(n_occ)] - q_phys[int(n_occ) - 1])
+        else:
+            gap_sam = None
         evo_q = []
         for ns in evo_steps:
             m = floquet_modes(model, drive, k, n_step=int(ns),
@@ -273,15 +421,22 @@ def run_exact(model, drive, kpts, n_occ, n_harm=2, n_step=400,
                                               / drive.hw) * drive.hw))
         sam_evo = float(np.max(np.min(d, axis=1)))
         rows.append(dict(
-            k=[float(x) for x in k], gap_vv_eV=gap_vv,
+            k=[float(x) for x in k], gap_vv_eV=gap_vv, vv_kind=vv_kind,
             gap_sambe_eV=gap_sam,
             gap_evolution_eV=float(evo[int(n_occ)] - evo[int(n_occ) - 1]),
-            sambe_min_m0_weight=float(w0[sel].min()),
+            sambe_status=status,
+            sambe_reason=sel_info.get("reason"),
+            sambe_selected=sel_info["selected"],
+            sambe_min_m0_weight=sel_info["min_m0_weight"],
+            sambe_skipped_duplicate_replicas=sel_info[
+                "skipped_duplicate_replicas"],
             sambe_evolution_max_mismatch_eV=sam_evo,
             evolution_step_mismatch_eV=float(np.max(np.abs(evo_q[-1] - evo_q[0]))),
             sambe_dim=int(sam["dim"]),
             sambe_pmax_sufficient=bool(sam["pmax_sufficient"])))
-    return dict(tier="exact", elapsed_s=round(time.perf_counter() - t0, 3),
+    all_valid = all(r["sambe_status"] == "PASS" for r in rows)
+    return dict(tier="exact", status="PASS" if all_valid else "NOT_VALIDATED",
+                elapsed_s=round(time.perf_counter() - t0, 3),
                 n_points=len(rows), points=rows)
 
 

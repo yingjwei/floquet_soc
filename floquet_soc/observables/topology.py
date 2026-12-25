@@ -22,11 +22,11 @@ Three solver levels select which Hamiltonian the diagnostics act on
 
 * ``static``: plain ``H(k)`` (no drive);
 * ``effective``: the high-frequency van Vleck ``H_eff(k)`` of
-  :mod:`floquet_soc.solvers.effective` (the Fe2Te2O paper's hw=12 eV route);
+  :mod:`floquet_soc.solvers.effective` (the high-frequency effective-Hamiltonian route);
 * ``sambe``: the extended Floquet Hamiltonian of :mod:`floquet_soc.solvers.sambe`;
   the physical Floquet states are selected by their **mean energy**
   ``Ebar = <u| H_F - hw N_ph |u>``, and the spin operator is promoted to the
-  extended basis as ``s_z (x) I_ph`` (the V2SSeO paper's small-hw route).
+  extended basis as ``s_z (x) I_ph`` (the small-frequency Sambe route).
 
 All k points are in **fractional** coordinates, so mesh integrals carry
 weights ``dk_i = 1/n_i`` and Chern numbers are exactly the dimensionless
@@ -71,11 +71,14 @@ def hamiltonian_fn(model, drive, solver: str, n_harm=3, pmax=None,
         return lambda k: model.Hk(np.asarray(k, float))
     if solver == "effective":
         from ..solvers.effective import effective_hamiltonian
+        vv_order = int(kwargs.get("vv_order", 1))
+        check_validity = kwargs.get("check_validity", "warn")
 
         def heff(k):
             return effective_hamiltonian(model, drive, np.asarray(k, float),
-                                         order=2, n_harm=n_harm,
-                                         n_step=n_step, pmax=pmax)
+                                         vv_order=vv_order, n_harm=n_harm,
+                                         n_step=n_step, pmax=pmax,
+                                         check_validity=check_validity)
         return heff
     if solver == "sambe":
         from ..solvers.sambe import fourier_components, sambe_matrix
@@ -94,7 +97,9 @@ def hamiltonian_fn(model, drive, solver: str, n_harm=3, pmax=None,
         # Peierls phase integral is k-independent; precompute it once instead
         # of repeating the time quadrature at every mesh point.
         return cached_van_vleck_hamiltonian(model, drive, nq=max(1, n_harm),
-                                            n_step=n_step)
+                                            n_step=n_step,
+                                            vv_order=int(kwargs.get("vv_order",
+                                                                    1)))
     if solver == "self_energy":
         # Recursive Floquet self-energy (Floquet_Recursive_SelfEnergy.m).
         # Non-perturbative in 1/omega: works when hw is comparable to the
@@ -254,16 +259,135 @@ def occupied_index(energies, n_occ, weights=None, min_weight=0.5):
 
 
 # ------------------------------------------------------------- Chern number
-def _link(a: np.ndarray, b: np.ndarray) -> complex:
-    """U(1) link variable ``det(b^dag a)`` between two state sets (rows).
+def link_phase_sv(a, b):
+    """Gauge-invariant FHS link between two state sets (rows ``(n_occ, dim)``).
 
-    The reverse orientation ``det(b^dag a)`` (not ``det(a^dag b)``) makes the
-    plaquette winding agree with the standard Kubo Berry curvature
-    ``F = -2 Im <du/dkx | du/dky>`` -- both were cross-checked against the
-    geometric skyrmion winding of the QAH d-vector.  The determinant stays
-    complex: its phase is the entire observable.
+    Returns ``(phase, sigma_min, |det|)`` where the link phase is
+    ``arg det(b^dag a)``.  The reverse orientation ``det(b^dag a)`` (not
+    ``det(a^dag b)``) makes the plaquette winding agree with the standard Kubo
+    Berry curvature ``F = -2 Im <du/dkx | du/dky>`` -- cross-checked against
+    the geometric skyrmion winding of the QAH d-vector.
+
+    ``sigma_min`` is the smallest singular value of the overlap matrix
+    ``S = b^dag a``: it is 1 for a smooth gauge and drops towards 0 when the
+    fixed-rank subspace becomes discontinuous (FHS breakdown / mesh too
+    coarse).  ``|det|`` is returned for diagnostics; the phase comes from the
+    determinant directly (no product of four determinants is ever formed).
     """
-    return np.linalg.det(np.asarray(b).conj() @ np.asarray(a).T)
+    a = np.asarray(a)
+    b = np.asarray(b)
+    S = b.conj() @ a.T
+    sign, logabsdet = np.linalg.slogdet(S)
+    if sign == 0:
+        phase, absdet = 0.0, 0.0
+    else:
+        phase = float(np.angle(sign))
+        absdet = float(np.exp(logabsdet)) if np.isfinite(logabsdet) else 0.0
+    sv = np.linalg.svd(S, compute_uv=False)
+    smin = float(sv.min()) if sv.size else 0.0
+    return phase, smin, absdet
+
+
+def fhs_from_rows(rows):
+    """Streaming FHS Chern number from an iterator of state-mesh rows.
+
+    ``rows`` yields the ``ny`` rows of a periodic mesh; each row is a list of
+    ``nx`` arrays ``(n_occ, dim)`` of orthonormal row states.  The iterator is
+    consumed lazily: only the previous row, the current row and the first row
+    (for the periodic wrap in y) are ever held, so memory is
+    ``O(nx * n_occ * dim)`` instead of ``O(ny * nx * n_occ * dim)``.
+
+    Returns a dict with ``chern``, ``max_plaquette_phase`` (radians),
+    ``max_plaquette_deg``, ``min_link_singular_value`` and
+    ``plaquette_phases`` (shape ``(ny, nx)``).
+    """
+    it = iter(rows)
+    try:
+        first = [np.asarray(st) for st in next(it)]
+    except StopIteration:
+        raise TopologyError("empty state mesh") from None
+    nx = len(first)
+    if nx == 0:
+        raise TopologyError("empty state mesh row")
+
+    def _hlinks(row):
+        return [link_phase_sv(row[ix], row[(ix + 1) % nx])
+                for ix in range(nx)]
+
+    phases_rows = []
+    min_sv = np.inf
+
+    def _track(vals):
+        nonlocal min_sv
+        for _p, smin, _d in vals:
+            if smin < min_sv:
+                min_sv = smin
+
+    h_first = _hlinks(first)
+    _track(h_first)
+    h_prev = h_first
+    prev = first
+    count = 1
+    for cur_list in it:
+        cur = [np.asarray(st) for st in cur_list]
+        if len(cur) != nx:
+            raise TopologyError(
+                f"inconsistent mesh row length: {len(cur)} != {nx}")
+        h_next = _hlinks(cur)
+        _track(h_next)
+        # vertical links between prev (row iy) and cur (row iy+1)
+        v = [link_phase_sv(prev[ix], cur[ix]) for ix in range(nx)]
+        _track(v)
+        row_phases = np.empty(nx)
+        for ix in range(nx):
+            # Plaquette (iy,ix): det(b^dag a) det(c^dag b) det(d^dag c)
+            # det(a^dag d) = h(iy,ix) v(iy,ix+1) conj(h(iy+1,ix))
+            # conj(v(iy,ix)); F = -arg(product) matches the Kubo curvature
+            # convention used by the rest of the package.
+            total = (h_prev[ix][0] + v[(ix + 1) % nx][0]
+                     - h_next[ix][0] - v[ix][0])
+            row_phases[ix] = float(np.angle(np.exp(1j * total)))
+        phases_rows.append(row_phases)
+        prev, h_prev = cur, h_next
+        count += 1
+    # Closing row: plaquettes between the last row (ny-1) and row 0.
+    v = [link_phase_sv(prev[ix], first[ix]) for ix in range(nx)]
+    _track(v)
+    row_phases = np.empty(nx)
+    for ix in range(nx):
+        total = (h_prev[ix][0] + v[(ix + 1) % nx][0]
+                 - h_first[ix][0] - v[ix][0])
+        row_phases[ix] = float(np.angle(np.exp(1j * total)))
+    phases_rows.append(row_phases)
+    phases = np.asarray(phases_rows, float)
+    return dict(chern=float(phases.sum() / (2.0 * np.pi)),
+                max_plaquette_phase=float(np.abs(phases).max()),
+                max_plaquette_deg=float(np.degrees(np.abs(phases).max())),
+                min_link_singular_value=float(min_sv),
+                plaquette_phases=phases, n_rows=count)
+
+
+def fhs_from_mesh(states_mesh, n_occ=None):
+    """Streaming Fukui-Hatsugai-Suzuki Chern number of a state mesh.
+
+    ``states_mesh[iy][ix]`` is an ``(n_occ, dim)`` array of orthonormal row
+    states on a periodic ``ny x nx`` mesh (any smooth gauge, degeneracies
+    allowed).  Wraps :func:`fhs_from_rows`; periodicity in both directions is
+    built in.
+    """
+    if n_occ is not None:
+        return fhs_from_rows(
+            [[np.asarray(st)[:int(n_occ)] for st in row]
+             for row in states_mesh])
+    return fhs_from_rows(states_mesh)
+
+
+def fhs_chern_states(states_mesh, n_occ=None):
+    """Alias of :func:`fhs_from_mesh` with an optional ``n_occ`` slice."""
+    if n_occ is not None:
+        states_mesh = [[np.asarray(st)[:int(n_occ)] for st in row]
+                       for row in states_mesh]
+    return fhs_from_mesh(states_mesh)
 
 
 def chern_plaq(states_mesh) -> float:
@@ -271,19 +395,9 @@ def chern_plaq(states_mesh) -> float:
 
     ``states_mesh[jy][jx]`` is an ``(n_occ, dim)`` array of orthonormal row
     states (any smooth gauge, degeneracies allowed).  The mesh is periodic.
+    Thin wrapper around :func:`fhs_from_mesh`.
     """
-    ny, nx = len(states_mesh), len(states_mesh[0])
-    total = 0.0
-    for iy in range(ny):
-        for ix in range(nx):
-            jx = (ix + 1) % nx
-            jy = (iy + 1) % ny
-            prod = (_link(states_mesh[iy][ix], states_mesh[iy][jx])
-                    * _link(states_mesh[iy][jx], states_mesh[jy][jx])
-                    * _link(states_mesh[jy][jx], states_mesh[jy][ix])
-                    * _link(states_mesh[jy][ix], states_mesh[iy][ix]))
-            total += float(np.angle(prod))
-    return total / (2.0 * np.pi)
+    return fhs_from_mesh(states_mesh)["chern"]
 
 
 def chern_states(model, Hfn, nk, n_occ, solver="static", hw=0.0, n_harm=3):
