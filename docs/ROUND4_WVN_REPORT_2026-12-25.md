@@ -18,6 +18,7 @@
    - τ 项的作用是**移动相边界并显著改变带隙**：ℏω = 8 eV、A_F = 0.39 时，含 τ → C = +1、最小直接隙 6.4 meV；去掉 τ → C = 0、最小直接隙 96.1 meV（Y 点隙 251.5 meV）。ℏω = 1.5 eV 时，τ 把相变从 η ≈ 0.13 推到 η ≈ 0.16。
 4. **可信度检查全部通过**：nq = 2 与 nq = 3 的 van Vleck 展开给出同一 Chern 数（4/4 点）；关键点 21/31/41 网格收敛；H_eff 厄米误差 9e−15、G 周期 2.6e−15、解析 Bessel 相位与数值时间积分差 2e−14。
 5. **边界**：以上均为二阶（2 次谐波）van Vleck 有效模型的结果，不是精确 Floquet/Sambe 准能谱；未做 WannierTools/边缘态验证；场强换算与高频展开适用性见 §5。
+6. **补充更正（同日后续检查，§7）**：这里的 Chern 数是 112 占据带**子空间**（每 k 取最低 112 条带、只要求直接隙 > 0）的 FHS 不变量。回读导出的有效 H_eff 后发现，在这些 C ≠ 0 的参数点，导带底已降到价带顶之下：ℏω = 8 eV / A_F = 0.39 → 间接隙 **−178.3 meV**；ℏω = 1.5 eV / A_F = 0.20 → 间接隙 **−348.9 meV**（静态为 +89.8 meV）。也就是说，112 电子/原胞填充下有效模型是能带重叠的（拓扑）半金属，**不是有全局能隙的陈绝缘体**；用导出的有效 Wannier 文件做边缘态不会得到体能隙保护的在隙边缘态。定量数据与文件见 §7。
 
 ---
 
@@ -196,4 +197,52 @@ $PY tools/wvn_make_summary.py
 $PY tools/wvn_plot_chern.py
 ```
 
-配套工具（`tools/`）：`wvn_floquet_scan.py`、`wvn_floquet_topology.py`、`wvn_gapmap.py`、`wvn_no_tau_check.py`、`wvn_make_summary.py`、`wvn_plot_chern.py`；模型配置 `configs/vw2n3.json`。
+配套工具（`tools/`）：`wvn_floquet_scan.py`、`wvn_floquet_topology.py`、`wvn_gapmap.py`、`wvn_no_tau_check.py`、`wvn_make_summary.py`、`wvn_plot_chern.py`、`wvn_export_effective.py`、`wvn_global_gap.py`；模型配置 `configs/vw2n3.json`。
+
+## 7 补充（2026-12-25 晚）：全局（间接）能隙检查与有效 Wannier 导出
+
+### 7.1 间接能隙：C ≠ 0 的点都在能带重叠区
+
+§2 的 `min_gap_meV` 是**直接隙** `min_k [E₁₁₃(k) − E₁₁₂(k)]`，FHS Chern 数只要求它大于 0。但陈绝缘体还要求一个能把 112/113 带全局分开的费米能，即**间接隙** `min_k E₁₁₃(k) − max_k E₁₁₂(k) > 0`。用 `tools/wvn_global_gap.py`（21×21 网格、`nq=2`、`n_step=400`、右手）逐点检查：
+
+| 点 | 最小直接隙 (meV) | 价带顶 max E₁₁₂ (eV) | 导带底 min E₁₁₃ (eV) | **间接隙 (meV)** |
+|---|---|---|---|---|
+| 静态 A_F = 0 | 89.8 | −2.3366 | −2.2468 | **+89.8** |
+| 8 eV / 0.20 | 69.7 | −2.3067 | −2.2473 | **+59.4** |
+| 8 eV / 0.30 | 63.3 | −2.2949 | −2.3008 | **−5.9** |
+| 8 eV / 0.37（C = −1） | 6.2 | −2.3116 | −2.4524 | **−140.9** |
+| 8 eV / 0.39（C = +1） | 13.6 | −2.3243 | −2.5026 | **−178.3** |
+| 1.5 eV / 0.10 | 71.1 | −2.3304 | −2.2622 | **+68.1** |
+| 1.5 eV / 0.15 | 81.4 | −2.3584 | −2.6220 | **−263.6** |
+| 1.5 eV / 0.20（C = +2） | 6.2 | −2.4850 | −2.8340 | **−348.9** |
+| 0.6 eV / 0.10 | 76.8 | −2.3817 | −2.7698 | **−388.1** |
+| 0.6 eV / 0.14（C = +2） | 13.5 | −2.5503 | −3.0028 | **−452.5** |
+
+（完整 31 点：`indirect_gap_scan.json/.csv`。）
+
+- 间接隙闭合早于所有已确认的 C ≠ 0 相区：ℏω = 8 eV 闭合在 A_F = 0.20–0.30 之间（相区 0.36–0.405）；ℏω = 1.5 eV 闭合在 0.10–0.15 之间（相区 0.20–0.22）；ℏω = 0.6 eV 在 0.10 时已闭合（相区 0.14–0.15）。
+- 因此本轮找到的是**占据子空间 Chern 数不为零、但无能隙的半金属相**（Chern semimetal / 拓扑金属），不是有全局能隙的陈绝缘体。导带底在强场下被 van Vleck 项整体下拉（η ~ 0.17–0.33，能移 0.2–0.6 eV，远大于静态 88 meV 的小隙），能带重叠是必然结果。
+- 对边缘态的含义：用本报告导出的有效 Wannier 文件做条带计算，边缘权重会落在体态连续谱中，**没有受能隙保护的在隙边缘态**；Hall 电导也不应量子化为 C。
+
+### 7.2 导出的光缀饰有效 Wannier 文件
+
+`tools/wvn_export_effective.py`（与 BiSb 第三轮 `round3_export.py` 同一路线：`effective_real_space` 严格实空间卷积 + `write_hr`）导出两个代表性点：
+
+| 目录（`export/` 下） | ℏω (eV) | A_F (Å⁻¹) | η | E₀ (V/nm) | FHS C | 直接隙最小 | 间接隙 |
+|---|---|---|---|---|---|---|---|
+| `hw8.00_AF0.390/` | 8.0 | 0.39 | 0.328 | 31.2 | +1 | 13.57 meV（21×21） | −178.3 meV |
+| `hw1.50_AF0.200/` | 1.5 | 0.20 | 0.168 | 3.0 | +2 | 6.24 meV（21×21） | −348.9 meV |
+
+每点目录：`wannier90_hr.dat`（169 个 R 点 = [−6..6]²×{0}，`ndegen=1`，15 位小数，156×156，308 MB）、`effective_hr.npz`（同数组二进制，66 MB）、`wannier90.win` / `wannier90_centres.xyz`（源文件副本）、`wt.in`（WannierTools 体态：BulkBand + Wanniercenter + BerryCurvature）、`wt_slab/wt.in`（SlabBand 条带：`SURFACE 1 0 0 / 0 0 1 / 0 1 0`，沿 a1 周期、沿 a2 开边界、NSLAB = 10）、`validation.json`、`input.json`。总说明见 `export/README.md`、加载示例 `export/example_load.py`。
+
+回读验证（`read_hr` 独立解析 `wannier90_hr.dat`，29 个 k 点与内存 `cached_van_vleck_hamiltonian` 对照）：
+
+| 点 | max\|ΔH\| (eV) | max\|Δeig\| (eV) | 回读厄米 (eV) | 实空间厄米 (eV) |
+|---|---|---|---|---|
+| hw8 / AF0.39 | 7.1e−14 | 2.3e−13 | 3.0e−14 | 1.8e−15 |
+| hw1.5 / AF0.20 | 6.4e−14 | 2.6e−13 | 2.5e−14 | 8.9e−16 |
+
+```bash
+$PY tools/wvn_export_effective.py --points 8.0:0.39,1.5:0.20
+$PY tools/wvn_global_gap.py --nk 21 --jobs 4
+```

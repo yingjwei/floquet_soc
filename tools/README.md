@@ -51,6 +51,8 @@ $PY tools/round3_tiers.py
 | `wvn_no_tau_check.py` | 对照实验：Peierls 相位去掉 Wannier 中心位移 τ（旧约定），含旧窗口 η=0.05–0.12 复刻 → `probe/no_tau_check.json` |
 | `wvn_make_summary.py` | 汇总全部 `topology_fhs*.json` → `summary.json` |
 | `wvn_plot_chern.py` | 2×2 总结图（带隙图 + 三频率 C(A_F)），PNG-only |
+| `wvn_export_effective.py` | 导出光缀饰有效 Wannier 哈密顿量（`wannier90_hr.dat`、`effective_hr.npz`、`wt.in`、`wt_slab/wt.in`、回读验证）→ `export/<hw>_AF<af>/` |
+| `wvn_global_gap.py` | 逐点计算最小直接隙、价带顶/导带底与**间接隙**（判断是否为有隙陈绝缘体）→ `indirect_gap_scan.json/.csv` |
 
 ```bash
 PY=C:/Users/15756/.workbuddy/binaries/python/envs/default/Scripts/python.exe
