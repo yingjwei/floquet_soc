@@ -305,3 +305,20 @@ B-01/B-02、NA-01 全部保持原 token。新增功能没有“修复”旧材�
 | 分级计算策略 | 已实现 `floquet_soc/workflows/tiered.py`（fast 15 / standard 31 / candidate 61+FHS / critical Nelder–Mead / exact Sambe+演化），5 项测试通过；临界点 31 网格 19.7 meV→61 网格 13.8 meV→critical 9.3 µeV | `tiers.json`、`tests/test_tiered.py` |
 | C(A_F) 121 网格复核 | 61 网格在 A_F=0.50 给 −1（max plaquette 129°）、0.54 给 0 而 121 网格给 −1（167°，未收敛）；0.55–0.58 +1、0.59–0.62 +2 经 121 网格复核；0.50–0.53 为 −1 | `tiers_step_highres.json`、`tiers_step_highres2.json` |
 | 第三轮图与报告 | 5 张 PNG 图 + 报告（文献复现/软件数值正确性/有效模型物理适用性分别评价） | `outputs/BiSb/round3_2026-12-25/figs/`、`docs/ROUND3_REPORT_2026-12-25.md` |
+
+## 2026-12-25 第四轮（VW2N3 / WVN：圆偏振光诱导 Floquet 拓扑）
+
+| 项目 | 状态 | 证据/来源 |
+|---|---|---|
+| WVN 模型加载 | PASS：156 自旋 Wannier，112 占据，静态 Y 隙 87.66 meV 与历史一致；`wsvec_use_ws_distance=false` | `configs/vw2n3.json`、`outputs/WVN/round4_2026-12-25/summary.json` |
+| WVN 静态直接隙分布 | 最小 88.4 meV，中位 833.3 meV，最大 1221.7 meV（12×12） | 同上 `static_direct_gap` |
+| ℏω=8 eV 右手相图（FHS） | **−1 (A_F=0.36–0.37) → +1 (0.38–0.405)**，≤0.35 与 ≥0.41 为 0；0.39：41 网格 C=+1 gap 6.41 meV plaq 48.6°；0.36：41 网格 C=−1 gap 9.32 meV plaq 15.2°；0.37：21/31/41 全 −1 | `topology_fhs_hw8_*.json`、`summary.json` |
+| ℏω=1.5 eV 右手 | 0.20–0.22 → **+2**（21/31/41 网格一致，0.20 gap 6.2–7.7 meV）；≤0.19 → 0（0.19 nk31 gap 7.13 meV） | `topology_fhs_hw1.5_*.json` |
+| ℏω=0.6 eV 右手 | 0.14–0.15 → **+2**（41 网格 0.14：gap 11.19 meV plaq 57.8°）；0.17 → **−1**（21/31/41 一致，plaq 78–124°，较软）；0.16、0.18、0.20 → 0 | `topology_fhs_hw0.6_*.json` |
+| 旋向反号 | sign=−1：8 eV/0.39 → −1；8 eV/0.37 → +1；1.5 eV/0.20 → −2；0.6 eV/0.14 → −2 | `probe/sign_minus_hw*.json`、`summary.json` |
+| van Vleck 阶数 | nq=2 与 nq=3 在 4 个确认点完全一致（带隙差 <0.3 meV） | `probe/nq3_hw*.json` |
+| 无 τ 对照 | ℏω=8/A_F=0.39：去 τ → C=0（gap 96.1 meV，Y 隙 251.5 meV），含 τ → +1（gap 6.4 meV）；ℏω=1.5/A_F=0.20：去 τ 仍 +2 但 gap 30.2 vs 6.2 meV；去 τ 复刻旧窗口 η=0.05–0.12、nk=8 → 全 0（与 2026-12-11 旧记录一致），η≥0.14 出现 \|C\|=1,2 | `probe/no_tau_check.json`、报告 §3.4 |
+| 旧“Chern 恒 0”记录 | 已解释：旧扫描止于 η=0.12（相变在 η≈0.13 无 τ / 0.16 含 τ）+ nk=8 欠分辨 + 无 τ + commutator 顺序反手性；**不是无拓扑** | 报告 §0.3、§3.4 |
+| 数值检查 | 厄米 9e−15，G 周期 2.6e−15，解析 vs 数值相位 2e−14 | `summary.json` |
+| 报告与图 | 报告 + 2×2 总结图（带隙图 + 三频率 C(A_F)） | `docs/ROUND4_WVN_REPORT_2026-12-25.md`、`outputs/WVN/round4_2026-12-25/figs/wvn_floquet_chern_summary.png` |
+| 边界 | 仅 van Vleck 有效模型（未做精确 Sambe/演化）；未做 WannierTools/边缘态；ℏω=0.6 eV 低于典型直接隙（展开不受控）；0.3/1.0/2.5/4.0 eV 未做 FHS | 报告 §5 |

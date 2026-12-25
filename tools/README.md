@@ -3,7 +3,8 @@
 这些脚本**不属于 Python 包**（`pyproject.toml` 只打包 `floquet_soc*`）。
 旧轮次（第二轮及更早）的出图/扫描/复现脚本已全部清理（归档于
 `D:/Floquet/_archive_old/2026-12-25/tools/`，git 历史可追溯），
-这里只保留第三轮 BiSb（PRB 109, 125101）全流程脚本与仍在维护的通用工具。
+这里只保留第三轮 BiSb（PRB 109, 125101）全流程脚本、第四轮 VW2N3（WVN）
+Floquet 拓扑脚本与仍在维护的通用工具。
 
 运行前把仓库根目录放进 `PYTHONPATH`：
 
@@ -37,6 +38,29 @@ $PY tools/round3_tiers.py
 ```
 
 输出与报告：`outputs/BiSb/round3_2026-12-25/`、`docs/ROUND3_REPORT_2026-12-25.md`。
+
+## 第四轮 VW2N3（WVN）圆偏振光拓扑
+
+模型配置：`configs/vw2n3.json`（`root = D:/VIIN/VW2N3/wannier`，156 自旋 Wannier，112 占据，`wsvec_use_ws_distance=false`）。
+
+| 脚本 | 作用 |
+|---|---|
+| `wvn_floquet_scan.py` | 多进程扫 (ħω, A_F) 的 van Vleck 全局最小直接隙（nk 网格 + Nelder–Mead 细化）→ `floquet_vv_scan.json/.csv` |
+| `wvn_floquet_topology.py` | 流式 FHS Chern 数（112 占据带）+ 最大 plaquette 相位 + 最小直接隙；CLI `--hw --af --nk --nq --sign --jobs --out` |
+| `wvn_gapmap.py` | ħω=8 eV、A_F=0.39 的 61×61 直接隙图 → `gapmap_hw8_af0.39_nk61.npz` |
+| `wvn_no_tau_check.py` | 对照实验：Peierls 相位去掉 Wannier 中心位移 τ（旧约定），含旧窗口 η=0.05–0.12 复刻 → `probe/no_tau_check.json` |
+| `wvn_make_summary.py` | 汇总全部 `topology_fhs*.json` → `summary.json` |
+| `wvn_plot_chern.py` | 2×2 总结图（带隙图 + 三频率 C(A_F)），PNG-only |
+
+```bash
+PY=C:/Users/15756/.workbuddy/binaries/python/envs/default/Scripts/python.exe
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 $PY tools/wvn_floquet_topology.py \
+    --hw 1.5 --af 0.20 --nk 21,31,41 --jobs 3 \
+    --out outputs/WVN/round4_2026-12-25/topology_fhs_hw1.5_af0.20_conv.json
+$PY tools/wvn_make_summary.py && $PY tools/wvn_plot_chern.py
+```
+
+输出与报告：`outputs/WVN/round4_2026-12-25/`、`docs/ROUND4_WVN_REPORT_2026-12-25.md`。
 
 ## 通用工具（仍在维护）
 
