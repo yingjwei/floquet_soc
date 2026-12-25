@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# one run per ref: a new push cancels the previous, still-running build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  # the benchmark job draws figures; no display exists on the runners
+  MPLBACKEND: Agg
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package with dev extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      # keep informational: the repository still has pre-existing style debt
+      # (see tools/debt_monitor.py output), so this must never gate a merge
+      - name: Lint (informational, does not block)
+        continue-on-error: true
+        run: ruff check floquet_soc tests
+
+      - name: Unit tests (JUnit report)
+        run: pytest -q --junitxml=junit-${{ matrix.os }}-${{ matrix.python-version }}.xml
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: junit-${{ matrix.os }}-${{ matrix.python-version }}.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  validation-report:
+    name: validation report (repo-only data)
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      # Only benchmarks that run on the repository's own data are attempted.
+      # mat_c_spin needs ../../MAT_C (private DFT output, absent from CI), so it is
+      # skipped explicitly.  Any other benchmark that suddenly needs external
+      # data is reported as a warning instead of failing the whole job, but a run
+      # where nothing succeeds fails loudly.
+      - name: Analytic benchmarks (benchmarks_data/Pt only)
+        run: |
+          mkdir -p artifacts
+          python - <<'PY'
+          from floquet_soc.benchmarks import BENCHMARKS
+
+          skipped = {"mat_c_spin"}  # private material data, not in the repository
+          done, failed = [], []
+          for name, run in BENCHMARKS.items():
+              if name in skipped:
+                  print(f"skip {name}: private material data not in repository")
+                  continue
+              try:
+                  run(outdir=f"artifacts/benchmarks/{name}")
+                  done.append(name)
+              except Exception as exc:  # report, keep the report job alive
+                  failed.append(name)
+                  print(f"::warning::benchmark {name} failed: {exc!r}")
+          print("benchmarks ok:", ", ".join(done) or "none")
+          print("benchmarks failed:", ", ".join(failed) or "none")
+          if not done:
+              raise SystemExit("no benchmark produced a report")
+          PY
+
+      # informational: a P1 count above --max-p1 0 becomes a warning annotation,
+      # never a red build (the debt level is reported, not gated).  A real crash
+      # (exit 2: bad root, unexpected error) still fails the job.
+      - name: Technical-debt scan (report only)
+        run: |
+          status=0
+          python tools/debt_monitor.py --root . \
+            --json artifacts/debt.json --md artifacts/DEBT.md --top 30 || status=$?
+          if [ "$status" -eq 1 ]; then
+            echo "::warning::debt_monitor: P1 debt above --max-p1 0, see artifacts/DEBT.md"
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+
+      - name: Upload validation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-report
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  token-consistency:
+    name: token consistency (STATUS_REGISTRY vs outputs/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # outputs/ is git-ignored, so a checkout normally has none: the step then
+      # prints the skip line and exits 0.  When the directory does exist, the
+      # status vocabulary of every report is checked against the registry.
+      - name: Check status tokens
+        run: |
+          python - <<'PY'
+          import json
+          import pathlib
+          import re
+
+          KNOWN = {"PASS", "WARN", "FAIL", "SKIP", "BLOCKED", "UNCONVERGED",
+                   "NEEDS_INPUT", "NOT_APPLICABLE", "NOT_VALIDATED"}
+          root = pathlib.Path(".")
+          outputs = root / "outputs"
+
+          if not outputs.is_dir():
+              print("skipped: outputs/ not in repository")
+              raise SystemExit(0)
+
+          registry = (root / "docs" / "STATUS_REGISTRY.md").read_text(
+              encoding="utf-8")
+          registered = {}
+          for line in registry.splitlines():
+              cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+              if len(cells) < 4 or cells[0].strip("*").strip() not in KNOWN:
+                  continue
+              numbers = [int(c) for c in cells if c.isdigit()]
+              if numbers:
+                  registered[cells[0].strip("*").strip()] = numbers[-1]
+
+          observed = {}
+          unknown = {}
+          for path in sorted(outputs.rglob("*")):
+              if not path.is_file() or path.suffix not in {".json", ".md"}:
+                  continue
+              text = path.read_text(encoding="utf-8", errors="replace")
+              tokens = set(re.findall(r"\b[A-Z][A-Z_]{2,}\b", text))
+              for token in tokens & KNOWN:
+                  observed[token] = observed.get(token, 0) + len(
+                      re.findall(rf"\b{token}\b", text))
+              for token in tokens - KNOWN - {"README", "UTF", "JSON", "PNG"}:
+                  status_hit = re.search(
+                      rf'"(?:status|verdict|token)"\s*:\s*"{token}"', text)
+                  if status_hit:
+                      unknown.setdefault(token, []).append(str(path))
+
+          print(f"{'token':<16}{'registered':>12}{'observed':>10}")
+          for token in sorted(KNOWN):
+              print(f"{token:<16}{registered.get(token, '-'):>12}"
+                    f"{observed.get(token, 0):>10}")
+          if unknown:
+              for token, where in sorted(unknown.items()):
+                  print(f"unknown status token {token!r} in {', '.join(where)}")
+              raise SystemExit(1)
+          print("token vocabulary consistent")
+          PY

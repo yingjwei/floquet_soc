@@ -1,0 +1,28 @@
+# MAT_C (156-orbital spinor Wannier model with wannier90.spn): spin-resolved
+# topology on a real noncentrosymmetric material.
+#
+# This exercises the full spin machinery: Prodan spin Chern number and the
+# spin Hall conductivity from the chk-rotated VASP LWRITE_SPN operator.
+# 156 orbitals x 101x101 mesh takes a few minutes (reduce topo_nk to 61 61
+# for a quick pass).
+#
+# run: python -m floquet_soc run configs/inputs/mat_c_topology.in
+
+calc          = topology
+
+name          = MAT_C
+kind          = wannier90
+root          = ../../../MAT_C
+win           = wannier90.win
+hr            = wannier90_hr.dat
+chk           = wannier90.chk
+eig           = wannier90.eig
+spn           = wannier90.spn
+centres       = wannier90_centres.xyz
+num_electrons = 112
+
+topo_nk       = 41 41
+topo_solver   = static
+topo_emin     = -0.3
+topo_emax     = 0.3
+topo_nE       = 121

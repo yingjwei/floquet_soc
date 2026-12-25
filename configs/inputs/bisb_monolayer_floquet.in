@@ -1,0 +1,27 @@
+# BiSb monolayer: weak-drive Sambe Floquet topology
+# Correct Fermi level ~ -1.6 eV, direct gap ~0.38 eV at Gamma, occupied = 12.
+# Run: python floquet.py run configs/inputs/bisb_monolayer_floquet.in
+
+calc          = topology
+
+name          = BiSb-Floquet
+kind          = wannier90
+root          = D:/Floquet/test
+win           = wannier90.win
+hr            = wannier90_hr.dat
+centres       = wannier90_centres.xyz
+num_electrons = 12
+
+polarization  = circular
+hw            = 0.4
+kA            = 0.05
+pmax          = 8
+
+topo_nk       = 9 9
+topo_solver   = sambe
+topo_n_harm   = 8
+topo_pmax     = 8
+topo_emin     = -4.0
+topo_emax     = 1.0
+topo_nE       = 161
+topo_spin     = false

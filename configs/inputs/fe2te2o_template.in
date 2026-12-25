@@ -1,0 +1,56 @@
+# Fe2Te2O monolayer: Floquet QAH with switchable chirality
+# (Nano Lett. 2026, 26, 12171) -- template input file.
+#
+# This file mirrors the paper's workflow: the high-frequency (hw = 12 eV)
+# van Vleck effective Hamiltonian of the elliptically polarized drive, the
+# Chern number / AHC / spin diagnostics, and the chiral edge states of the
+# effective model.  Fill in the Wannier90 outputs of your own VASP run
+# (wannier90.win / _hr.dat / .chk / .eig / .spn) under ./Fe2Te2O.
+#
+# Paper parameters: kA ~ 0.509 A^-1, theta/pi ~ 0.121 (C = +1) and
+# theta/pi ~ 0.621 (C = -1); the phase diagram is theta vs kA.
+#
+# run: python -m floquet_soc run configs/inputs/fe2te2o_template.in
+
+calc          = topology edge scan_topology
+
+name          = Fe2Te2O
+kind          = wannier90
+root          = ./Fe2Te2O
+win           = wannier90.win
+hr            = wannier90_hr.dat
+chk           = wannier90.chk
+eig           = wannier90.eig
+spn           = wannier90.spn
+num_electrons = 112
+
+# elliptically polarized light (paper's A = [Ax cos wt, Ay sin wt])
+polarization  = elliptical
+hw            = 12.0
+kA            = 0.509          # e A0 / hbar, in 1/Angstrom
+theta_deg     = 21.78          # theta/pi = 0.121 -> ellipticity = tan(theta)
+
+topo_nk       = 101 101
+topo_solver   = effective
+topo_n_harm   = 3
+topo_emin     = -0.5
+topo_emax     = 0.5
+topo_nE       = 201
+
+edge_along    = a2
+edge_nk       = 201
+edge_emin     = -0.5
+edge_emax     = 0.5
+edge_nE       = 501
+edge_delta    = 0.002
+edge_solver   = effective
+edge_n_harm   = 3
+
+# Chern-number phase diagram vs the polar angle (Fig. 4e of the paper)
+scan_param    = theta_deg
+scan_from     = 0.0
+scan_to       = 162.0
+scan_n        = 19
+scan_nk       = 61 61
+scan_solver   = effective
+scan_n_harm   = 3

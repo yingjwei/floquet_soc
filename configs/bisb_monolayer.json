@@ -1,0 +1,47 @@
+{
+  "name": "BiSb-monolayer",
+  "kind": "wannier90",
+  "root": "D:/Floquet/test",
+  "files": {
+    "win": "wannier90.win",
+    "hr": "wannier90_hr.dat",
+    "wout": "wannier90.wout",
+    "centres": "wannier90_centres.xyz",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "amn": "wannier90.amn",
+    "mmn": "wannier90.mmn",
+    "wsvec": "wannier90_wsvec.dat",
+    "wsvec_use_ws_distance": false,
+    "u_mat": "wannier90_u.mat",
+    "u_dis_mat": "wannier90_u_dis.mat",
+    "spn": "wannier90.spn"
+  },
+  "spin": {
+    "source": "spn",
+    "file": "wannier90.spn",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "u_mat": "wannier90_u.mat",
+    "u_dis_mat": "wannier90_u_dis.mat"
+  },
+  "num_wann": 26,
+  "band_window": [-2.0, 2.0],
+  "drive": {
+    "hw": 0.2,
+    "gamma": 0.02,
+    "polarization": "circular",
+    "sign": -1
+  },
+  "numerics": {
+    "n_step": 120,
+    "pmax": 5,
+    "m_sp": 32
+  },
+  "system": {
+    "type": "bisb_honeycomb",
+    "inversion": false,
+    "time_reversal": true
+  },
+  "notes": "BiSb buckled honeycomb monolayer, 26 spinor Wannier functions (Bi s+p, Sb s+p+d), mp_grid 12x12x1 shifted (no Gamma). Real u.mat/u_dis.mat supplied."
+}

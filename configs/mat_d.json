@@ -1,0 +1,39 @@
+{
+  "name": "MAT_D",
+  "kind": "wannier90",
+  "root": "D:/VIIN/MAT_D/wannier",
+  "files": {
+    "win": "wannier90.win",
+    "hr": "wannier90_hr.dat",
+    "centres": "wannier90_centres.xyz",
+    "wsvec": "wannier90_wsvec.dat",
+    "wsvec_use_ws_distance": false,
+    "wout": "wannier90.wout",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "amn": "wannier90.amn",
+    "mmn": "wannier90.mmn",
+    "spn": "wannier90.spn"
+  },
+  "num_wann": 104,
+  "num_electrons": 56,
+  "kpath": [["G", [0.0, 0.0, 0.0]],
+            ["X", [0.5, 0.0, 0.0]],
+            ["S", [0.5, 0.5, 0.0]],
+            ["Y", [0.0, 0.5, 0.0]],
+            ["G", [0.0, 0.0, 0.0]]],
+  "nk_seg": 20,
+  "band_window": [-5.0, 2.5],
+  "drive": {
+    "hw": 1.5,
+    "gamma": 1.2566370614359172,
+    "polarization": "circular",
+    "sign": -1
+  },
+  "numerics": {
+    "n_step": 200,
+    "pmax": 5,
+    "m_sp": 16
+  },
+  "notes": "MAT_D monolayer from D:/VIIN/MAT_D/wannier (104 spinor Wannier functions, 56 occupied bands: legacy VBM/CBM = 55/56 0-based). The legacy script floquet_mat_d.py imported load_st() from D:/VIIN/MAT_A/wannier (wrong material's Wannier centres) and wrote the 2*pi-carrying E0; here all inputs come from the MAT_D folder itself. wsvec_use_ws_distance is false to stay on the legacy folded-R convention. Drive.gamma = 2*pi*eta for the legacy phase 2*pi*eta*R_x. Reference: no historic validated output file exists for this script (only console logs); status of any new run is unverified."
+}

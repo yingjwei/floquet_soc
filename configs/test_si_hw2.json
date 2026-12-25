@@ -1,0 +1,77 @@
+{
+  "name": "TestSi",
+  "kind": "wannier90",
+  "root": "../benchmarks_data/Pt",
+  "notes": "Test with working Pt data to verify framework for semiconductor-like behavior.",
+  "files": {
+    "win": "Pt.win",
+    "chk": "Pt.chk",
+    "eig": "Pt.eig",
+    "spn": "Pt.spn"
+  },
+  "num_electrons": 8,
+  "kpath": [
+    [
+      "L",
+      [
+        0.5,
+        0.5,
+        0.5
+      ]
+    ],
+    [
+      "G",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "X",
+      [
+        0.5,
+        0.0,
+        0.5
+      ]
+    ],
+    [
+      "K",
+      [
+        0.375,
+        -0.375,
+        0.0
+      ]
+    ],
+    [
+      "G",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ]
+  ],
+  "nk_seg": 12,
+  "kmesh": {
+    "dk": 0.01,
+    "kind": "auto-2pi-per-A"
+  },
+  "drive": {
+    "polarization": "circular",
+    "hw": 2.0,
+    "gamma": 0.01,
+    "sign": -1
+  },
+  "soc": {
+    "emin": 0.0,
+    "emax": 20.0
+  },
+  "system": {
+    "type": "noncentrosymmetric_soc",
+    "inversion": false,
+    "time_reversal": true
+  },
+  "floquet_sigma": 0.02,
+  "jobs": 4
+}

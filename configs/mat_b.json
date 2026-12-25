@@ -1,0 +1,39 @@
+{
+  "name": "MAT_B",
+  "kind": "wannier90",
+  "root": "C:/Users/15756/Desktop/课题/MAT_B/wannier/MAT_B",
+  "files": {
+    "win": "C:/Users/15756/Desktop/课题/MAT_B/shc/article_data/MAT_B/xy/wannier90.win",
+    "hr": "wannier90_hr.dat",
+    "centres": "wannier90_centres.xyz",
+    "wsvec": "wannier90_wsvec.dat",
+    "wsvec_use_ws_distance": false,
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "amn": "wannier90.amn",
+    "mmn": "wannier90.mmn",
+    "spn": "wannier90.spn"
+  },
+  "num_wann": 488,
+  "num_electrons": 400,
+  "fermi_ev": -2.5904,
+  "kpath": [["G", [0.0, 0.0, 0.0]],
+            ["X", [0.5, 0.0, 0.0]],
+            ["S", [0.5, 0.5, 0.0]],
+            ["Y", [0.0, 0.5, 0.0]],
+            ["G", [0.0, 0.0, 0.0]]],
+  "nk_seg": 20,
+  "band_window": [-4.0, 2.0],
+  "drive": {
+    "hw": 1.5,
+    "gamma": 1.2566370614359172,
+    "polarization": "circular",
+    "sign": -1
+  },
+  "numerics": {
+    "n_step": 200,
+    "pmax": 5,
+    "m_sp": 16
+  },
+  "notes": "MAT_B monolayer (488 spinor Wannier functions, 400 electrons). hr/centres/wsvec from Desktop/课题/MAT_B/wannier/MAT_B; the .win in that folder is missing on this Windows cache, so the identical-cell CECAM/Wannier90 input from Desktop/课题/MAT_B/shc/article_data/MAT_B/xy/wannier90.win is referenced (same 12.9972771 x 10.2513403 x 26.5393015 cell, num_wann=488). wsvec_use_ws_distance is false to stay on the legacy folded-R convention of the historical MAT_B scripts. Drive.gamma = 2*pi*eta with legacy phase 2*pi*eta*R_x (gamma_from_phase_eta). hw = 1.5 eV. Reference: historical output MAT_B_floquet_verdict.png / mat_b_verdict.npz (obsolete: pre-2026-12-24 scripts used the inverted van Vleck commutator, a missing 2*pi in e0, no Wannier-centre phases, and a forced Hermitisation)."
+}

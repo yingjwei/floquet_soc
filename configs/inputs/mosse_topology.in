@@ -1,0 +1,30 @@
+# MoSSe (Janus, 34 spinor Wannier, use_ws_distance): spin-resolved topology
+# on a real noncentrosymmetric material with a full spin operator.
+#
+# Nonmagnetic + time-reversal symmetric, so the Chern and spin Chern
+# numbers vanish; the spin Hall conductivity sigma_S_xy(E) (e/2pi units)
+# is finite -- the TMD spin-Hall signature.  This is the same spin-current
+# operator {v_x, s_z}/4 machinery the V2SSeO altermagnet paper uses.
+#
+# run: python -m floquet_soc run configs/inputs/mosse_topology.in
+
+calc          = topology
+
+name          = MoSSe
+kind          = wannier90
+root          = ../../../MoSSe
+win           = wannier90.win
+hr            = wannier90_hr.dat
+chk           = wannier90.chk
+eig           = wannier90.eig
+spn           = wannier90.spn
+centres       = wannier90_centres.xyz
+wsvec         = wannier90_wsvec.dat
+use_ws_distance = true
+num_electrons = 26
+
+topo_nk       = 41 41
+topo_solver   = static
+topo_emin     = -0.5
+topo_emax     = 0.5
+topo_nE       = 101

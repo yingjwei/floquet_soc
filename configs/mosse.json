@@ -1,0 +1,113 @@
+{
+  "name": "MoSSe",
+  "kind": "wannier90",
+  "root": "../../MoSSe",
+  "files": {
+    "win": "wannier90.win",
+    "wout": "wannier90.wout",
+    "hr": "wannier90_hr.dat",
+    "centres": "wannier90_centres.xyz",
+    "spn": "wannier90.spn",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "amn": "wannier90.amn",
+    "mmn": "wannier90.mmn",
+    "wsvec": "wannier90_wsvec.dat",
+    "poscar": "POSCAR"
+  },
+  "num_electrons": 26,
+  "spin": {
+    "source": "spn",
+    "file": "wannier90.spn",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "notes": "VASP LWRITE_SPN formatted .spn (64 bands x 225 k), rotated to the 34 Wannier spinor functions with wannier90.chk/.eig."
+  },
+  "kpath": [
+    [
+      "Γ",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "M",
+      [
+        0.5,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "K",
+      [
+        0.3333333333333333,
+        0.3333333333333333,
+        0.0
+      ]
+    ],
+    [
+      "Γ",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ]
+  ],
+  "nk_seg": 30,
+  "band_window": [
+    -4.0,
+    3.0
+  ],
+  "drive": {
+    "hw": 0.4,
+    "gamma": 0.02,
+    "polarization": "circular"
+  },
+  "numerics": {
+    "n_step": 150,
+    "pmax": 3,
+    "m_sp": 16
+  },
+  "system": {
+    "type": "noncentrosymmetric_soc",
+    "inversion": false,
+    "time_reversal": true
+  },
+  "notes": "Janus MoSSe monolayer SOC Wannier90 run. v0.1.6-rc1 core (WS set + use_ws_distance/wsvec patch). 34 spinor Wannier functions, 64 bands, 15x15x1 mesh, 26 occupied spinor bands. wannier90.win archived (projections: Se/S sp3 + Mo sp3d5; spinors=true; dis_win=[-63.36,10.21], dis_froz=[-6.07,1.93]). wannier90.wout and independent DFT path bands (BAND.dat/KLABELS, OUTCAR/PROCAR) are still missing -> WARN only. | nocc=26: largest-n true gap of wannier90.eig whose VBM and CBM both lie inside dis_froz=[-6.07,1.93]; gap=1.4739 eV, VBM=-2.4519, CBM=-0.9780. Cross-checked by the Wannier model (same gap to 1e-5 eV). WARN: no OUTCAR occupations.",
+  "spin_inplane_ratio": 0.05,
+  "scan": {
+    "hw": [
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7
+    ],
+    "gamma": [
+      0.0,
+      0.02,
+      0.04,
+      0.06,
+      0.08,
+      0.1
+    ],
+    "kpt": [
+      [
+        0.3333333333333333,
+        0.3333333333333333,
+        0.0
+      ]
+    ],
+    "n_step": 150,
+    "m_sp": 20,
+    "window": [
+      -2.0,
+      2.0
+    ]
+  },
+  "floquet_sigma": 0.015
+}

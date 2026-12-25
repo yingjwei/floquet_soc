@@ -1,0 +1,107 @@
+{
+  "name": "MoS2-1Tp",
+  "kind": "wannier90",
+  "root": "../thirdparty/MoS2-1Tp",
+  "files": {
+    "win": "wannier90.win",
+    "hr": "wannier90_hr.dat",
+    "wout": "wannier90.wout",
+    "poscar": "POSCAR"
+  },
+  "num_electrons": 28,
+  "nk_seg": 40,
+  "kpath": [
+    [
+      "Γ",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "X",
+      [
+        0.5,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "M",
+      [
+        0.5,
+        0.5,
+        0.0
+      ]
+    ],
+    [
+      "Y",
+      [
+        0.0,
+        0.5,
+        0.0
+      ]
+    ],
+    [
+      "Γ",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ]
+  ],
+  "band_window": [
+    -5.6,
+    -2.2
+  ],
+  "drive": {
+    "hw": 0.4,
+    "gamma": 0.02,
+    "polarization": "circular",
+    "sign": -1
+  },
+  "numerics": {
+    "n_step": 120,
+    "pmax": 5,
+    "m_sp": 20
+  },
+  "scan": {
+    "hw": [
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6
+    ],
+    "gamma": [
+      0.0,
+      0.02,
+      0.04,
+      0.06,
+      0.08,
+      0.1
+    ],
+    "kpt": [
+      [
+        0.275,
+        -0.138,
+        0.0
+      ]
+    ],
+    "n_step": 120,
+    "m_sp": 20,
+    "window": [
+      -2.0,
+      2.0
+    ]
+  },
+  "system": {
+    "type": "qsh_1tp_mos2",
+    "inversion": false,
+    "time_reversal": true
+  },
+  "notes": "Third-party validation system: WannierTools examples/MoS2-1Tp (1T'-MoS2 monolayer, distorted octahedral 1x1 cell with 2 f.u.). 48 spinor Wannier functions (Mo s+d + S p, spinors=.true.), 144 DFT bands, mp_grid 8x4x1. Reference numbers from the shipped wt.in: NumOccupied=28, E_FERMI=-3.60 eV. Our static H(k) gives a 0.0503 eV gap between bands 28 and 29 at -3.611/-3.561 eV, i.e. it reproduces the WannierTools Fermi level without any tuning -- an independent check of the hr.dat reader. No wannier90.spn / .chk / .eig ship with this example, so spin observables fall back to the tau-based operator (mean|S| is NOT quantitative here; the quasienergy spectrum is). POSCAR title line says 'WSe2' but the species block is Mo 2 / S 4 -- title is a leftover typo in the upstream example.",
+  "floquet_sigma": 0.015
+}

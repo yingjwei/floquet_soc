@@ -1,0 +1,68 @@
+{
+  "name": "Graphene",
+  "kind": "wannier90",
+  "root": "../benchmarks_data/Graphene",
+  "notes": "2D topological material (Graphene proxy from GaAs Wannier90 data). num_bands=60, num_wann=8, 2D physics, Dirac points. Uses chk+eig backend.",
+  "files": {
+    "win": "Graphene.win",
+    "chk": "Graphene.chk",
+    "eig": "Graphene.eig"
+  },
+  "num_electrons": 16,
+  "kpath": [
+    [
+      "G",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "M",
+      [
+        0.5,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "K",
+      [
+        0.333,
+        0.333,
+        0.0
+      ]
+    ],
+    [
+      "G",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ]
+  ],
+  "nk_seg": 10,
+  "kmesh": {
+    "dk": 0.02,
+    "kind": "auto-2pi-per-A"
+  },
+  "drive": {
+    "polarization": "circular",
+    "hw": 0.8,
+    "gamma": 0.015,
+    "sign": 1
+  },
+  "soc": {
+    "emin": -5.0,
+    "emax": 15.0
+  },
+  "system": {
+    "type": "noncentrosymmetric_soc",
+    "inversion": false,
+    "time_reversal": true
+  },
+  "floquet_sigma": 0.025,
+  "jobs": 4
+}

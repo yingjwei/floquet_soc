@@ -1,0 +1,46 @@
+{
+  "name": "MAT_A",
+  "kind": "wannier90",
+  "root": "D:/VIIN/MAT_A/wannier",
+  "files": {
+    "win": "wannier90.win",
+    "hr": "wannier90_hr.dat",
+    "centres": "wannier90_centres.xyz",
+    "wsvec": "wannier90_wsvec.dat",
+    "wsvec_use_ws_distance": false,
+    "spn": "wannier90.spn",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig"
+  },
+  "num_wann": 156,
+  "num_electrons": 112,
+  "fermi_ev": -2.2944,
+  "spin": {
+    "source": "spn",
+    "file": "wannier90.spn",
+    "chk": "wannier90.chk",
+    "eig": "wannier90.eig",
+    "notes": "156 spinor WFs from a 6x6x1 Wannier90 run; interleaved spin order; spn is the VASP LWRITE_SPN file"
+  },
+  "kpath": [
+    ["G", [0.0, 0.0, 0.0]],
+    ["X", [0.5, 0.0, 0.0]],
+    ["S", [0.5, 0.5, 0.0]],
+    ["Y", [0.0, 0.5, 0.0]],
+    ["G", [0.0, 0.0, 0.0]]
+  ],
+  "nk_seg": 20,
+  "band_window": [-3.4, 0.4],
+  "drive": {
+    "hw": 1.5,
+    "gamma": 0.0,
+    "polarization": "circular",
+    "sign": 1
+  },
+  "numerics": {
+    "n_step": 400,
+    "pmax": 8,
+    "m_sp": 16
+  },
+  "notes": "MAT_A (MAT_A) monolayer, 156 spinor Wannier functions, 112 occupied bands, static Wannier gap 87.66 meV at Y=(0,0.492,0). hr.dat from 6x6x1 Wannier90 (coarse); Wannier zero shifted +2.2944 eV to the DFT Fermi level. wsvec_use_ws_distance=false matches the historical MAT_A scripts (difference in gap at Y < 0.05 meV)."
+}

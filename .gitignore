@@ -1,0 +1,61 @@
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+*.orig
+
+# generated model cache (large, regenerable; excluded from the frozen snapshot)
+outputs/_cache/
+
+# test-run artifacts (regenerable; they must never be mixed into release outputs,
+# see RELEASE_NOTES_v0.1.1-rc1.md)
+outputs/_tests*/
+
+# test scratch directories written by the suite itself
+tests/_tmp*/
+tests/_tmp_dftspin/
+tests/_tmp_prov/
+
+# local review / run logs
+.review_*
+*.review.log
+
+# OS / editor clutter
+Thumbs.db
+.DS_Store
+# generated outputs must never live in the code tree
+outputs/
+runs/
+tmp*/
+outputs_smoke/
+figures/
+figures_review/
+_smoke*/
+
+# local tool state
+.workbuddy/
+.windsurf/
+.vscode/
+*.lnk
+
+# upstream data checkouts made by tools/fetch_wannier_data.py (blobless clones;
+# the vendored, required files live in benchmarks_data/<Material>/ and
+# benchmarks_data/materials/ and ARE tracked -- see benchmarks_data/Pt/README.md)
+benchmarks_data/_upstream/
+
+# upstream repository checkouts that landed in the tree by hand (a full
+# wannier90 clone is ~1.5 GB; never commit it, re-fetch instead)
+wannier90-test/
+
+# local audit / probe scratch (ad-hoc scripts and their JSON dumps)
+_gh_probe/
+debt_report.json
+debt_report.md
+github_structure_test_report.json
+test_github_structure*.py
+
+# agent maintenance prompts left at the root
+AGI_*_PROMPT.md
