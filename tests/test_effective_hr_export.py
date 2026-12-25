@@ -137,12 +137,16 @@ def _write_toy_files(tmp_path):
 
 
 def _independent_parse_hr(path):
-    """Minimal standalone parser for the Wannier90 _hr.dat dialect we write.
+    """Minimal standalone parser for the 7-column Wannier90 _hr.dat dialect.
 
-    Deliberately does NOT use floquet_soc.core.wannier.read_hr.
+    Deliberately does NOT use floquet_soc.core.wannier.read_hr.  Layout:
+    comment line, num_wann, nrpts, nrpts degeneracies (15 per line), then
+    ``R1 R2 R3 m n Re Im`` for every matrix element (WannierTools readHmnR
+    reads seven values per line).
     """
-    lines = [ln.strip() for ln in open(path, encoding="utf-8")
-             if ln.strip() and not ln.strip().startswith("#")]
+    lines = [ln.strip() for ln in open(path, encoding="utf-8") if ln.strip()]
+    while lines and not lines[0].split()[0].lstrip("-").isdigit():
+        lines.pop(0)
     nw, nrpts = int(lines[0]), int(lines[1])
     idx = 2
     deg = []
@@ -153,17 +157,18 @@ def _independent_parse_hr(path):
     R = np.zeros((nrpts, 3), int)
     H = np.zeros((nrpts, nw, nw), complex)
     for ir in range(nrpts):
-        p = lines[idx].split()
-        assert len(p) == 3, f"bad R header line: {lines[idx]!r}"
-        R[ir] = [int(x) for x in p]
-        idx += 1
         seen = 0
         while seen < nw * nw:
             q = lines[idx].split()
             idx += 1
-            assert len(q) == 4, f"bad matrix line: {q!r}"
-            m, n = int(q[0]) - 1, int(q[1]) - 1
-            H[ir, m, n] = complex(float(q[2]), float(q[3]))
+            assert len(q) == 7, f"bad matrix line: {q!r}"
+            r = [int(q[0]), int(q[1]), int(q[2])]
+            if seen == 0:
+                R[ir] = r
+            else:
+                assert list(R[ir]) == r, "R index changed inside block"
+            m, n = int(q[3]) - 1, int(q[4]) - 1
+            H[ir, m, n] = complex(float(q[5]), float(q[6]))
             seen += 1
     assert idx == len(lines), "extra lines after hr blocks"
     return nw, nrpts, deg, R, H
@@ -304,3 +309,46 @@ class TestDressedExportEndToEnd:
         with pytest.raises(Exception):
             run_export(str(cfg_path), str(outdir), pmax=2, do_quasi=False)
         assert (outdir / "old.txt").read_text() == "keep me"
+
+
+def test_write_hr_uses_unix_line_endings(tmp_path):
+    """Linux WannierTools parses wt.in/hr with list-directed Fortran input;
+    a stray CR breaks it (forrtl: severe (64): input conversion error), so
+    write_hr must emit LF only on every platform."""
+    R = np.array([[0, 0, 0], [1, 0, 0]])
+    H = np.zeros((2, 2, 2), complex)
+    H[0] = np.eye(2)
+    H[1] = np.eye(2)
+    p = tmp_path / "hr.dat"
+    write_hr(str(p), 2, R, [1, 1], H, decimals=6)
+    raw = p.read_bytes()
+    assert b"\r" not in raw
+    # comment + num_wann + nrpts + ndegen(1 line) + 2 R x 2 x 2 elements
+    assert raw.count(b"\n") == 3 + 1 + 8
+
+
+def test_wt_in_projectors_are_per_atom():
+    """WannierTools reads PROJECTORS per atom and, with SOC=1, requires
+    sum(nprojs) == num_wann/2; VW2N3 is 6 N (4) + 2 V (9) + 4 W (9) = 78."""
+    import importlib.util
+    from pathlib import Path
+    tool = (Path(__file__).resolve().parents[1] / "tools"
+            / "wvn_export_effective.py")
+    spec = importlib.util.spec_from_file_location("wvn_export_effective",
+                                                  tool)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    class _M:
+        lattice = np.diag([5.2808417, 5.7631016, 28.7424978])
+
+    atoms = ([("N", [0.0, 0.0, 0.0])] * 6 + [("V", [0.0, 0.0, 0.0])] * 2
+             + [("W", [0.0, 0.0, 0.0])] * 4)
+    block = mod.atom_block(_M(), atoms)
+    i = block.index("PROJECTORS")
+    counts = [int(x) for x in block[i + 1].split()]
+    assert len(counts) == 12 == len(atoms)
+    assert sum(counts) == 78
+    assert len(block) - i - 2 == 12
+    text = "\n".join(block)
+    assert "PROJECTORS\n 4 4 4 4 4 4 9 9 9 9 9 9\n" in text

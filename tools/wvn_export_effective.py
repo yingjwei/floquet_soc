@@ -98,20 +98,23 @@ def read_atoms(win_path):
 
 
 def atom_block(model, atoms):
-    """ATOM_POSITIONS / PROJECTORS body for a WannierTools wt.in."""
+    """ATOM_POSITIONS / PROJECTORS body for a WannierTools wt.in.
+
+    WannierTools reads ``PROJECTORS`` per atom (one entry per row of
+    ``ATOM_POSITIONS``, same order), and with ``SOC = 1`` checks
+    ``sum(nprojs) == num_wann / 2``.  For VW2N3 that is 6x4 (N) + 2x9 (V)
+    + 4x9 (W) = 78 orbitals -> 156 spinor Wannier functions.
+    """
     lat = np.asarray(model.lattice, float)
     frac = (np.asarray([a[1] for a in atoms], float) @ np.linalg.inv(lat)) % 1.0
     out = ["ATOM_POSITIONS", " %d" % len(atoms), "Direct"]
     for (sym, _), f in zip(atoms, frac):
         out.append(" %-3s %10.6f %10.6f %10.6f" % (sym, f[0], f[1], f[2]))
-    species = []
-    for sym, _ in atoms:
-        if sym not in species:
-            species.append(sym)
     out.append("PROJECTORS")
-    out.append(" " + " ".join(str(len(ORBITALS[s].split())) for s in species))
-    for s in species:
-        out.append("%s %s" % (s, ORBITALS[s]))
+    out.append(" " + " ".join(
+        str(len(ORBITALS[sym].split())) for sym, _ in atoms))
+    for sym, _ in atoms:
+        out.append("%s %s" % (sym, ORBITALS[sym]))
     return out
 
 
@@ -286,10 +289,12 @@ def run_point(model, cfg, atoms, hw, af, outroot, decimals, max_bytes):
     for fn in ("wannier90.win", "wannier90_centres.xyz"):
         shutil.copyfile(os.path.join(cfg["root"], fn),
                         os.path.join(out, fn))
-    with open(os.path.join(out, "wt.in"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out, "wt.in"), "w", encoding="utf-8",
+              newline="\n") as f:
         f.write(wt_in_text(model, cfg, atoms, "wannier90_hr.dat", slab=False,
                            hw=hw, af=af))
-    with open(os.path.join(out, "wt_slab", "wt.in"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out, "wt_slab", "wt.in"), "w", encoding="utf-8",
+              newline="\n") as f:
         f.write(wt_in_text(model, cfg, atoms, "../wannier90_hr.dat",
                            slab=True, hw=hw, af=af))
 
@@ -311,7 +316,8 @@ def run_point(model, cfg, atoms, hw, af, outroot, decimals, max_bytes):
         gap_indirect_meV=float((cmin - vmax) * 1000),
         gap_grid="%dx%d" % (ng, ng),
     )
-    with open(os.path.join(out, "validation.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out, "validation.json"), "w", encoding="utf-8",
+              newline="\n") as f:
         json.dump(val, f, indent=2)
 
     info = dict(
@@ -333,7 +339,8 @@ def run_point(model, cfg, atoms, hw, af, outroot, decimals, max_bytes):
     )
     info["files"]["effective_hr.npz"] = sha256(
         os.path.join(out, "effective_hr.npz"))
-    with open(os.path.join(out, "input.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out, "input.json"), "w", encoding="utf-8",
+              newline="\n") as f:
         json.dump(info, f, indent=2)
 
     print("[%s] %s  dmat %.2e dspec %.2e dherm %.2e anti %.2e  "

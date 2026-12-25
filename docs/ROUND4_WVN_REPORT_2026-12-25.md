@@ -233,7 +233,7 @@ $PY tools/wvn_plot_chern.py
 | `hw8.00_AF0.390/` | 8.0 | 0.39 | 0.328 | 31.2 | +1 | 13.57 meV（21×21） | −178.3 meV |
 | `hw1.50_AF0.200/` | 1.5 | 0.20 | 0.168 | 3.0 | +2 | 6.24 meV（21×21） | −348.9 meV |
 
-每点目录：`wannier90_hr.dat`（169 个 R 点 = [−6..6]²×{0}，`ndegen=1`，15 位小数，156×156，308 MB）、`effective_hr.npz`（同数组二进制，66 MB）、`wannier90.win` / `wannier90_centres.xyz`（源文件副本）、`wt.in`（WannierTools 体态：BulkBand + Wanniercenter + BerryCurvature）、`wt_slab/wt.in`（SlabBand 条带：`SURFACE 1 0 0 / 0 0 1 / 0 1 0`，沿 a1 周期、沿 a2 开边界、NSLAB = 10）、`validation.json`、`input.json`。总说明见 `export/README.md`、加载示例 `export/example_load.py`。
+每点目录：`wannier90_hr.dat`（169 个 R 点 = [−6..6]²×{0}，`ndegen=1`，15 位小数，156×156，290 MB，LF 行尾）、`effective_hr.npz`（同数组二进制，63 MB）、`wannier90.win` / `wannier90_centres.xyz`（源文件副本）、`wt.in`（WannierTools 体态：BulkBand + Wanniercenter + BerryCurvature）、`wt_slab/wt.in`（SlabBand 条带：`SURFACE 1 0 0 / 0 0 1 / 0 1 0`，沿 a1 周期、沿 a2 开边界、NSLAB = 10）、`validation.json`、`input.json`。总说明见 `export/README.md`、加载示例 `export/example_load.py`。
 
 回读验证（`read_hr` 独立解析 `wannier90_hr.dat`，29 个 k 点与内存 `cached_van_vleck_hamiltonian` 对照）：
 
@@ -246,3 +246,22 @@ $PY tools/wvn_plot_chern.py
 $PY tools/wvn_export_effective.py --points 8.0:0.39,1.5:0.20
 $PY tools/wvn_global_gap.py --nk 21 --jobs 4
 ```
+
+### 7.3 在 Linux 集群上运行 WannierTools 的输入修正（2026-12-25 补）
+
+首次在集群（CentOS 7 + Intel 2018 编译的 `wt.x`）运行体态 `wt.in` 时报
+`forrtl: severe (64): input conversion error, unit 1001, file .../wt.in`。原因有两条，均与物理无关，已修：
+
+1. **行尾**：导出时在 Windows 文本模式写出 CRLF，Intel Fortran 在 Linux 上做 namelist / 列表定向读时把 `\r`
+   并入数值字段，读到 `NSLAB = 10` 即崩溃。`write_hr`（`floquet_soc/core/wannier.py`）与
+   `wvn_export_effective.py` 现在统一 `newline="\n"`，导出的 `wt.in`、`wt_slab/wt.in`、`wannier90_hr.dat`
+   全部为 LF；已重写两个导出点的文件（`wannier90_hr.dat` 290.2 MB、行数 4,112,799，内容不变仅去 CR）。
+2. **PROJECTORS 卡片按原子而非按元素种类**：WannierTools 对 `ATOM_POSITIONS` 的每一行原子读一项投影数，
+   且 SOC=1 时检查 `sum(nprojs) == num_wann/2`。旧模板写成元素种类数 `4 9 9`（=22，会 `stop`）；
+   正确为 6 个 N(4) + 2 个 V(9) + 4 个 W(9) = 78 轨道 ×2 自旋 = 156，即
+   ` 4 4 4 4 4 4 9 9 9 9 9 9` + 12 行逐原子轨道名。
+
+回归测试：`tests/test_effective_hr_export.py` 新增 `test_write_hr_uses_unix_line_endings` 与
+`test_wt_in_projectors_are_per_atom`（6 passed）。本地 Windows 版 `wt.x` 对修正后的体态与条带 `wt.in`
+（截断 hr 冒烟）均能正确读入 `PROJECTORS`（12 项、和 78）、`WANNIER_CENTERS`、`SURFACE` 并进入能带计算。
+桌面 zip 已重打包（248.7 MB，`testzip` 通过，全部文本为 LF）。

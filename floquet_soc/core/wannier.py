@@ -286,11 +286,15 @@ def read_hr(path: str) -> dict:
 
 def write_hr(path: str, num_wann: int, Rlist, ndegen, H,
              decimals: int = 12) -> str:
-    """Write a Wannier90 ``_hr.dat`` (dialect a: R header + nw*nw lines).
+    """Write a Wannier90 ``_hr.dat`` in the native 7-column format.
 
     Used to export derived real-space Hamiltonians (photon-resolved ``H_p(R)``
-    or the light-dressed effective Hamiltonian) in a format any Wannier90 /
-    tight-binding downstream code can read directly.
+    or the light-dressed effective Hamiltonian) in the format Wannier90 and
+    WannierTools read: a leading comment line, ``num_wann``, ``nrpts``,
+    ``nrpts`` degeneracies (15 per line), then one line
+    ``R1 R2 R3 m n Re Im`` per matrix element.  (An older dialect that put
+    ``R1 R2 R3`` on its own line is rejected by WannierTools' ``readHmnR``,
+    which reads seven values per line; ``read_hr`` still accepts both.)
 
     ``H`` has shape ``(nrpts, num_wann, num_wann)``; ``ndegen`` has length
     ``nrpts`` (pass ones for an already-weighted/expanded representation).
@@ -312,16 +316,18 @@ def write_hr(path: str, num_wann: int, Rlist, ndegen, H,
     if len(ndegen) != nrpts:
         raise WannierInputError(
             f"write_hr: ndegen length {len(ndegen)} != nrpts {nrpts}")
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(" written by floquet_soc.write_hr\n")
         f.write(f"{num_wann}\n{nrpts}\n")
         for i in range(0, nrpts, 15):
             f.write(" ".join(str(int(x)) for x in ndegen[i:i + 15]) + "\n")
         for ir in range(nrpts):
-            f.write(f"  {Rlist[ir, 0]:4d}{Rlist[ir, 1]:4d}{Rlist[ir, 2]:4d}\n")
+            r1, r2, r3 = (int(x) for x in Rlist[ir])
             for m in range(num_wann):
                 for n in range(num_wann):
                     v = H[ir, m, n]
-                    f.write(f"    {m + 1:4d}{n + 1:4d}"
+                    f.write(f"{r1:5d}{r2:5d}{r3:5d}"
+                            f"{m + 1:5d}{n + 1:5d}"
                             f"  {vfmt.format(v.real)}  "
                             f"{vfmt.format(v.imag)}\n")
     return path
