@@ -291,3 +291,17 @@ B-01/B-02、NA-01 全部保持原 token。新增功能没有“修复”旧材�
 | `wt.in` 下游 | NOT_VALIDATED（WannierTools 未安装） | 同上 |
 | 第二轮旧图恢复 | 完成（Sz 彩图 / 2×3 Fig3 / 风格对比三联图） | `outputs/BiSb/round2_2026-12-25/figs/` |
 
+
+## 2026-12-25 第三轮（Wannier90→有效模型→WannierTools 全流程、C=1→2 机制、分级策略）
+
+| 项目 | 状态 | 证据/来源 |
+|---|---|---|
+| WannierTools 下游 `wt.in` | **VALIDATED**：WT `wt.x`（gfortran 16.2.0 + OpenBLAS 0.3.34，sha256 `d6e807ce…f6f`）实际运行 6 个任务（A_F=0/0.56/0.60 × bulk+slab）全部 returncode=0，总 447.3 s | `outputs/BiSb/round3_2026-12-25/wt_runs.json` |
+| WT vs Python 能带 | PASS：K–M–Γ–K 183 点最大差 1.6–3.8 neV；WT 输出相对 E_F（偏移 = −E_F = 1.56970 eV） | `comparison_summary.json` |
+| WT WCC / FHS Chern | PASS：WT WCC 漂移 −0.989 / −2.000 ⇒ C = 0 / +1 / +2（A_F=0/0.56/0.60）；FHS 同值 | 同上；`docs/ROUND3_REPORT_2026-12-25.md` §1.2 |
+| WT vs Python Berry 曲率 | PASS：61×61 网格逐点相关 1.00000，相对 L2 4.7e−5–1.3e−4（补 Wannier 中心 τ 项后重合）；原始积分 0.494/1.932 为欠采样值，两者相同 | 同上 |
+| 边缘态（WT 30 层 slab） | BS 侧 |E−E_F|<0.05 eV 态数 27/71/52（权重>0.5），TS 侧无；A_F=0 有非拓扑表面态（净穿越 0） | `AF*_right/wt_slab/slabek.dat`、`comparison.json` |
+| C=1→2 机制 | 闭合点 A_F*=0.587222，k*=(0.98007,0.02838)；带 10/11 自旋极化 ⟨S_z⟩ 翻转（轨道字符不变）；Ω_z(k*)·Δ²≈±0.8 eV²Å² 反号，|Ω|∝Δ^{−1.96}；两口袋各 +1/2 ⇒ ΔC=+1 | `mechanism/closure.json`、`mechanism.json`、`characters_vs_af.csv` |
+| 分级计算策略 | 已实现 `floquet_soc/workflows/tiered.py`（fast 15 / standard 31 / candidate 61+FHS / critical Nelder–Mead / exact Sambe+演化），5 项测试通过；临界点 31 网格 19.7 meV→61 网格 13.8 meV→critical 9.3 µeV | `tiers.json`、`tests/test_tiered.py` |
+| C(A_F) 121 网格复核 | 61 网格在 A_F=0.50 给 −1（max plaquette 129°）、0.54 给 0 而 121 网格给 −1（167°，未收敛）；0.55–0.58 +1、0.59–0.62 +2 经 121 网格复核；0.50–0.53 为 −1 | `tiers_step_highres.json`、`tiers_step_highres2.json` |
+| 第三轮图与报告 | 5 张 PNG 图 + 报告（文献复现/软件数值正确性/有效模型物理适用性分别评价） | `outputs/BiSb/round3_2026-12-25/figs/`、`docs/ROUND3_REPORT_2026-12-25.md` |
