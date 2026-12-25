@@ -270,38 +270,33 @@ def main(argv=None):
         w.writeheader()
         w.writerows(full_rows)
 
-    # critical A_F: local minima of the refined full-BZ gap below 20 meV,
-    # refined continuously in (A_F, kx, ky)
+    # critical A_F: local minima of the refined full-BZ gap below 20 meV.
+    # The k minimum is already continuous at each A_F (Nelder-Mead); the A_F
+    # position of the minimum is obtained by a 3-point parabolic interpolation
+    # of the refined gap on the A_F grid (no extra Hamiltonian builds).
     critical = []
     for hand, sign in (("right", +1), ("left", -1)):
-        rr = [r for r in full_rows if r["hand"] == hand]
+        rr = sorted([r for r in full_rows if r["hand"] == hand],
+                    key=lambda z: z["AF"])
+        afs = np.array([r["AF"] for r in rr])
+        gs = np.array([r["refined_min_gap_ev"] for r in rr])
         for i in range(1, len(rr) - 1):
-            g, gp, gn = (rr[i]["refined_min_gap_ev"],
-                         rr[i - 1]["refined_min_gap_ev"],
-                         rr[i + 1]["refined_min_gap_ev"])
-            if g <= gp and g <= gn and g < 0.02:
-                af0 = rr[i]["AF"]
-                k0 = rr[i]["k_refined"]
-
-                def obj(z):
-                    af, kx, ky = z
-                    dr = drive(float(af), sign)
-                    H = cached_van_vleck_hamiltonian(model, dr, nq=nq,
-                                                     n_step=nstep)
-                    ev = np.linalg.eigvalsh(H(np.array([kx, ky, 0.0])))
-                    return float(ev[nocc] - ev[nocc - 1])
-
-                res = minimize(obj, [af0, k0[0], k0[1]], method="Nelder-Mead",
-                               options=dict(xatol=1e-4, fatol=1e-7,
-                                            maxiter=120))
+            if gs[i] <= gs[i - 1] and gs[i] <= gs[i + 1] and gs[i] < 0.02:
+                denom = gs[i - 1] - 2.0 * gs[i] + gs[i + 1]
+                d = (0.5 * (gs[i - 1] - gs[i + 1]) / denom
+                     if denom > 0 else 0.0)
+                d = float(np.clip(d, -0.5, 0.5))
+                daf = float(afs[1] - afs[0])
+                afc = float(afs[i] + d * daf)
+                gc = float(gs[i] - 0.25 * (gs[i - 1] - gs[i + 1]) * d)
                 critical.append(dict(
-                    hand=hand, AF=float(res.x[0]),
-                    gap_ev=float(res.fun),
-                    k=[float(res.x[1]), float(res.x[2]), 0.0],
-                    kfold=[float(res.x[1] % 1.0), float(res.x[2] % 1.0),
-                           0.0],
-                    e_peak_v_per_nm=float(10 * hw * res.x[0]),
-                    from_grid_af=af0))
+                    hand=hand, AF=afc, gap_ev=gc,
+                    k=[float(v) for v in rr[i]["k_refined"]],
+                    kfold=[float(rr[i]["k_refined"][0] % 1.0),
+                           float(rr[i]["k_refined"][1] % 1.0), 0.0],
+                    e_peak_v_per_nm=float(10 * hw * afc),
+                    grid_af=float(afs[i]),
+                    grid_gap_ev=float(gs[i])))
 
     # Chern numbers at A_F=0.6 and 0.5, convergence in nk and nq
     chern_res, nq_res = {}, {}
