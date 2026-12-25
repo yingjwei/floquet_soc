@@ -27,6 +27,23 @@ tar -xzf worktree_backup_2026-12-25.tar.gz
 
 No external service, database or data file was modified.
 
+### Commit series
+
+Changes are committed in six phase-scoped commits on top of `public-release-baseline`:
+
+```
+4af6936 P0-1: public packaging, Linux portability and repository cleanup
+9f5757b P0-2: physics core validation and single-source drive parameters
+c61ccd8 P0-3: streaming FHS, topology admission split and WannierTools generator
+6e88f3f P1-1: performance guards, BLAS thread control and benchmark suite
+5a8ee6a P1-2: unified CLI, public example and in-package plotting style
+1ab693e P1-3: public documentation, CI matrix and release audit
+```
+
+Post-commit total vs. baseline: 186 files changed (21 added, 62 modified,
+103 deleted), +6074 / −15770 lines. The full test suite and hygiene scan were
+re-run on the committed tree with the same results as section 3.
+
 ## 2. Item-by-item source audit
 
 Status values: **done** = implemented and covered by tests; **partial** =
