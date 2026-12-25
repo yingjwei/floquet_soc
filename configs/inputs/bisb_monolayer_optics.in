@@ -1,0 +1,38 @@
+# BiSb monolayer: nonlinear optical response (Python port of mNOSP_NLOSimulPack)
+# calc = mnosp  ->  shift / injection current, SHG, optical spin torque
+#
+# The Fermi level is DERIVED from ne_per_cell by find_fermi_level on the
+# Wannier-interpolated bands (the mesh includes Gamma).  Never assume E_F = 0:
+# this VASP calculation has E_F ~ -1.4 eV and a 0.38 eV direct gap at Gamma.
+#
+# Run:
+#   python floquet.py run configs/inputs/bisb_monolayer_optics.in \
+#       --outdir outputs/BiSb_optics
+
+calc          = mnosp
+
+name          = BiSb-optics
+kind          = wannier90
+root          = D:/Floquet/test
+win           = wannier90.win
+hr            = wannier90_hr.dat
+centres       = wannier90_centres.xyz
+num_electrons = 12
+
+# optics block
+opt_nk        = 5 5
+opt_eta       = 0.05
+opt_hv_min    = 0.1
+opt_hv_max    = 3.0
+opt_n_hv      = 30
+opt_ne        = 12
+opt_solver    = static
+
+# To compute the response of the light-dressed bands instead, set:
+# opt_solver    = van_vleck
+# opt_n_harm    = 1        # van Vleck photon harmonics (nq)
+# opt_n_step    = 120      # time quadrature points
+# and add a drive block, e.g.
+# polarization  = circular
+# hw            = 8.0
+# kA            = 0.05

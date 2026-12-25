@@ -1,0 +1,20 @@
+# BiSb buckled honeycomb monolayer: static topology check
+# Uses the 26-spinor-function Wannier model from D:/Floquet/test
+# Run: python floquet.py run configs/inputs/bisb_monolayer_topology.in
+
+calc          = topology
+
+name          = BiSb-monolayer
+kind          = wannier90
+root          = D:/Floquet/test
+win           = wannier90.win
+hr            = wannier90_hr.dat
+centres       = wannier90_centres.xyz
+num_electrons = 12
+
+topo_nk       = 61 61
+topo_solver   = static
+topo_emin     = -4.0
+topo_emax     = 1.0
+topo_nE       = 251
+topo_spin     = false

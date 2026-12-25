@@ -32,7 +32,7 @@ from ..observables.spin_texture import spin_texture
 
 
 def _default_cfg():
-    from ..cli import load_config
+    from ..core.model_factory import load_config
     return load_config(os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))), "configs", "pt.json"))
@@ -65,7 +65,7 @@ def run(cfg=None, outdir=None):
     if cfg is None:
         cfg = _default_cfg()
     rep = ValidationReport("Benchmark 7: fcc Pt (spinor SOC, chk+eig input)")
-    from ..cli import build_model
+    from ..core.model_factory import build_model
     model = build_model(cfg)
     win_src = str(model.win.get("source", "wannier90.win"))
     rep.add("pt_model_source", PASS,
@@ -153,7 +153,7 @@ def run(cfg=None, outdir=None):
     from ..observables.spin_plot import plane_kpts
     kplane = cfg.get("kplane")
     if "dk" in km or "n" not in km:
-        from ..cli import resolve_kmesh
+        from ..observables.spin_plot import resolve_kmesh
         n_km, kmax_km = resolve_kmesh(cfg, "kmesh", default_n=25,
                                       default_kmax=0.55)
         kk = plane_kpts(kplane, n_km, kmax_km)

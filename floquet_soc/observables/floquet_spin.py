@@ -30,7 +30,8 @@ def _spin_expectation(u, S):
     return np.real(np.einsum("ia,ij,ja->a", u.conj(), S, u))
 
 
-def floquet_spin_observables(model, drive, k, spin_ops, n_step=150, m_sp=16):
+def floquet_spin_observables(model, drive, k, spin_ops, n_step=150, m_sp=16,
+                             pmax=None):
     """Stage-B spin observables at one k point.
 
     Returns dict with:
@@ -40,7 +41,7 @@ def floquet_spin_observables(model, drive, k, spin_ops, n_step=150, m_sp=16):
     """
     from ..solvers.evolution import floquet_modes
     fl = floquet_modes(model, drive, k, n_step=n_step, want_wspec=True,
-                       m_sp=m_sp)
+                       m_sp=m_sp, pmax=pmax)
     mic = fl["micromotion"]
     Ut, t, T, dt = mic["Ut"], mic["t"], mic["T"], mic["dt"]
     eps_u = fl["eps_u"]

@@ -1,0 +1,31 @@
+# 1T'-MoS2 (WannierTools example, QSH insulator): static topology + edge states
+# The 48-orbital 1T'-MoS2 monolayer is the repo's third-party QSH benchmark:
+# a 0.05 eV gap pinned by the upstream E_FERMI=-3.60 eV.  The bulk Chern
+# number must vanish while the edge calculation shows one pair of helical
+# (counter-propagating) edge states crossing the gap -- the same diagnostic
+# the V2SSeO altermagnet paper uses for its Floquet QSH phase.
+#
+# run: python -m floquet_soc run configs/inputs/mos2_1tp_topology.in
+
+calc          = topology edge
+
+name          = MoS2-1Tp
+kind          = wannier90
+root          = ../../thirdparty/MoS2-1Tp
+win           = wannier90.win
+hr            = wannier90_hr.dat
+num_electrons = 28
+
+topo_nk       = 81 81
+topo_solver   = static
+topo_emin     = -4.0
+topo_emax     = -3.2
+topo_nE       = 161
+topo_spin     = false          # upstream ships no wannier90.spn
+
+edge_along    = a1
+edge_nk       = 11
+edge_emin     = -3.70
+edge_emax     = -3.50
+edge_nE       = 41
+edge_delta    = 0.005

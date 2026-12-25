@@ -1,0 +1,58 @@
+# V2SSeO monolayer: Floquet SOTI -> QAHI -> QSHI (Nano Lett. 2026, 26, 11827)
+# -- template input file.
+#
+# The paper drives the d-wave altermagnet at *small* photon energy
+# (hw = 0.147 .. 0.19 eV) with elliptically polarized light, so the exact
+# full Floquet (Sambe) Hamiltonian is the right solver -- not the
+# high-frequency expansion.  The spin Chern number C_s and the spin Hall
+# conductivity sigma_S_xy (in e/2pi units) are the QSH diagnostics; the
+# phase diagram is Chern vs photon energy.
+#
+# Fill in your own Wannier90 outputs under ./V2SSeO.  Easy axis is in-plane
+# [110] (the paper's Cm'm2' state); the spin operator comes from
+# wannier90.spn + .chk/.eig.
+#
+# run: python -m floquet_soc run configs/inputs/v2sseo_template.in
+
+calc          = topology edge scan_topology
+
+name          = V2SSeO
+kind          = wannier90
+root          = ./V2SSeO
+win           = wannier90.win
+hr            = wannier90_hr.dat
+chk           = wannier90.chk
+eig           = wannier90.eig
+spn           = wannier90.spn
+num_electrons = 26
+
+# elliptically polarized light, theta/pi = 0.398, kA = 0.095 A^-1
+polarization  = elliptical
+hw            = 0.16
+kA            = 0.095
+theta_deg     = 71.64
+
+topo_nk       = 81 81
+topo_solver   = sambe
+topo_n_harm   = 3
+topo_emin     = -0.15
+topo_emax     = 0.15
+topo_nE       = 121
+
+edge_along    = a2
+edge_nk       = 121
+edge_emin     = -0.15
+edge_emax     = 0.15
+edge_nE       = 301
+edge_delta    = 0.001
+edge_solver   = sambe
+edge_n_harm   = 3
+
+# Chern-number phase diagram vs photon energy (Fig. 2e of the paper)
+scan_param    = hw
+scan_from     = 0.14
+scan_to       = 0.20
+scan_n        = 13
+scan_nk       = 61 61
+scan_solver   = sambe
+scan_n_harm   = 3

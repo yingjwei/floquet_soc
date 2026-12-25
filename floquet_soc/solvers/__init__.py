@@ -6,13 +6,19 @@ Implemented and validated against each other / analytic limits:
   * sambe.py      — extended-space Sambe Hamiltonian (independent cross-check);
   * effective.py  — high-frequency van Vleck expansion (validity estimated).
 """
-from .evolution import floquet_modes, quasienergies, mean_energies
+from .evolution import (floquet_modes, quasienergies, mean_energies,
+                        fold_quasienergy)
+from .continuity import (match_modes, track_states, unfold_quasienergies,
+                         select_window_states)
 from .sambe import (fourier_components, sambe_matrix, sambe_modes,
                     sambe_vs_evolution)
 from .effective import (effective_hamiltonian, effective_bands,
                         effective_split_error, HighFrequencyNotValid)
 
 __all__ = ["floquet_modes", "quasienergies", "mean_energies",
+           "fold_quasienergy",
+           "match_modes", "track_states", "unfold_quasienergies",
+           "select_window_states",
            "fourier_components", "sambe_matrix", "sambe_modes",
            "sambe_vs_evolution", "effective_hamiltonian", "effective_bands",
            "effective_split_error", "HighFrequencyNotValid"]

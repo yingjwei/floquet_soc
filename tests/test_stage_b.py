@@ -109,7 +109,6 @@ class TestStageBBenchmarkReport(unittest.TestCase):
         from floquet_soc.benchmarks import floquet_rashba
         res = floquet_rashba.run(outdir=None)
         rep = res["report"]
-        rep.print()
         self.assertEqual(rep.count(FAIL), 0)
         self.assertEqual(rep.count(BLOCKED), 0)
         self.assertGreaterEqual(rep.count(PASS), 5)
