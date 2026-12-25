@@ -293,8 +293,8 @@ def write_hr(path: str, num_wann: int, Rlist, ndegen, H,
     WannierTools read: a leading comment line, ``num_wann``, ``nrpts``,
     ``nrpts`` degeneracies (15 per line), then one line
     ``R1 R2 R3 m n Re Im`` per matrix element.  (An older dialect that put
-    ``R1 R2 R3`` on its own line is rejected by WannierTools' ``readHmnR``,
-    which reads seven values per line; ``read_hr`` still accepts both.)
+    ``R1 R2 R3`` on its own line is rejected by standard seven-value-per-line
+    readers; ``read_hr`` still accepts both.)
 
     ``H`` has shape ``(nrpts, num_wann, num_wann)``; ``ndegen`` has length
     ``nrpts`` (pass ones for an already-weighted/expanded representation).

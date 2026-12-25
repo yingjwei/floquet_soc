@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Tests for the read-back-able light-dressed export (effective_hr dataset).
+"""Tests for the read-back-able light-dressed export (wannier90_hr dataset).
 
 Covers:
 * real-space convolution formula (FFT vs brute force) and memory guard;
 * end-to-end export on a tiny synthetic Wannier model (win + hr + centres):
-  effective_hr.dat round trip with an independent parser, bands_effective.dat
-  regenerated from the file, validation/gap/convergence reports, PNG-only
-  figures and the WannierTools template.
+  wannier90_hr.dat round trip with an independent parser, bands_effective.dat
+  regenerated from the file, validation/gap/convergence reports, model_info
+  metadata, PNG-only figures and no Wannier auxiliary files.
 """
 from __future__ import annotations
 
@@ -141,8 +141,8 @@ def _independent_parse_hr(path):
 
     Deliberately does NOT use floquet_soc.core.wannier.read_hr.  Layout:
     comment line, num_wann, nrpts, nrpts degeneracies (15 per line), then
-    ``R1 R2 R3 m n Re Im`` for every matrix element (WannierTools readHmnR
-    reads seven values per line).
+    ``R1 R2 R3 m n Re Im`` for every matrix element (standard Wannier90
+    seven-value dialect, one line per matrix element).
     """
     lines = [ln.strip() for ln in open(path, encoding="utf-8") if ln.strip()]
     while lines and not lines[0].split()[0].lstrip("-").isdigit():
@@ -182,22 +182,24 @@ class TestDressedExportEndToEnd:
         res = run_export(str(cfg_path), str(outdir), run_id="toy_test",
                          pmax=3, nk_seg=3, n_step=24, seed=7)
         expected = {
-            "effective_hr.dat", "harmonics.npz", "static_bands.dat",
-            "static_bands.png", "bands_effective.dat", "bands_effective.png",
-            "bands_quasi.dat", "bands_quasi.png", "gap_report.json",
+            "wannier90_hr.dat", "model_info.json", "harmonics.npz",
+            "static_bands.dat", "static_bands.png",
+            "bands_effective.dat", "bands_effective.png",
+            "bands_quasi.dat", "bands_quasi.png",
+            "bands_comparison.png", "gap_report.json",
             "convergence.json", "validation.json", "provenance.json",
-            "input.json", "wt.in"}
+            "input.json"}
         have = set(os.listdir(outdir))
         # figures may be absent when the style baseline is unavailable
         if res["plot_status"].get("plot_style", {}).get("status") != "PASS":
             expected -= {"static_bands.png", "bands_effective.png",
-                         "bands_quasi.png"}
+                         "bands_quasi.png", "bands_comparison.png"}
         assert expected <= have
         assert not any(f.lower().endswith((".pdf", ".svg")) for f in have)
 
         # ---- independent parser, Fourier sum, direct k-space H_eff -----
         nw, nrpts, deg_out, R_out, H_out = _independent_parse_hr(
-            str(outdir / "effective_hr.dat"))
+            str(outdir / "wannier90_hr.dat"))
         assert nw == 2
         assert np.all(deg_out == 1)
         assert nrpts == len(R_out)
@@ -256,7 +258,8 @@ class TestDressedExportEndToEnd:
         assert val["effective_hr_ndegen_all_one"] is True
         assert val["meets_small_model_target"] is True
         assert val["zero_field_regression_max_diff_ev"] < 1e-12
-        assert val["wt_in"]["status"] == "NOT_VALIDATED"
+        assert val["exported_hr_file"] == "wannier90_hr.dat"
+        assert val["model_info_file"] == "model_info.json"
         gap = json.loads((outdir / "gap_report.json").read_text())
         assert gap["static"]["status"] in ("PASS", "WARN")
         assert gap["effective"]["status"] in ("PASS", "WARN")
@@ -270,10 +273,34 @@ class TestDressedExportEndToEnd:
         assert inp["resolved"]["pmax"] == 3
         assert inp["resolved"]["num_wann"] == 2
         prov = json.loads((outdir / "provenance.json").read_text())
-        assert "effective_hr.dat" in prov["extra"]["outputs"]
-        wt = (outdir / "wt.in").read_text()
-        assert "Hrfile = 'effective_hr.dat'" in wt
-        assert "MISSING" in wt
+        assert "wannier90_hr.dat" in prov["extra"]["outputs"]
+        assert "model_info.json" in prov["extra"]["outputs"]
+        # self-describing model metadata
+        info = json.loads((outdir / "model_info.json").read_text())
+        assert info["schema"] == "floquet_soc.model_info/1"
+        assert info["model"]["num_wann"] == 2
+        assert info["model"]["spinors"] is True
+        assert "orbital index m = 1..num_wann" in info["model"]["orbital_order"]
+        assert info["model"]["lattice"]["units"] == "angstrom"
+        assert len(info["model"]["lattice"]["vectors_rows"]) == 3
+        assert info["model"]["wannier_centres"]["units"] == "angstrom"
+        assert len(info["model"]["wannier_centres"]["cartesian"]) == 2
+        assert info["model"]["energy_reference"]["units"] == "eV"
+        assert "hw" in info["drive"]["units"] and "eV" in info["drive"]["units"]["hw"]
+        assert info["drive"]["parameters"]["polarization"] == "circular"
+        assert info["effective_hamiltonian"]["expansion_order"] == 1
+        assert info["effective_hamiltonian"]["harmonic_truncation_pmax"] == 3
+        assert info["effective_hamiltonian"]["solver"].startswith(
+            "first-order van Vleck")
+        hr_info = info["exported_hr"]
+        assert hr_info["file"] == "wannier90_hr.dat"
+        assert hr_info["nrpts"] == nrpts and hr_info["ndegen_all_one"] is True
+        assert hr_info["wannier_files_written"] == ["wannier90_hr.dat"]
+        # only the hr file is written in Wannier90 format (no chk/spn/wsvec)
+        wannier_like = {f for f in have
+                        if f.endswith((".chk", ".spn", ".eig", ".mmn", ".amn"))
+                        or "wsvec" in f.lower()}
+        assert not wannier_like
 
         # ---- harmonics.npz contents ------------------------------------
         hz = np.load(outdir / "harmonics.npz")
@@ -295,7 +322,7 @@ class TestDressedExportEndToEnd:
         st = res["plot_status"].get("plot_style", {})
         if st.get("status") == "PASS":
             for name in ("static_bands.png", "bands_effective.png",
-                         "bands_quasi.png"):
+                         "bands_quasi.png", "bands_comparison.png"):
                 with open(outdir / name, "rb") as f:
                     assert f.read(8) == b"\x89PNG\r\n\x1a\n"
         else:
@@ -312,9 +339,8 @@ class TestDressedExportEndToEnd:
 
 
 def test_write_hr_uses_unix_line_endings(tmp_path):
-    """Linux WannierTools parses wt.in/hr with list-directed Fortran input;
-    a stray CR breaks it (forrtl: severe (64): input conversion error), so
-    write_hr must emit LF only on every platform."""
+    """Linux list-directed Fortran readers of Wannier90 _hr.dat files reject
+    stray CR characters, so write_hr must emit LF only on every platform."""
     R = np.array([[0, 0, 0], [1, 0, 0]])
     H = np.zeros((2, 2, 2), complex)
     H[0] = np.eye(2)
@@ -325,51 +351,3 @@ def test_write_hr_uses_unix_line_endings(tmp_path):
     assert b"\r" not in raw
     # comment + num_wann + nrpts + ndegen(1 line) + 2 R x 2 x 2 elements
     assert raw.count(b"\n") == 3 + 1 + 8
-
-
-def test_wt_in_projectors_are_per_atom():
-    """WannierTools reads PROJECTORS per atom and, with SOC=1, requires
-    sum(nprojs) == num_wann/2; the test model is 6 N (4) + 2 V (9) + 4 W (9)
-    = 78 spatial projectors for num_wann = 156 spinor Wannier functions."""
-    from floquet_soc.io.wanniertools import build_wt_input, projector_counts
-
-    class _M:
-        nw = 156
-        lattice = np.diag([5.2808417, 5.7631016, 28.7424978])
-        tau = None
-        win = {
-            "num_wann": 156, "spinors": True,
-            "lattice": np.diag([5.2808417, 5.7631016, 28.7424978]),
-            "atoms": ([("N", np.array([0.0, 0.0, 0.0]))] * 6
-                      + [("V", np.array([0.0, 0.0, 0.0]))] * 2
-                      + [("W", np.array([0.0, 0.0, 0.0]))] * 4),
-            "projections": ["N: s;p", "V: s;p;d", "W: s;p;d"],
-        }
-
-    counts, source, _msgs = projector_counts(_M())
-    assert source == "projections"
-    assert counts == [4] * 6 + [9] * 2 + [9] * 4
-    assert sum(counts) == 78
-    rep = build_wt_input(_M(), num_occupied=78, fermi_ev=0.0)
-    assert rep["status"] == "READY"
-    assert rep["validation_status"] == "NOT_VALIDATED"
-    block = rep["text"].splitlines()
-    i = block.index("PROJECTORS")
-    line = block[i + 1].strip()
-    assert line == "4 4 4 4 4 4 9 9 9 9 9 9"
-    assert len(line.split()) == 12 == rep["num_atoms"]
-    assert sum(int(x) for x in line.split()) == 78
-    assert rep["soc"] == 1
-    assert "NumOccupied = 78" in rep["text"]
-    assert "SOC = 1" in rep["text"]
-    # a model without atoms/projections must be NEEDS_INPUT, not fabricated
-    class _NoAtoms:
-        nw = 2
-        win = {"num_wann": 2, "spinors": False, "lattice": np.eye(3) * 5}
-        tau = None
-    rep2 = build_wt_input(_NoAtoms(), num_occupied=1, fermi_ev=0.0)
-    assert rep2["status"] == "NEEDS_INPUT"
-    assert any("PROJECTORS" in m or "ATOM_POSITIONS" in m
-               for m in rep2["missing"])
-    assert "! MISSING:" in rep2["text"]
-

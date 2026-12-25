@@ -3,9 +3,9 @@
 
 Regression: ``atoms_as_tau`` used to hold a hard-coded {N:8, V:10, Pb:10}
 table and raised ``WannierInputError`` for every other element, so a
-third-party system (WannierTools 1T'-PublicModel: Mo s+d, S p, 48 spinor functions)
-could not be loaded at all without a *_centres.xyz file.  Orbital counts are
-now inferred from ``begin projections``.
+third-party system (1T'-MoS2: Mo s+d, S p, 48 spinor functions) could not be
+loaded at all without a *_centres.xyz file.  Orbital counts are now inferred
+from ``begin projections``.
 """
 import os
 import sys

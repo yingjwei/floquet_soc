@@ -55,8 +55,8 @@ class TestWriteHrRoundTrip(unittest.TestCase):
         np.testing.assert_allclose(back["H"], m.HR, atol=1e-12)
 
     def test_first_line_is_comment_header_for_wannier90_and_wannier_tools(self):
-        # WannierTools readHmnR unconditionally skips line 1 before num_wann;
-        # a headerless file makes it read num_wann = nrpts.  Keep the header.
+        # Standard Wannier90 readers skip the first comment line before
+        # num_wann; a headerless file makes them read num_wann = nrpts.
         m = _toy()
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "hr.dat")

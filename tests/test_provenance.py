@@ -38,6 +38,23 @@ class TestProvenance(unittest.TestCase):
         self.assertEqual(prov["numerics"]["n_step"], 150)
         self.assertEqual(prov["config"]["sha256"], sha256_file(cpath))
 
+    def test_collect_skips_non_path_file_switches(self):
+        """``files.wsvec_use_ws_distance`` is a bool switch, not a path."""
+        d = tempfile.mkdtemp(prefix="floquet_soc_prov_")
+        self.addCleanup(shutil.rmtree, d, True)
+        data = os.path.join(d, "hr.dat")
+        with open(data, "wb") as f:
+            f.write(b"dummy\n")
+        cfg = dict(name="fake", kind="wannier90", num_electrons=2,
+                   files=dict(hr=data, wsvec_use_ws_distance=True),
+                   drive=dict(hw=0.4, gamma=0.02))
+        cpath = os.path.join(d, "cfg.json")
+        with open(cpath, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        prov = collect(cpath, cfg)
+        self.assertEqual(sorted(prov["files"]), ["hr"])
+        self.assertTrue(prov["files"]["hr"]["exists"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

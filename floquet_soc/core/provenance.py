@@ -33,7 +33,9 @@ def collect(config_path: str, cfg: dict | None = None,
         open(config_path, encoding="utf-8"))
     files = {}
     for key, path in (cfg.get("files") or {}).items():
-        if not path:
+        # ``files`` also carries non-path switches such as
+        # ``wsvec_use_ws_distance`` (bool); only hash real paths.
+        if not path or not isinstance(path, (str, bytes, os.PathLike)):
             continue
         abspath = os.path.abspath(path)
         entry = dict(path=abspath, exists=os.path.exists(abspath))
