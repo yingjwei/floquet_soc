@@ -8,7 +8,7 @@ import pytest
 from floquet_soc.drives.peierls import Drive
 from floquet_soc.mnosp.self_energy import (cached_recursive_self_energy,
                                            recursive_self_energy_hamiltonian)
-from floquet_soc.observables.topology import hamiltonian_fn
+from floquet_soc.solvers.dispatch import hamiltonian_fn
 
 warnings.filterwarnings("ignore")
 

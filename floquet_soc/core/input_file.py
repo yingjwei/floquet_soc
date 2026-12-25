@@ -17,32 +17,25 @@ ignored option).  JSON configs in ``configs/`` stay fully supported.
 
 Example::
 
-    # Example: Floquet topology input
-    calc          = validate topology edge
+    # Example: Floquet bands and light-dressed hr export
+    calc          = validate bands export_dressed
     name          = example
     kind          = wannier90
     root          = ./my_material
     win           = wannier90.win
     hr            = wannier90_hr.dat
-    chk           = wannier90.chk
-    eig           = wannier90.eig
-    spn           = wannier90.spn
-    num_electrons = 112
+    num_electrons = 1
+    kpath         = G 0.0 0.0 0.0 ; X 0.5 0.0 0.0 ; M 0.5 0.5 0.0 ; G 0.0 0.0 0.0
+    nk_seg        = 20
 
-    polarization  = elliptical
-    hw            = 12.0
-    kA            = 0.509          # e A0 / hbar in 1/Angstrom
-    theta_deg     = 21.78          # polar angle -> ellipticity = tan(theta)
+    polarization  = circular
+    hw            = 2.0
+    gamma         = 0.5
+    sign          = 1
 
-    topo_nk       = 201 201
-    topo_solver   = effective
-    topo_emin     = -0.5
-    topo_emax     = 0.5
-    topo_nE       = 201
-
-    edge_along    = a2
-    edge_nk       = 401
-    edge_delta    = 0.002
+    n_step        = 120
+    m_sp          = 8
+    pmax          = 4
 """
 from __future__ import annotations
 
@@ -77,11 +70,6 @@ KEYWORDS = {
     "wout": ("files.wout", _STR),
     "use_ws_distance": ("files.wsvec_use_ws_distance", _BOOL),
     "num_electrons": ("num_electrons", _INT),
-    # occupied band count (Chern / edge / WannierTools NumOccupied); for a
-    # non-spin-polarized SOC insulator it equals num_electrons, but keeping
-    # the two names distinct lets magnetic/semimetallic setups set them
-    # independently.
-    "num_occupied": ("num_occupied", _INT),
     "num_wann": ("num_wann", _INT),
     "fermi_ev": ("fermi_ev", _FLOAT),
     "nk_seg": ("nk_seg", _INT),
@@ -105,37 +93,6 @@ KEYWORDS = {
     "n_step": ("numerics.n_step", _INT),
     "m_sp": ("numerics.m_sp", _INT),
     "pmax": ("numerics.pmax", _INT),
-    # topology calculation block
-    "topo_nk": ("topology.nk", _VEC),
-    "topo_solver": ("topology.solver", _STR),
-    "topo_n_harm": ("topology.n_harm", _INT),
-    "topo_pmax": ("topology.pmax", _INT),
-    "topo_emin": ("topology.emin", _FLOAT),
-    "topo_emax": ("topology.emax", _FLOAT),
-    "topo_nE": ("topology.nE", _INT),
-    "topo_spin": ("topology.spin", _BOOL),
-    "topo_occupied": ("topology.occupied", _INT),
-    # edge-state calculation block
-    "edge_along": ("edge.along", _STR),
-    "edge_nk": ("edge.nk", _INT),
-    "edge_emin": ("edge.emin", _FLOAT),
-    "edge_emax": ("edge.emax", _FLOAT),
-    "edge_nE": ("edge.nE", _INT),
-    "edge_delta": ("edge.delta", _FLOAT),
-    "edge_solver": ("edge.solver", _STR),
-    "edge_n_harm": ("edge.n_harm", _INT),
-    "edge_pmax": ("edge.pmax", _INT),
-    "edge_occupied": ("edge.occupied", _INT),
-    # topological phase-diagram scan block
-    "scan_param": ("scan_topology.param", _STR),
-    "scan_from": ("scan_topology.from", _FLOAT),
-    "scan_to": ("scan_topology.to", _FLOAT),
-    "scan_n": ("scan_topology.n", _INT),
-    "scan_nk": ("scan_topology.nk", _VEC),
-    "scan_solver": ("scan_topology.solver", _STR),
-    "scan_n_harm": ("scan_topology.n_harm", _INT),
-    "scan_pmax": ("scan_topology.pmax", _INT),
-    "scan_occupied": ("scan_topology.occupied", _INT),
     # mNOSP nonlinear-optical response block (calc = mnosp)
     "opt_nk": ("optics.nk", _VEC),
     "opt_eta": ("optics.eta", _FLOAT),
@@ -150,10 +107,6 @@ KEYWORDS = {
 
 #: case-insensitive lookup (``kA``/``KA``/``ka`` all mean the same keyword)
 KEYWORD_LOOKUP = {key.lower(): value for key, value in KEYWORDS.items()}
-
-# keywords that only make sense for the topology/edge/scan blocks but map to
-# nested config keys -- already handled by the table above.
-
 
 class InputFileError(ValueError):
     """Malformed or unknown content in a floquet_soc input file."""

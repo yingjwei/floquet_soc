@@ -32,7 +32,7 @@ def fourier_components(model, drive, k, n_harm=3, n_step=400, pmax=None):
     photon blocks** in the extended Sambe space.  They are independent:
     sambe_matrix uses H_p with p = m-n, which spans -2*n_harm..2*n_harm, so
     a converged calculation generally needs pmax >= 2*n_harm.  Previously this
-    function hard-wired ``pmax = n_harm``, so the ``topo_pmax`` input was
+    function hard-wired ``pmax = n_harm``, so an explicit ``pmax`` was
     silently ignored and strong drives lost half of their sideband couplings.
 
     ``n_step`` is accepted for API compatibility; the components are computed

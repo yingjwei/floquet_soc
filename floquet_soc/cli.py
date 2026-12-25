@@ -747,10 +747,10 @@ def cmd_export_dressed(args):
     """Export the read-back-able light-dressed model and all run products.
 
     Writes a self-contained ``outputs/<material>/<run_id>/`` directory:
-    effective_hr.dat (real-space convolution, ndegen=1), harmonics.npz,
-    static/effective/quasi bands (effective bands read back FROM the file),
-    PNG figures via the read-only plot_style baseline, gap/convergence/
-    validation reports, wt.in template, provenance and input JSON.
+    wannier90_hr.dat (real-space convolution, ndegen=1), model_info.json,
+    harmonics.npz, static/effective/quasi bands (effective bands read back
+    FROM the file), PNG figures via the read-only plot_style baseline,
+    gap/convergence/validation reports, provenance and input JSON.
     """
     from .workflows.dressed_export import DressedExportError, run_export
     cfg = load_config(args.config)
@@ -1774,12 +1774,11 @@ STATUS = [
     ("tools/debt_monitor.py", "technical-debt scanner (AST, no deps)", "maintenance, P1/P2/P3 ranking"),
     ("tools/fetch_wannier_data.py", "upstream Wannier data fetch + provenance MANIFEST", "maintenance, dry-run by default"),
     ("benchmarks_data/Pt/", "public tutorial data for Benchmark 7 (provenance in README)", "data, 6.7 MB"),
-    ("thirdparty/PublicModel-1Tp/", "WannierTools 1T'-PublicModel example (48 spinor Wannier)", "data, provenance in README"),
-    ("core/input_file.py", "wannier90-style keyword input file (calc/topo_*/edge_*/scan_*)", "topology stage, run command front end"),
-    ("observables/topology.py", "Berry curvature, Chern (Fukui-Hatsugai), spin Chern (Prodan), AHC/SHC", "topology stage, analytic QAH cross-checked 3 ways"),
-    ("observables/edge.py", "semi-infinite nanoribbon edge states (Sancho-Rubio iterative GF)", "topology stage, QAH chiral edge test"),
-    ("observables/scan_topology.py", "Chern-number phase diagram vs hw/gamma/kA/theta_deg", "topology stage, scan_topology calc"),
-    ("workflows/run_input.py", "input-file calc dispatch (validate/topology/edge/scan_topology)", "topology stage, run command"),
+    ("thirdparty/MoS2-1Tp/", "1T'-MoS2 monolayer dataset (48 spinor Wannier functions)", "data, provenance in README"),
+    ("core/input_file.py", "wannier90-style keyword input file (calc/drive/numerics)", "run command front end"),
+    ("workflows/dressed_export.py", "light-dressed effective hr export + independent read-back validation", "export_dressed command / run"),
+    ("solvers/effective_hr.py", "real-space van Vleck convolution (FFT, ndegen resolved)", "used by dressed export"),
+    ("workflows/run_input.py", "input-file calc dispatch (validate/bands/export_dressed/mnosp)", "run command"),
 ]
 
 
@@ -1796,7 +1795,8 @@ def build_parser():
     p = argparse.ArgumentParser(
         prog="floquet-soc",
         description="Wannier/Floquet/SOC framework: light-dressed "
-                    "Hamiltonians, quasienergies and topology")
+                    "Hamiltonians, bands, spin properties and effective "
+                    "Wannier90 hr export")
     p.add_argument("--version", action="version",
                    version=f"floquet-soc {__version__} "
                            f"(floquet_soc {__version__})")
@@ -1873,7 +1873,7 @@ def build_parser():
 
     ed = sub.add_parser(
         "export_dressed",
-        help="export read-back-able light-dressed model (effective_hr.dat) "
+        help="export read-back-able light-dressed model (wannier90_hr.dat) "
              "with bands, plots, gap/convergence/validation reports")
     ed.add_argument("--config", required=True)
     ed.add_argument("--pmax", type=int, default=None,
@@ -2192,7 +2192,7 @@ def cmd_example(args):
     print(f"example written to {info['outdir']}")
     print(f"  input : {info['input_file']}")
     print(f"  model : {info['win']} + {info['hr']} (num_wann=2, "
-          f"num_electrons=1, expected C={info['expected_chern']})")
+          f"num_electrons=1)")
     print("run it with:")
     print(f"  floquet-soc run {info['input_file']} --outdir "
           f"{os.path.join(info['outdir'], 'runs')}")

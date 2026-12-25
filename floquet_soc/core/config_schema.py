@@ -52,19 +52,15 @@ __all__ = [
     "BandInfo",
     "ConfigSchema",
     "DriveConfig",
-    "EdgeConfig",
     "FilesConfig",
     "KmeshConfig",
     "ModelConfig",
     "ModelKind",
     "NumericsConfig",
     "Polarization",
-    "ScanTopologyConfig",
     "SpinConfig",
     "SpinSource",
     "SystemConfig",
-    "TopologyConfig",
-    "TopoSolver",
 ]
 
 
@@ -77,12 +73,12 @@ __all__ = [
 _KNOWN_TOP_LEVEL_KEYS = frozenset({
     "name", "kind", "model", "root", "files", "spin", "drive", "numerics",
     "kmesh", "kmesh_pst", "kmesh_spin_floquet", "kplane", "kpath", "nk_seg",
-    "num_electrons", "num_occupied", "num_wann", "band_window", "system",
+    "num_electrons", "num_wann", "band_window", "system",
     "jobs",
     "soc", "pst", "rashba_fit", "scan", "converge", "spectrum", "notes",
     "floquet_match_tol", "floquet_sigma", "spin_inplane_ratio",
     "spin_plot_band", "fermi_ev",
-    "calc", "topology", "edge", "scan_topology", "optics",
+    "calc", "optics",
     "_root", "_config_dir",
 })
 
@@ -116,12 +112,6 @@ _KNOWN_SUBKEYS = {
     "soc": frozenset({"emin", "emax", "max_gap"}),
     "pst": frozenset({"bands", "min_polarization", "min_splitting"}),
     "spectrum": frozenset({"nE", "emin", "emax", "sigma"}),
-    "topology": frozenset({"nk", "solver", "n_harm", "pmax", "emin", "emax",
-                           "nE", "spin", "occupied"}),
-    "edge": frozenset({"along", "nk", "emin", "emax", "nE", "delta", "solver",
-                       "n_harm", "pmax", "occupied"}),
-    "scan_topology": frozenset({"param", "from", "to", "n", "nk", "solver",
-                                "n_harm", "pmax", "occupied"}),
     "optics": frozenset({"nk", "eta", "hv_min", "hv_max", "n_hv",
                          "ne_per_cell", "solver", "n_harm", "n_step"}),
     "model": frozenset({"type", "hbar2_over_2m", "alpha", "beta",
@@ -173,14 +163,6 @@ class Polarization(str, Enum):
     SIGMA_MINUS = "sigma-"
     S_MINUS = "s-"
     CIRCULAR_MINUS = "circular-"
-
-
-class TopoSolver(str, Enum):
-    """Which Hamiltonian the topology/edge diagnostics act on."""
-
-    STATIC = "static"        # plain H(k), no drive applied
-    EFFECTIVE = "effective"  # high-frequency van Vleck H_eff(k)
-    SAMBE = "sambe"          # full Floquet (Sambe) Hamiltonian
 
 
 def _parse_enum(enum_cls, value, key):
@@ -528,154 +510,6 @@ class SystemConfig(_Section):
 
 # -------------------------------------------------------------------- model
 @dataclass(frozen=True)
-class TopologyConfig(_Section):
-    """``topology`` block: Berry curvature / Chern / spin Chern / AHC / SHC.
-
-    ``nk`` is the 2D Brillouin-zone mesh (``[n1, n2]``); the energy grid
-    ``emin..emax`` with ``nE`` points carries the conductivity curves
-    ``sigma_xy(E)`` / ``sigma_S_xy(E)``.
-    """
-
-    nk: tuple | None = None
-    solver: TopoSolver | None = None
-    n_harm: int | None = None
-    pmax: int | None = None
-    emin: float | None = None
-    emax: float | None = None
-    nE: int | None = None
-    spin: bool | None = None
-    occupied: int | None = None
-
-    @classmethod
-    def from_dict(cls, data):
-        data = _check_subkeys("topology", _as_block(data, "topology"))
-        nk = data.get("nk")
-        if nk is not None:
-            parsed = tuple(_as_int(v, "topology.nk[i]", minimum=2)
-                           for i, v in enumerate(nk))
-            if len(parsed) < 2:
-                raise ValueError(
-                    f"topology.nk needs at least 2 mesh sizes, got {nk!r}")
-            nk = parsed
-        emin = _as_float(data.get("emin"), "topology.emin")
-        emax = _as_float(data.get("emax"), "topology.emax")
-        if emin is not None and emax is not None and emin >= emax:
-            raise ValueError(
-                f"topology.emin must be < topology.emax, got {emin} >= {emax}")
-        return cls(
-            nk=nk,
-            solver=_parse_enum(TopoSolver, data.get("solver"),
-                               "topology.solver"),
-            n_harm=_as_int(data.get("n_harm"), "topology.n_harm", minimum=1),
-            pmax=_as_int(data.get("pmax"), "topology.pmax", minimum=0),
-            emin=emin,
-            emax=emax,
-            nE=_as_int(data.get("nE"), "topology.nE", minimum=2),
-            spin=_as_bool(data.get("spin"), "topology.spin"),
-            occupied=_as_int(data.get("occupied"), "topology.occupied",
-                             minimum=1),
-            _present=frozenset(data),
-        )
-
-
-@dataclass(frozen=True)
-class EdgeConfig(_Section):
-    """``edge`` block: semi-infinite nanoribbon edge spectral function."""
-
-    along: str | None = None
-    nk: int | None = None
-    emin: float | None = None
-    emax: float | None = None
-    nE: int | None = None
-    delta: float | None = None
-    solver: TopoSolver | None = None
-    n_harm: int | None = None
-    pmax: int | None = None
-    occupied: int | None = None
-
-    @classmethod
-    def from_dict(cls, data):
-        data = _check_subkeys("edge", _as_block(data, "edge"))
-        along = data.get("along")
-        if along is not None:
-            along = str(along).lower()
-            if along not in ("a1", "a2", "b1", "b2"):
-                raise ValueError(
-                    f"edge.along must be a1/a2/b1/b2, got {along!r}")
-        emin = _as_float(data.get("emin"), "edge.emin")
-        emax = _as_float(data.get("emax"), "edge.emax")
-        if emin is not None and emax is not None and emin >= emax:
-            raise ValueError(
-                f"edge.emin must be < edge.emax, got {emin} >= {emax}")
-        return cls(
-            along=along,
-            nk=_as_int(data.get("nk"), "edge.nk", minimum=2),
-            emin=emin,
-            emax=emax,
-            nE=_as_int(data.get("nE"), "edge.nE", minimum=2),
-            delta=_as_float(data.get("delta"), "edge.delta",
-                            strictly_positive=True),
-            solver=_parse_enum(TopoSolver, data.get("solver"),
-                               "edge.solver"),
-            n_harm=_as_int(data.get("n_harm"), "edge.n_harm", minimum=1),
-            pmax=_as_int(data.get("pmax"), "edge.pmax", minimum=0),
-            occupied=_as_int(data.get("occupied"), "edge.occupied",
-                             minimum=1),
-            _present=frozenset(data),
-        )
-
-
-@dataclass(frozen=True)
-class ScanTopologyConfig(_Section):
-    """``scan_topology`` block: Chern number vs one drive parameter."""
-
-    param: str | None = None
-    from_: float | None = None
-    to_: float | None = None
-    n: int | None = None
-    nk: tuple | None = None
-    solver: TopoSolver | None = None
-    n_harm: int | None = None
-    pmax: int | None = None
-    occupied: int | None = None
-
-    @classmethod
-    def from_dict(cls, data):
-        data = _check_subkeys("scan_topology", _as_block(data,
-                                                         "scan_topology"))
-        param = data.get("param")
-        if param is not None:
-            param = str(param).lower()
-            if param not in ("hw", "gamma", "theta_deg", "kA"):
-                raise ValueError(
-                    f"scan_topology.param must be hw/gamma/theta_deg/kA, "
-                    f"got {param!r}")
-        nk = data.get("nk")
-        if nk is not None:
-            parsed = tuple(_as_int(v, "scan_topology.nk[i]", minimum=2)
-                           for i, v in enumerate(nk))
-            if len(parsed) < 2:
-                raise ValueError(
-                    f"scan_topology.nk needs at least 2 mesh sizes, got {nk!r}")
-            nk = parsed
-        return cls(
-            param=param,
-            from_=_as_float(data.get("from"), "scan_topology.from"),
-            to_=_as_float(data.get("to"), "scan_topology.to"),
-            n=_as_int(data.get("n"), "scan_topology.n", minimum=2),
-            nk=nk,
-            solver=_parse_enum(TopoSolver, data.get("solver"),
-                               "scan_topology.solver"),
-            n_harm=_as_int(data.get("n_harm"), "scan_topology.n_harm",
-                           minimum=1),
-            pmax=_as_int(data.get("pmax"), "scan_topology.pmax", minimum=0),
-            occupied=_as_int(data.get("occupied"), "scan_topology.occupied",
-                             minimum=1),
-            _present=frozenset(data),
-        )
-
-
-@dataclass(frozen=True)
 class ModelConfig(_Section):
     """``model`` block (``kind='analytic'`` only).
 
@@ -786,7 +620,6 @@ class ConfigSchema(_Section):
     drive: DriveConfig | None = None
     numerics: NumericsConfig | None = None
     num_electrons: int | None = None
-    num_occupied: int | None = None
     num_wann: int | None = None
     nk_seg: int | None = None
     kpath: tuple | None = None
@@ -805,9 +638,6 @@ class ConfigSchema(_Section):
     converge: dict | None = None
     spectrum: dict | None = None
     calc: Any = None
-    topology: TopologyConfig | None = None
-    edge: EdgeConfig | None = None
-    scan_topology: ScanTopologyConfig | None = None
     notes: str | None = None
     floquet_match_tol: float | None = None
     floquet_sigma: float | None = None
@@ -852,8 +682,6 @@ class ConfigSchema(_Section):
             numerics=_section(NumericsConfig, cfg, "numerics"),
             num_electrons=_as_int(cfg.get("num_electrons"), "num_electrons",
                                   minimum=0),
-            num_occupied=_as_int(cfg.get("num_occupied"), "num_occupied",
-                                 minimum=1),
             num_wann=_as_int(cfg.get("num_wann"), "num_wann", minimum=1),
             nk_seg=_as_int(cfg.get("nk_seg"), "nk_seg", minimum=1),
             kpath=_as_kpath(cfg.get("kpath")),
@@ -875,9 +703,6 @@ class ConfigSchema(_Section):
             converge=copy.deepcopy(cfg.get("converge")),
             spectrum=copy.deepcopy(cfg.get("spectrum")),
             calc=_as_calc(cfg.get("calc")),
-            topology=_section(TopologyConfig, cfg, "topology"),
-            edge=_section(EdgeConfig, cfg, "edge"),
-            scan_topology=_section(ScanTopologyConfig, cfg, "scan_topology"),
             notes=_as_str(cfg.get("notes"), "notes"),
             floquet_match_tol=_as_float(cfg.get("floquet_match_tol"),
                                         "floquet_match_tol",

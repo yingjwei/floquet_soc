@@ -14,13 +14,13 @@ class TestParseInput(unittest.TestCase):
     def test_basic_keywords_and_comments(self):
         text = """
         # comment line
-        calc = topology edge      ! trailing comment
+        calc = validate bands export_dressed      ! trailing comment
         name = BenchmarkModel4
         hw = 12.0
         gamma = 0.509
         """
         cfg = parse_input(text)
-        self.assertEqual(cfg["calc"], ["topology", "edge"])
+        self.assertEqual(cfg["calc"], ["validate", "bands", "export_dressed"])
         self.assertEqual(cfg["name"], "BenchmarkModel4")
         self.assertEqual(cfg["drive"]["hw"], 12.0)
         self.assertEqual(cfg["drive"]["gamma"], 0.509)
@@ -40,17 +40,17 @@ class TestParseInput(unittest.TestCase):
         self.assertAlmostEqual(cfg["drive"]["phi"], math.pi / 2)
 
     def test_vectors_and_lists(self):
-        cfg = parse_input("topo_nk = 101 101\ne1 = 1 0 0\n")
-        self.assertEqual(cfg["topology"]["nk"], [101, 101])
+        cfg = parse_input("opt_nk = 101 101\ne1 = 1 0 0\n")
+        self.assertEqual(cfg["optics"]["nk"], [101, 101])
         self.assertEqual(cfg["drive"]["e1"], [1.0, 0.0, 0.0])
 
     def test_booleans(self):
         for token in (".true.", "true", "yes"):
-            cfg = parse_input(f"topo_spin = {token}\n")
-            self.assertIs(cfg["topology"]["spin"], True)
+            cfg = parse_input(f"use_ws_distance = {token}\n")
+            self.assertIs(cfg["files"]["wsvec_use_ws_distance"], True)
         for token in (".false.", "false", "no"):
-            cfg = parse_input(f"topo_spin = {token}\n")
-            self.assertIs(cfg["topology"]["spin"], False)
+            cfg = parse_input(f"use_ws_distance = {token}\n")
+            self.assertIs(cfg["files"]["wsvec_use_ws_distance"], False)
 
     def test_unit_suffixes(self):
         cfg = parse_input("hw = 0.4ev\ngamma = 0.1\n")
@@ -69,12 +69,12 @@ class TestParseInput(unittest.TestCase):
         self.assertEqual(cfg["spin"]["source"], "spn")
 
     def test_quoted_string(self):
-        cfg = parse_input('root = "C:/my data/BenchmarkModel4"\n')
-        self.assertEqual(cfg["root"], "C:/my data/BenchmarkModel4")
+        cfg = parse_input('root = "/scratch/my data/model"\n')
+        self.assertEqual(cfg["root"], "/scratch/my data/model")
 
     def test_unknown_keyword_rejected(self):
         with self.assertRaises(InputFileError):
-            parse_input("topo_nkk = 10\n")
+            parse_input("unknown_keyword = 10\n")
 
     def test_bad_number_rejected(self):
         with self.assertRaises(InputFileError):
@@ -82,7 +82,7 @@ class TestParseInput(unittest.TestCase):
 
     def test_bad_bool_rejected(self):
         with self.assertRaises(InputFileError):
-            parse_input("topo_spin = maybe\n")
+            parse_input("use_ws_distance = maybe\n")
 
     def test_bad_kpath_rejected(self):
         with self.assertRaises(InputFileError):
@@ -90,43 +90,43 @@ class TestParseInput(unittest.TestCase):
 
     def test_missing_equals_rejected(self):
         with self.assertRaises(InputFileError):
-            parse_input("topology\n")
+            parse_input("validate\n")
 
 
 class TestLoadInputFile(unittest.TestCase):
 
     def test_path_resolution_relative_to_input(self):
         with tempfile.TemporaryDirectory() as tmp:
-            data = os.path.join(tmp, "BenchmarkModel4")
+            data = os.path.join(tmp, "model_dir")
             os.makedirs(data, exist_ok=True)
-            input_path = os.path.join(tmp, "fe2te2o.in")
+            input_path = os.path.join(tmp, "model.in")
             with open(input_path, "w", encoding="utf-8") as handle:
                 handle.write(
-                    "calc = topology\n"
-                    "name = BenchmarkModel4\n"
+                    "calc = validate bands\n"
+                    "name = model_dir\n"
                     "kind = wannier90\n"
-                    "root = ./BenchmarkModel4\n"
+                    "root = ./model_dir\n"
                     "hr = wannier90_hr.dat\n"
-                    "topo_nk = 21 21\n"
+                    "opt_nk = 21 21\n"
                 )
             cfg = load_input_file(input_path)
             self.assertEqual(cfg["files"]["hr"],
                              os.path.normpath(os.path.join(data,
                                                            "wannier90_hr.dat")))
             self.assertEqual(cfg["_root"], os.path.normpath(data))
-            self.assertEqual(cfg["topology"]["nk"], [21, 21])
+            self.assertEqual(cfg["optics"]["nk"], [21, 21])
 
-    def test_schema_rejects_bad_topology_mesh(self):
+    def test_schema_rejects_removed_topology_keywords(self):
         with tempfile.TemporaryDirectory() as tmp:
             input_path = os.path.join(tmp, "bad.in")
             with open(input_path, "w", encoding="utf-8") as handle:
-                handle.write("calc = topology\ntopo_nk = 5\n")
-            with self.assertRaises(ValueError):
-                load_input_file(input_path)  # nk needs at least 2 sizes
+                handle.write("calc = validate\ntopo_nk = 21 21\n")
+            with self.assertRaises(InputFileError):
+                load_input_file(input_path)  # removed keyword is unknown
 
-    def test_schema_rejects_bad_solver(self):
-        text = ("calc = topology\nkind = analytic\nname = x\n"
-                "topo_solver = wrong\n")
+    def test_schema_rejects_bad_polarization(self):
+        text = ("calc = validate\nkind = wannier90\nname = x\n"
+                "polarization = wrong\n")
         with self.assertRaises(ValueError):
             # schema validation runs inside load_input_file only; parse alone
             # accepts any string, so validate through the schema directly

@@ -20,8 +20,7 @@ from floquet_soc.drives.peierls import Drive, TruncationWarning
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore:Peierls Bessel truncation")
-from floquet_soc.observables.topology import (berry_curvature_mesh,
-                                              hamiltonian_fn)
+from floquet_soc.solvers.dispatch import hamiltonian_fn
 
 # The regression tests deliberately use strong drives to expose the pmax and
 # Kubo bugs; the resulting truncation warning is expected, not a failure.
@@ -96,46 +95,6 @@ class TinyWannier:
 def make_drive(hw=3.0, gamma=0.15, polarization="circular"):
     return Drive(hw=hw, gamma=gamma, a_ref=1.0,
                  polarization=polarization)
-
-
-# ------------------------------------------------------------------ bug fixes
-class TestSambeKuboEnergyConsistency(unittest.TestCase):
-    def test_sambe_berry_curvature_uses_raw_sambe_eigenvalues(self):
-        """Kubo denominators must be the eigenvalues of H_Sambe itself.
-
-        The velocity operators are finite differences of the *raw* Sambe
-        matrix, so using Ebar = E - hw*<m> (mean energy) as the Kubo energy
-        is operator-inconsistent: it folds photon replicas onto each other,
-        creates spurious near-degeneracies (|dE| ~ 1e-6) and amplifies the
-        Hermiticity residual by ~1e10.  ``energies`` must stay Ebar (it is
-        the physical energy axis), but ``omegas`` must come from raw ev.
-        """
-        from floquet_soc.observables.topology import (_kubo_sum, eigenpairs,
-                                                      velocity_ops)
-        model = TinyWannier()
-        drive = make_drive(hw=0.8, gamma=0.4)
-        hfn = hamiltonian_fn(model, drive, "sambe", n_harm=2, pmax=4)
-        k = np.array([0.0, 0.0, 0.0])
-        H = np.asarray(hfn(k), complex)
-        raw_ev = np.linalg.eigvalsh(0.5 * (H + H.conj().T))
-        ev, vec, _dim, _w = eigenpairs(model, hfn, k, "sambe", drive.hw, 2)
-        vx, vy = velocity_ops(hfn, k)
-        expected = _kubo_sum(raw_ev, vec, vx, vy)
-        res = berry_curvature_mesh(model, hfn, (1, 1), solver="sambe",
-                                   hw=drive.hw, n_harm=2)
-        np.testing.assert_allclose(res["omegas"][0], expected, atol=1e-8)
-        np.testing.assert_allclose(res["energies"][0], ev, atol=1e-8)
-        self.assertGreater(float(np.max(np.abs(ev - raw_ev))), 1e-3)
-
-    def test_sambe_berry_sum_rule_vanishes(self):
-        model = TinyWannier()
-        drive = make_drive(hw=0.8, gamma=0.4)
-        hfn = hamiltonian_fn(model, drive, "sambe", n_harm=2, pmax=4)
-        res = berry_curvature_mesh(model, hfn, (3, 3), solver="sambe",
-                                   hw=drive.hw, n_harm=2)
-        total = float(res["omegas"].sum()) / (9 * 2 * np.pi)
-        self.assertLess(abs(total), 1e-5,
-                        f"Sambe Berry sum rule failed: sum Omega/2pi = {total:.4g}")
 
 
 class TestPmaxPropagation(unittest.TestCase):
@@ -389,40 +348,13 @@ class TestSpinTorquePort(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(shf)))
 
 
-# ------------------------------------------------------------- layer / Wilson
+# ------------------------------------------------------------- layer projectors
 class TestLayerPort(unittest.TestCase):
     def test_layer_projectors_sum_to_identity(self):
         from floquet_soc.mnosp.layer import layer_projectors
         centres = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3]], float)
         proj = layer_projectors(centres, axis=2)
         np.testing.assert_allclose(proj.sum(axis=2), np.eye(4), atol=1e-12)
-
-    def test_wilson_loop_single_layer_reproduces_unprojected(self):
-        """With lproj = I the layer Wilson loop must equal the plain one.
-
-        We do NOT assert sum(layer P) == P: for a general projector the
-        product of determinants does not factorise (the MATLAB file itself
-        warns that layer-projected Wilson loops are untrustworthy).
-        """
-        from floquet_soc.mnosp.layer import (polarization_wilson,
-                                             polarization_wilson_layer,
-                                             layer_projectors)
-        rng = np.random.default_rng(11)
-        nk1, nk2, nocc, nw = 6, 5, 2, 4
-        wvf = rng.normal(size=(nk1 * nk2, nw, nw)) \
-            + 1j * rng.normal(size=(nk1 * nk2, nw, nw))
-        wvf, _ = np.linalg.qr(wvf)
-        p0 = polarization_wilson(wvf, nocc, (nk1, nk2, 1), direction=1)
-        single = np.eye(nw, dtype=complex)[:, :, None]
-        p1 = polarization_wilson_layer(wvf, single, nocc, (nk1, nk2, 1),
-                                       direction=1)
-        self.assertAlmostEqual(float(p0), float(p1[0]), places=10)
-        proj = layer_projectors(np.arange(nw * 3).reshape(nw, 3) * 0.1, axis=2)
-        pl = polarization_wilson_layer(wvf, proj, nocc, (nk1, nk2, 1),
-                                       direction=1)
-        self.assertEqual(len(pl), nw)
-        self.assertTrue(np.all(np.isfinite(pl)))
-
 
 # -------------------------------------------------------------- spectrum / k
 class TestSpectrumAndMeshPort(unittest.TestCase):
@@ -499,7 +431,7 @@ class TestVanVleckCorrectionSign(unittest.TestCase):
         import numpy as np
         from floquet_soc.core.model_factory import load_config, build_model
         from floquet_soc.drives.peierls import Drive
-        from floquet_soc.observables.topology import hamiltonian_fn
+        from floquet_soc.solvers.dispatch import hamiltonian_fn
         cfg = load_config(str(REPO / 'configs' / 'benchmark_model_monolayer.json'))
         m = build_model(cfg)
         k = np.array([0.13, 0.27, 0.0])

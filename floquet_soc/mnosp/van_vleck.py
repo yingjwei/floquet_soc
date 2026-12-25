@@ -76,7 +76,7 @@ def van_vleck_hk(model, drive, k, nq=1, n_step=400, analytic=False,
     ``nq`` is the number of photon harmonics in the 1/omega correction (the
     MATLAB ``nq``).  ``vv_order=0`` returns the time average ``H_0``,
     ``vv_order=1`` adds the first commutator.  This is the callable used by
-    ``topology.hamiltonian_fn(..., solver="van_vleck")``.
+    ``floquet_soc.solvers.dispatch.hamiltonian_fn(..., solver="van_vleck")``.
     """
     if vv_order not in (0, 1):
         raise ValueError(f"vv_order must be 0 or 1, got {vv_order!r}")

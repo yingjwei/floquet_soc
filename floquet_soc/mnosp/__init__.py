@@ -21,7 +21,6 @@ MATLAB                               Python
 ``bpv_vgauge_voltage.m``            ``responses.bpv_voltage``
 ``OptSpintork_*.m`` / ``calc_sp``   :mod:`~floquet_soc.mnosp.spin_torque`
 ``getwanhr_layer.m``                ``layer.layer_projectors``
-``Polarization_Wilson*.m``          :mod:`~floquet_soc.mnosp.layer`
 ``BandEnk2Spectrum.m``              :mod:`~floquet_soc.mnosp.spectrum`
 ``k_mesh_BZ.m`` / ``k_path_highsym``:mod:`~floquet_soc.mnosp.kmesh`
 ===================================  ==========================================

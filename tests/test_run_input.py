@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """End-to-end test of the input-file driven ``run`` command.
 
-Builds a synthetic QAH ``wannier90.win`` + ``wannier90_hr.dat`` in a temp
-directory, writes a keyword input file asking for ``topology`` and ``edge``,
-runs the real CLI entry point, and checks the outputs land in the right
-places with the expected physics (Chern +1, chiral edge mode).
+Builds a synthetic two-band ``wannier90.win`` + ``wannier90_hr.dat`` in a
+temp directory, writes a keyword input file asking for ``validate``,
+``bands`` and ``export_dressed``, runs the real CLI entry point, and checks
+the outputs land in the right places with the expected properties
+(independent read-back validation PASS, model metadata present, PNG-only
+figures).
 """
 import json
 import os
@@ -24,15 +26,15 @@ WIN_TEMPLATE = """num_wann = 2
 num_bands = 2
 spinors = .true.
 begin unit_cell_cart
- 1.0 0.0 0.0
- 0.0 1.0 0.0
+ 3.0 0.0 0.0
+ 0.0 3.0 0.0
  0.0 0.0 10.0
 end unit_cell_cart
 begin atoms_cart
-Fe 0.0 0.0 0.0
+X 0.0 0.0 0.0
 end atoms_cart
 begin projections
-Fe: s
+X: s
 end projections
 """
 
@@ -49,117 +51,90 @@ def qah_hr(m):
     H[4] = -0.5 * PAULI[2] + 0.5j * PAULI[1]
     return R, ndegen, H
 
-INPUT_TEMPLATE = """# synthetic QAH end-to-end test
-calc          = topology edge
-name          = QAH
+
+INPUT_TEMPLATE = """# synthetic end-to-end run test
+calc          = validate bands export_dressed
+name          = synth
 kind          = wannier90
 root          = ./
 win           = wannier90.win
 hr            = wannier90_hr.dat
 num_electrons = 1
+kpath         = G 0.0 0.0 0.0 ; X 0.5 0.0 0.0 ; G 0.0 0.0 0.0
+nk_seg        = 6
 
-topo_nk       = 24 24
-topo_solver   = static
-topo_emin     = -1.0
-topo_emax     = 1.0
-topo_nE       = 101
-topo_spin     = false
-
-edge_along    = a2
-edge_nk       = 31
-edge_emin     = -1.2
-edge_emax     = 1.2
-edge_nE       = 101
-edge_delta    = 0.01
+polarization  = circular
+hw            = 2.0
+gamma         = 0.25
+sign          = 1
+n_step        = 20
+m_sp          = 2
+pmax          = 2
 """
 
 
 class TestRunInput(unittest.TestCase):
 
-    def test_run_topology_and_edge(self):
+    def test_run_bands_and_export_dressed(self):
         with tempfile.TemporaryDirectory() as tmp:
             with open(os.path.join(tmp, "wannier90.win"), "w",
                       encoding="utf-8") as handle:
                 handle.write(WIN_TEMPLATE)
             R, ndegen, H = qah_hr(1.0)
             write_hr(os.path.join(tmp, "wannier90_hr.dat"), 2, R, ndegen, H)
-            input_path = os.path.join(tmp, "qah.in")
+            input_path = os.path.join(tmp, "model.in")
             with open(input_path, "w", encoding="utf-8") as handle:
                 handle.write(INPUT_TEMPLATE)
             code = main(["run", input_path, "--outdir",
                          os.path.join(tmp, "runs")])
             self.assertEqual(code, 0)
 
-            topo = os.path.join(tmp, "runs", "QAH", "topology")
-            edge = os.path.join(tmp, "runs", "QAH", "edge")
-            with np.load(os.path.join(topo, "topology.npz")) as data:
-                chern = float(data["chern"])
-            self.assertAlmostEqual(chern, -1.0, places=3)
-            self.assertTrue(os.path.exists(os.path.join(topo, "berry.png")))
-            self.assertTrue(os.path.exists(os.path.join(topo, "ahc.png")))
-            self.assertTrue(os.path.exists(os.path.join(topo,
-                                                        "topology.md")))
-            self.assertTrue(os.path.exists(os.path.join(topo, "run.json")))
+            bands = os.path.join(tmp, "runs", "synth", "bands")
+            export = os.path.join(tmp, "runs", "synth", "export_dressed")
+            expdir = os.path.join(export, "export")
+
+            # bands: static + effective data and PNG
+            self.assertTrue(os.path.exists(os.path.join(bands,
+                                                        "bands_static.dat")))
+            self.assertTrue(os.path.exists(os.path.join(
+                bands, "bands_effective.dat")))
+            self.assertTrue(any(f.endswith(".png")
+                                for f in os.listdir(bands)))
+
+            # export: dressed hr, model metadata, validation, reports
+            for fn in ("wannier90_hr.dat", "model_info.json",
+                       "harmonics.npz", "validation.json",
+                       "convergence.json", "gap_report.json",
+                       "static_bands.png", "bands_effective.png",
+                       "bands_comparison.png", "input.json"):
+                self.assertTrue(os.path.isfile(os.path.join(expdir, fn)),
+                                f"missing export product {fn}")
+            val = json.load(open(os.path.join(expdir, "validation.json"),
+                                 encoding="utf-8"))
+            self.assertEqual(val["status"], "PASS")
+            self.assertEqual(val["exported_hr_file"], "wannier90_hr.dat")
+            info = json.load(open(os.path.join(expdir, "model_info.json"),
+                                  encoding="utf-8"))
+            self.assertEqual(info["model"]["num_wann"], 2)
+            self.assertEqual(info["exported_hr"]["file"], "wannier90_hr.dat")
+
             # the calc folder is self-contained: input copy + config snapshot
-            self.assertTrue(os.path.exists(os.path.join(topo, "qah.in")))
-            self.assertTrue(os.path.exists(os.path.join(topo, "config.json")))
-            with open(os.path.join(topo, "config.json"),
+            self.assertTrue(os.path.exists(os.path.join(export, "model.in")))
+            self.assertTrue(os.path.exists(os.path.join(export,
+                                                        "config.json")))
+            with open(os.path.join(export, "config.json"),
                       encoding="utf-8") as fh:
-                self.assertEqual(json.load(fh)["calc"], ["topology", "edge"])
-            with open(os.path.join(topo, "run.json"), encoding="utf-8") as fh:
-                self.assertEqual(json.load(fh)["calc"], "topology")
-
-            with np.load(os.path.join(edge, "edge.npz")) as edata:
-                e_grid = np.asarray(edata["e"])
-                A = np.asarray(edata["A"])
-            e_sel = (e_grid > -0.9) & (e_grid < 0.9)
-            weight = float(A[:, e_sel].max())
-            self.assertGreater(weight, 0.5,
-                               f"no edge mode in the gap ({weight:.3f})")
-            self.assertTrue(os.path.exists(
-                os.path.join(edge, "edge_spectrum.png")))
-
-    def test_run_scan_topology_gamma(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with open(os.path.join(tmp, "wannier90.win"), "w",
-                      encoding="utf-8") as handle:
-                handle.write(WIN_TEMPLATE)
-            R, ndegen, H = qah_hr(1.0)
-            write_hr(os.path.join(tmp, "wannier90_hr.dat"), 2, R, ndegen, H)
-            input_path = os.path.join(tmp, "qah.in")
-            body = INPUT_TEMPLATE.replace(
-                "calc          = topology edge",
-                "calc          = scan_topology") + """
-hw             = 4.0
-gamma          = 0.0
-polarization   = elliptical
-ellipticity    = 0.5
-
-scan_param     = gamma
-scan_from      = 0.0
-scan_to        = 0.5
-scan_n         = 5
-scan_nk        = 20 20
-scan_solver    = effective
-scan_n_harm    = 3
-scan_occupied  = 1
-"""
-            with open(input_path, "w", encoding="utf-8") as handle:
-                handle.write(body)
-            code = main(["run", input_path, "--outdir",
-                         os.path.join(tmp, "runs")])
-            self.assertEqual(code, 0)
-            with np.load(os.path.join(
-                    tmp, "runs", "QAH", "scan_topology",
-                    "scan_topology.npz")) as data:
-                values = np.asarray(data["values"])
-                cherns = np.asarray(data["chern"])
-            self.assertEqual(len(values), 5)
-            self.assertEqual(len(cherns), 5)
-            # the weak drive never closes the QAH gap: C stays at its static
-            # value (-1 for this model convention, see test_topology)
-            self.assertTrue(np.allclose(cherns, -1.0, atol=0.15),
-                            f"C(gamma) = {cherns}")
+                self.assertEqual(json.load(fh)["calc"],
+                                 ["validate", "bands", "export_dressed"])
+            with open(os.path.join(export, "run.json"), encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["calc"], "export_dressed")
+            # no PDF/SVG anywhere (PNG-only rule)
+            for root, _dirs, files in os.walk(bands):
+                self.assertFalse(any(f.lower().endswith((".pdf", ".svg"))
+                                     for f in files))
+            for root, _dirs, files in os.walk(expdir):
+                self.assertFalse(any(f.lower().endswith((".pdf", ".svg"))
+                                     for f in files))
 
     def test_unknown_calc_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
