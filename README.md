@@ -99,7 +99,8 @@ The complete input-file reference is in
 | --- | --- | --- |
 | Input check | `calc = validate` | `validation.json`, `validation.md` |
 | Static and light-dressed bands | `calc = bands` | `bands_static.dat`, `bands_effective.dat`, PNG, `bands.npz` |
-| Light-dressed Wannier Hamiltonian | `calc = export_dressed` | `wannier90_hr.dat`, `model_info.json`, `bands_comparison.png`, `harmonics.npz`, read-back validation, convergence report |
+| Light-dressed Wannier Hamiltonian | `calc = export_dressed` | `wannier90_hr.dat`, `model_info.json`, `bands_comparison.png`, `harmonics.npz`, `effective_hr.npz`, `input_validation.json`, `physics_validity.json`, `quasi_tracking.npz`, read-back validation, convergence report |
+| Tiered field gap scan | `calc = field_scan` / `floquet-soc field_scan` | `gap_report.json`, `field_scan.csv`, `candidate_points.csv`, `convergence.json`, `validation.json` (technical vs physics status separated) |
 | Nonlinear optics | `calc = mnosp` | shift / injection current, SHG, spin torque spectra |
 | Redraw from data | `floquet-soc plot <bands.dat>` | publication-style PNG figure |
 

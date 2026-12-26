@@ -795,11 +795,87 @@ def cmd_export_dressed(args):
           f"spectral diff {v['max_spectral_abs_diff_ev']:.3e} eV, "
           f"hermiticity {v['max_readback_hermiticity_ev']:.3e} eV")
     print(f"  convergence: {res['convergence']}")
+    print(f"  physics validity: {res.get('physics_status', 'NOT_VALIDATED')}"
+          f"   tracking: {res.get('tracking_status', 'SKIPPED')}")
     print(f"  gaps: {res['gap_status']}")
     print(f"  plots: {res['plot_status'].get('plot_style')}")
     print(f"  files ({len(res['files'])}): " + ", ".join(res["files"]))
     print(f"  elapsed: {res['elapsed_s']:.2f} s")
     return 0 if res["status"] == "PASS" else 1
+
+
+def cmd_field_scan(args):
+    """Tiered light-field band-gap scan + exact Floquet cross-checks.
+
+    No topological classification is performed: the outputs report static and
+    light-dressed direct/indirect gaps, VBM/CBM positions, grid convergence,
+    local refinement, polarization comparisons and exact Floquet checks at
+    key k points.  Technical success and physics validity are reported
+    separately; a NOT_VALIDATED physics status does not block the export.
+    """
+    from .workflows.field_gaps import DEFAULT_GRIDS, run_field_gap_scan
+    from .solvers.validity import ValidityThresholds
+    cfg = load_config(args.config)
+    if cfg.get("kind") != "wannier90":
+        print("ERROR: field_scan needs a wannier90 config (kind='wannier90').")
+        return 2
+    if any(v is not None for v in (args.hw, args.gamma, args.amplitude,
+                                   args.sign)):
+        drv = dict(cfg.get("drive") or {})
+        if args.hw is not None:
+            drv["hw"] = args.hw
+        if args.gamma is not None:
+            drv["gamma"] = args.gamma
+            drv.pop("amplitude", None)
+        if args.amplitude is not None:
+            drv["amplitude"] = args.amplitude
+            drv.pop("gamma", None)
+        if args.sign is not None:
+            drv["sign"] = args.sign
+        cfg["drive"] = drv
+    model = build_model(cfg)
+    block = cfg.get("field_scan") or {}
+    grids = (tuple(args.grids) if args.grids
+             else tuple(block.get("grids", DEFAULT_GRIDS)))
+    outdir = args.outdir or os.path.join(DEFAULT_OUT,
+                                         cfg.get("name", "material"),
+                                         "field_scan")
+    try:
+        rep = run_field_gap_scan(
+            cfg, model, outdir, grids=grids,
+            polarizations=(args.polarizations or block.get("polarizations")),
+            do_exact=(False if args.no_exact
+                      else bool(block.get("do_exact", True))),
+            exact_n_harm=int(args.exact_n_harm if args.exact_n_harm is not None
+                             else block.get("exact_n_harm", 3)),
+            exact_n_step=(args.exact_n_step if args.exact_n_step is not None
+                          else block.get("exact_n_step")),
+            exact_n_fields=int(args.exact_n_fields
+                               if args.exact_n_fields is not None
+                               else block.get("exact_n_fields", 4)),
+            pmax=(args.pmax if args.pmax is not None else block.get("pmax")),
+            candidate_gap_ev=float(args.candidate_gap
+                                   if args.candidate_gap is not None
+                                   else block.get("candidate_gap_ev", 0.05)),
+            converged_ev=float(args.converged_ev
+                               if args.converged_ev is not None
+                               else block.get("converged_ev", 1.0e-3)),
+            cache_dir=(args.cache_dir or block.get("cache_dir")),
+            thresholds=ValidityThresholds.from_dict(cfg.get("validity")))
+    except Exception as exc:                              # noqa: BLE001
+        print(f"ERROR: field_scan: {exc}")
+        return 2
+    print(f"field_scan: {outdir}")
+    print(f"  physics: {rep['physics_status']}  ({rep['physics_description']})")
+    for v in rep["variants"]:
+        fm = v["scan"].get("finest", {})
+        print(f"  {v['label']:18s} finest grid {v['scan']['finest_grid']}x"
+              f"{v['scan']['finest_grid']}  direct {fm.get('direct_gap_ev', float('nan')):.6f}"
+              f" eV at {fm.get('direct_gap_k')}  indirect "
+              f"{fm.get('indirect_gap_ev', float('nan')):.6f} eV")
+    print(f"  elapsed: {rep['elapsed_s']:.1f} s   files: "
+          + ", ".join(sorted(os.listdir(outdir))))
+    return 0
 
 
 # ------------------------------------------------------------------ provenance
@@ -1899,6 +1975,31 @@ def build_parser():
                     help="run sub-directory name under outputs/<material>/")
     ed.add_argument("--outdir", default=None)
     ed.set_defaults(func=cmd_export_dressed)
+
+    fs = sub.add_parser(
+        "field_scan",
+        help="tiered light-field band-gap scan + exact Floquet cross-checks")
+    fs.add_argument("--config", required=True)
+    fs.add_argument("--outdir", default=None)
+    fs.add_argument("--grids", type=int, nargs="+", default=None,
+                    help="k grids N1 N2 ... (default 21 31 41)")
+    fs.add_argument("--polarizations", nargs="+", default=None,
+                    help="variant labels (circular+/circular-/linear/"
+                         "elliptical_0.5/...), 'configured' for only the "
+                         "config drive, or 'auto'")
+    fs.add_argument("--hw", type=float, default=None)
+    fs.add_argument("--gamma", type=float, default=None)
+    fs.add_argument("--amplitude", type=float, default=None)
+    fs.add_argument("--sign", type=int, default=None)
+    fs.add_argument("--pmax", type=int, default=None)
+    fs.add_argument("--candidate-gap", type=float, default=None)
+    fs.add_argument("--converged-ev", type=float, default=None)
+    fs.add_argument("--exact-n-harm", type=int, default=None)
+    fs.add_argument("--exact-n-step", type=int, default=None)
+    fs.add_argument("--exact-n-fields", type=int, default=None)
+    fs.add_argument("--no-exact", action="store_true")
+    fs.add_argument("--cache-dir", default=None)
+    fs.set_defaults(func=cmd_field_scan)
 
     fp = sub.add_parser("floquet_points",
                         help="band-resolved Floquet spin scan at k points")

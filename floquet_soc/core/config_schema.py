@@ -75,7 +75,8 @@ _KNOWN_TOP_LEVEL_KEYS = frozenset({
     "kmesh", "kmesh_pst", "kmesh_spin_floquet", "kplane", "kpath", "nk_seg",
     "num_electrons", "num_wann", "band_window", "system",
     "jobs",
-    "soc", "pst", "rashba_fit", "scan", "converge", "spectrum", "notes",
+    "soc", "pst", "rashba_fit", "scan", "converge", "validity", "field_scan",
+    "spectrum", "notes",
     "floquet_match_tol", "floquet_sigma", "spin_inplane_ratio",
     "spin_plot_band", "fermi_ev",
     "calc", "optics",
@@ -97,13 +98,35 @@ _KNOWN_SUBKEYS = {
     "drive": frozenset({"hw", "gamma", "polarization", "sign", "a_ref",
                         "ratio", "phi", "e1", "e2", "ellipticity",
                         "amplitude"}),
-    "numerics": frozenset({"n_step", "m_sp", "pmax"}),
+    "numerics": frozenset({"n_step", "m_sp", "pmax", "track_fields"}),
     "kmesh": frozenset({"n", "kmax", "dk", "kind"}),
     "kmesh_pst": frozenset({"n", "kmax", "dk", "kind"}),
     "kmesh_spin_floquet": frozenset({"n", "kmax", "dk", "kind"}),
     "scan": frozenset({"hw", "gamma", "kpt", "n_step", "m_sp", "window"}),
+    "field_scan": frozenset({
+        "grids", "polarizations", "ellipticities", "do_exact",
+        "exact_points", "n_exact_candidates", "exact_n_harm",
+        "exact_n_step", "exact_n_fields", "candidate_gap_ev",
+        "converged_ev", "n_refine_centers", "local_n",
+        "refinement_rounds", "pmax", "cache_dir",
+    }),
     "converge": frozenset({"kpt", "n_step", "m_sp", "window", "tol_ebar",
                            "tol_spin", "tol_wsum"}),
+    # Physics-validity thresholds (floquet_soc.solvers.validity.
+    # ValidityThresholds).  Keep this set exactly equal to the dataclass
+    # fields: ValidityThresholds.from_dict refuses any other key.
+    "validity": frozenset({
+        "bessel_tail_warn", "bessel_tail_fail",
+        "pmax_eig_warn_ev", "pmax_eig_fail_ev",
+        "hf_ratio_warn", "hf_ratio_fail",
+        "hf_gap_ratio_warn", "hf_gap_ratio_fail",
+        "resonance_detuning_ev", "resonance_coupling_ev",
+        "resonance_floor_ev", "resonance_ratio_warn",
+        "resonance_ratio_fail", "near_degenerate_ev",
+        "kgrid_gap_warn_ev", "kgrid_gap_fail_ev",
+        "wannier_warn_ev", "wannier_fail_ev",
+        "tracking_min_overlap", "tracking_margin",
+    }),
     "rashba_fit": frozenset({"anchor", "direction", "nk", "kmax", "kmin",
                              "step", "r2_thr", "alpha_ratio_thr",
                              "split_r2_thr", "fallback_kmax",
@@ -452,6 +475,9 @@ class NumericsConfig(_Section):
     n_step: int | None = None
     m_sp: int | None = None
     pmax: int | None = None
+    #: Number of intermediate field amplitudes used to ramp gamma = 0 -> target
+    #: in the Floquet state tracker (0 = match the target field directly).
+    track_fields: int | None = None
 
     @classmethod
     def from_dict(cls, data):
@@ -460,6 +486,8 @@ class NumericsConfig(_Section):
             n_step=_as_int(data.get("n_step"), "numerics.n_step", minimum=1),
             m_sp=_as_int(data.get("m_sp"), "numerics.m_sp", minimum=2),
             pmax=_as_int(data.get("pmax"), "numerics.pmax", minimum=0),
+            track_fields=_as_int(data.get("track_fields"),
+                                 "numerics.track_fields", minimum=0),
             _present=frozenset(data),
         )
 
@@ -636,6 +664,8 @@ class ConfigSchema(_Section):
     rashba_fit: dict | None = None
     scan: dict | None = None
     converge: dict | None = None
+    validity: dict | None = None
+    field_scan: dict | None = None
     spectrum: dict | None = None
     calc: Any = None
     notes: str | None = None
@@ -701,6 +731,8 @@ class ConfigSchema(_Section):
             rashba_fit=copy.deepcopy(cfg.get("rashba_fit")),
             scan=copy.deepcopy(cfg.get("scan")),
             converge=copy.deepcopy(cfg.get("converge")),
+            validity=copy.deepcopy(cfg.get("validity")),
+            field_scan=copy.deepcopy(cfg.get("field_scan")),
             spectrum=copy.deepcopy(cfg.get("spectrum")),
             calc=_as_calc(cfg.get("calc")),
             notes=_as_str(cfg.get("notes"), "notes"),

@@ -52,13 +52,55 @@ list of checks with a status token:
    - `overall`: PASS only if all applicable checks PASS (warnings list
      non-converged items).
 
+6. **Wannier input audit** (`input_validation.json`, `core/input_validation.py`):
+   parses the `.win`/`.hr` files, detects `spinors` from the `.win` text (an
+   absent keyword is reported as `SPINORS_UNDECLARED`, never assumed),
+   records that the occupied-band count equals `num_electrons` without a
+   spinor factor of two, checks lattice vectors and Wannier centres (read-only;
+   centres are never wrapped), verifies Gamma on the original k mesh,
+   inspects `wannier90_wsvec.dat` and auto-detects the interpolation mode,
+   and audits the `.wout` disentanglement/localisation convergence records.
+7. **Physics validity** (`physics_validity.json`, `solvers/validity.py`):
+   five separate error sources are graded independently — Bessel/Fourier
+   truncation (Parseval tail + `pmax -> pmax+2` eigenvalue change), k-mesh
+   discretization, high-frequency expansion size (`||H_eff-H_0||` versus
+   `hbar*omega` and the local gap), photon resonance (detuning and matrix
+   elements in the eigenbasis of the time-averaged `H_0(k)`), and Wannier
+   interpolation/read-back.  The overall status is `VALIDATED_NONRESONANT`
+   only when every component passes and no strong resonance exists;
+   otherwise it is `NOT_VALIDATED`.  Harmonic convergence of the Fourier
+   series is never taken as evidence that the `1/omega` expansion is valid.
+8. **Floquet state identity** (`quasi_tracking.npz`, `solvers/continuity.py`):
+   global Hungarian eigenvector-overlap assignment with duplicate-match
+   detection, subspace matching for degenerate multiplets, per-state overlap
+   and margin diagnostics, and zero-field-to-target-field continuation
+   (`track_field_continuation`).  Unreliable matches are reported as
+   `BAND_TRACKING_AMBIGUOUS`; folded quasienergies are never re-sorted to
+   decide occupancy or gaps.  Dominant-harmonic labelling distinguishes
+   physical branches from photon replicas relative to the parent static band.
+9. **Tiered field scan** (`field_scan`, `workflows/field_gaps.py`):
+   uniform grids 21/31/41 (configurable), local adaptive refinement around
+   the lowest direct-gap candidates, cached real-space `H_eff(R)`, and exact
+   evolution/Sambe cross-checks only at key k points (`Y`, path labels,
+   refined minimum, effective VBM/CBM, candidates).  Technical status and
+   physics reliability are written as separate fields in `validation.json`.
+
 ## Interpreting statuses
 
 - `PASS` on a convergence check only covers the tested observable and model.
 - `validation.status = PASS` for `wannier90_hr.dat` means the read-back
-  matches the in-memory effective Hamiltonian; it does not by itself certify
-  physical validity of the high-frequency expansion.  Check
-  `convergence.json` and the high-frequency warning.
+  matches the in-memory effective Hamiltonian (technical format correctness);
+  it does not by itself certify physical validity of the high-frequency
+  expansion.  Check `physics_validity.json` (`physics_status`) and
+  `convergence.json`; `validation.json` carries `format_correctness` and
+  `physics_reliability` as separate records.
+- `convergence.json` also records that harmonic/time-step convergence is not
+  equivalent to high-frequency-expansion validity.
+- In `field_scan`, `validation.status = PASS` means all files were written
+  and no solver failed; `physics_status` is `NOT_VALIDATED` when exact checks
+  were skipped, tracking was ambiguous, strong resonances exist, van Vleck
+  and exact gaps disagree, or a gap is comparable to the 1 meV numerical
+  resolution.  `NOT_VALIDATED` never blocks diagnostic export.
 - `validation.json` also reports `exported_hr_file`, `model_info_file`, the
   maximum matrix and spectral read-back differences, and the zero-field
   regression difference; the same numbers are summarized in

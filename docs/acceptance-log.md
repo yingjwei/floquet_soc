@@ -108,3 +108,46 @@ PDF/bytecode/cache/output files.
 
 See [performance.md](performance.md) for the measured 26/104/156/488-orbital
 timings and memory numbers.
+
+
+---
+
+# Physics-reliability remediation (2026-12-26)
+
+Changes reviewed: Wannier input audit, five-component physics validity,
+tracked Floquet state identity, tiered gap scan with exact cross-checks,
+vectorised Bessel ladder + LRU caching.
+
+## Test suite
+
+```bash
+pytest -q tests/test_remediation.py
+# 25 passed (core acceptance tests: zero-field equivalence, Fourier
+# quadrature vs analytic Bessel, tracking ambiguity/failure categories)
+pytest -q
+# full core suite passed (external_data tests skipped when dataset absent)
+```
+
+## VW2N3 benchmark dataset (156 spinor bands, 112 occupied)
+
+Config: `hw = 1.5 eV`, `amplitude = 0.20 1/Angstrom` (`gamma = 1.0562`,
+`E_peak = 3.0 V/nm`), `pmax = 8`, grids 21/31/41, local refinement,
+`n_step = 80`, `n_fields = 3`, `sambe_n_harm = 3`.
+
+Output directory: `D:/VIIN/VW2N3/floquent/analysis/remediation_20261226/`.
+
+| Quantity | Result |
+| --- | --- |
+| static 41x41 global direct/indirect gap | 87.35 meV at (0, 0.5122, 0) (metallic/semimetallic check: no negative direct gaps) |
+| static gap at Y=(0, 0.5, 0) | 88.42 meV |
+| static refined minimum | 87.27 meV at (0, 0.5097, 0) |
+| circular+ effective minimum direct gap (41x41) | 7.14 meV at (0.8537, 0.6098, 0); refined 5.65 meV at (-0.1463, -0.3829, 0) |
+| circular+ effective indirect gap | -357.4 meV (metallic) |
+| exact checks (G, X, S, Y, min-gap, VBM, CBM, 2 candidates) | every point `BAND_TRACKING_AMBIGUOUS` + `STRONG_RESONANCE`; van Vleck vs exact folded gap differs by 0.18-1.34 eV |
+| physics status (main) | `NOT_VALIDATED` (technical `validation.json.status = PASS`) |
+| polarization comparison (circular-, linear, elliptical 0.25/0.5/0.75/1.0, no exact) | direct gaps 8.0 / 60.0 / 43.6 / 55.4 / 27.2 / 7.1 meV; indirect gaps -355.7 / +59.9 / +43.6 / -278.1 / -365.0 / -357.4 meV; `elliptical_1` equals `circular+` |
+| truncation warning | pmax=8 tail weight 2.7e-2 at g_max=5.88 (not converged) |
+
+No topological quantity is computed by the package (`topology_status =
+NOT_EVALUATED`); the VW2N3 strong-field results are reported as
+`NOT_VALIDATED`, and no topological phase is claimed from them.

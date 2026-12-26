@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — physics-reliability remediation
+
+- **Wannier input audit** (`core/input_validation.py`, `input_validation.json`):
+  spinors detection from the `.win` text (undeclared keyword warned), SOC
+  occupancy without the erroneous factor 1/2, lattice/centre checks (centres
+  never wrapped), Gamma-on-mesh check, automatic wsvec interpolation mode
+  (no forced `use_ws_distance` off), Wannier90 `.wout` convergence audit and
+  `compare_wsvec_modes` static/dressed comparison.
+- **Physics validity criteria** (`solvers/validity.py`,
+  `physics_validity.json`): five independent components (Bessel truncation,
+  k-mesh, high-frequency expansion size, photon resonance in the time-averaged
+  `H_0(k)` eigenbasis, Wannier interpolation) with configurable
+  `ValidityThresholds`; harmonic convergence is never equated with van Vleck
+  validity.  Configurable `validity` block.
+- **Floquet state tracking** (`solvers/continuity.py`): global Hungarian
+  overlap matching with duplicate-repair diagnostics and degenerate-subspace
+  singular-value confidence; `track_field_continuation` from zero-field
+  static eigenstates; `classify_floquet_modes` parent-referenced
+  physical/photon-replica labels; explicit `BAND_TRACKING_AMBIGUOUS`;
+  `quasi_tracking.npz` exported.  No re-sorting of folded quasienergies.
+- **Tiered field gap scan** (`workflows/field_gaps.py`, `field_scan` CLI and
+  `calc`): grids 21/31/41 with local refinement, disk-cached real-space
+  effective Hamiltonians, exact evolution/Sambe cross-checks at key k points,
+  polarization comparison at fixed amplitude, separate technical/physics
+  validation, static gap convergence, PNG-free JSON/CSV diagnostics.
+- **Performance**: vectorised Bessel ladder and LRU caching of real-space
+  `H_p(R)` components shared across k points and solvers.
+- **Outputs**: `effective_hr.npz`, `physics_validity.json`,
+  `input_validation.json`, `quasi_tracking.npz`, `field_scan` product set;
+  format correctness and physics reliability marked separately; no `wt.in`
+  or topology modules added.
+- **Tests**: `tests/test_remediation.py` covers input audit, validity
+  criteria, state tracking, tiered scan, cache, and §9 acceptance criteria.
+
 ## 0.3.0 — final public release (light-field control of Wannier models)
 
 This release narrows the package to a lightweight, standalone tool for

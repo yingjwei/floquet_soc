@@ -34,6 +34,7 @@ Units and field-strength bookkeeping (single source of truth)
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import warnings
 
 import numpy as np
@@ -320,7 +321,59 @@ def _bessel_tail_weight(g, pmax):
     return np.maximum(0.0, 1.0 - used)
 
 
+_HR_COMPONENT_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
+_HR_COMPONENT_CACHE_MAX = 2
+
+
+def _hr_component_key(model, drive, pmax):
+    return (id(model), round(float(drive.hw), 12),
+            round(float(drive.gamma), 12), round(float(drive.A0), 12),
+            round(float(drive.ratio), 10), round(float(drive.phi), 10),
+            int(drive.sign),
+            tuple(np.round(np.asarray(drive.e1, float), 12).tolist()),
+            tuple(np.round(np.asarray(drive.e2, float), 12).tolist()),
+            int(pmax))
+
+
+def _same_drive(a, b):
+    return a == b
+
+
 def peierls_hr_components(model, drive, pmax=5):
+    """Cached wrapper around :func:`_peierls_hr_components_raw`.
+
+    ``H_p(R)`` depends only on (model, drive, pmax), not on k.  The photon
+    Fourier components are expensive for large Wannier models (Bessel ladder
+    over every hopping), so the last two result sets are kept in memory and
+    reused by every k point of a scan, by the time-evolution solver and by
+    the exact cross-checks.  Callers must treat the returned arrays as
+    read-only.  Use :func:`clear_hr_component_cache` to free memory.
+    """
+    pmax = int(pmax)
+    key = _hr_component_key(model, drive, pmax)
+    dkey = drive.as_dict()
+    hit = _HR_COMPONENT_CACHE.get(key)
+    if hit is not None and hit[0] is model and _same_drive(hit[1], dkey):
+        _HR_COMPONENT_CACHE.move_to_end(key)
+        out = dict(hit[2])
+        out["cached"] = True
+        return out
+    res = _peierls_hr_components_raw(model, drive, pmax=pmax)
+    _HR_COMPONENT_CACHE[key] = (model, dkey, res)
+    _HR_COMPONENT_CACHE.move_to_end(key)
+    while len(_HR_COMPONENT_CACHE) > _HR_COMPONENT_CACHE_MAX:
+        _HR_COMPONENT_CACHE.popitem(last=False)
+    out = dict(res)
+    out["cached"] = False
+    return out
+
+
+def clear_hr_component_cache():
+    """Drop cached real-space photon components (frees their memory)."""
+    _HR_COMPONENT_CACHE.clear()
+
+
+def _peierls_hr_components_raw(model, drive, pmax=5):
     """Photon-resolved **real-space** Hamiltonian ``H_p(R)``.
 
     With ``A(t) = cos(wt) P + sin(wt) Q`` and ``A(t).d = g cos(wt - theta)``,
@@ -387,9 +440,26 @@ def peierls_hr_components(model, drive, pmax=5):
                 f"the drive strength.",
                 TruncationWarning)
     Hp_R = {}
-    for p in range(-pmax, pmax + 1):
-        coef = (1j ** p) * jv(p, g) * np.exp(-1j * p * theta)
-        Hp_R[p] = np.asarray(HR) * coef
+    ep = {}
+    cur = np.ones(g.shape, dtype=complex)
+    ep[0] = cur
+    with np.errstate(divide="ignore", invalid="ignore"):
+        e = np.exp(-1j * theta)
+        for p in range(1, pmax + 1):
+            cur = cur * e
+            ep[p] = cur
+        if pmax >= 0:
+            # One vectorised scipy call for the whole order ladder.  A
+            # forward recurrence J_{n+1} = 2n/g J_n - J_{n-1} is NOT stable
+            # for n > g (J_n is the minimal solution), so it is never used.
+            shape = (pmax + 1,) + (1,) * g.ndim
+            orders = np.arange(pmax + 1, dtype=float).reshape(shape)
+            J = jv(orders, g[None, ...])          # (pmax+1, *g.shape)
+        for p in range(-pmax, pmax + 1):
+            n = abs(p)
+            Jp = J[n] if p >= 0 else ((-1.0) ** n) * J[n]
+            phase = (1j ** p) * (ep[n] if p >= 0 else np.conj(ep[n]))
+            Hp_R[p] = np.asarray(HR) * (phase * Jp)
     return dict(Rlist=np.asarray(Rlist, int), ndegen=ndegen, Hp_R=Hp_R,
                 gmax=gmax, truncation_residual=float(tail_rms),
                 truncation_residual_actual=float(tail_rms_actual),

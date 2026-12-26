@@ -10,8 +10,9 @@ Implemented and validated against each other / analytic limits:
 """
 from .evolution import (floquet_modes, quasienergies, mean_energies,
                         fold_quasienergy)
-from .continuity import (match_modes, track_states, unfold_quasienergies,
-                         select_window_states)
+from .continuity import (match_modes, match_states, track_states,
+                         track_field_continuation, classify_floquet_modes,
+                         unfold_quasienergies, select_window_states)
 from .sambe import (fourier_components, sambe_matrix, sambe_modes,
                     sambe_vs_evolution)
 from .effective import (effective_hamiltonian, effective_bands,
@@ -20,7 +21,9 @@ from .dispatch import SolverDispatchError, hamiltonian_fn
 
 __all__ = ["floquet_modes", "quasienergies", "mean_energies",
            "fold_quasienergy",
-           "match_modes", "track_states", "unfold_quasienergies",
+           "match_modes", "match_states", "track_states",
+           "track_field_continuation", "classify_floquet_modes",
+           "unfold_quasienergies",
            "select_window_states",
            "fourier_components", "sambe_matrix", "sambe_modes",
            "sambe_vs_evolution", "effective_hamiltonian", "effective_bands",

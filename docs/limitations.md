@@ -35,6 +35,31 @@ quantitative; use the Sambe or evolution solver and check convergence.
 Parseval tail weight above `1e-3` triggers `TruncationWarning`.  Use
 `convergence.json` rather than a fixed rule of thumb to choose `pmax`.
 
+## Reliability boundaries of light-dressed results
+
+The first-order van Vleck effective Hamiltonian is reported together with a
+machine-readable validity record (`physics_validity.json`).  Five error
+sources are distinguished: Fourier/Bessel truncation (`pmax`), k-grid
+sampling, high-frequency expansion size, photon resonances (near-degenerate
+pairs and multi-photon channels in the time-averaged eigenbasis), and Wannier
+interpolation/input consistency.  Harmonic convergence alone is explicitly
+not treated as proof that the `1/omega` expansion is valid.  When any
+component is unmeasured, borderline or failed, the physics status is
+`NOT_VALIDATED`; diagnostic files are still written and marked accordingly.
+
+Floquet states are identified by zero-field eigenstate continuation with
+global overlap matching and degenerate-subspace matching.  Near-degenerate
+or resonant crossings can render the assignment ambiguous; this is reported
+as `BAND_TRACKING_AMBIGUOUS` rather than resolved by sorting folded
+quasienergies.  The `field_scan` workflow allows a ~1 meV numerical
+resolution; a candidate gap comparable to that resolution is not claimed as
+reliably verified.  In the strong-field regime of real materials (for
+example 156-band VW2N3 at `hw = 1.5 eV`, `E_peak = 3.0 V/nm`, `pmax = 8`)
+the Bessel tail, strong photon resonances and tracking ambiguity make the
+van Vleck result `NOT_VALIDATED`; this is an honest physical limitation of
+the approximation, not a software defect, and no topological phase is
+claimed from it.
+
 ## Wannier input data
 
 The package contains no DFT or Wannier90 datasets of real materials.  The

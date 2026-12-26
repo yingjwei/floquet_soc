@@ -13,10 +13,10 @@ import os
 
 import numpy as np
 
-from ..core.validation import ValidationReport, PASS, WARN, FAIL
+from ..core.validation import ValidationReport, PASS, WARN, FAIL, SKIP
 from ..core.provenance import collect as prov_collect, write as prov_write
 
-CALC_NAMES = ("validate", "bands", "export_dressed", "mnosp")
+CALC_NAMES = ("validate", "bands", "export_dressed", "mnosp", "field_scan")
 
 
 def _mesh2d(nk) -> np.ndarray:
@@ -49,6 +49,52 @@ def run_calc_validate(cfg, model, outdir, input_path=None):
         rep.add("Hk_hermiticity",
                 PASS if herr["Hk_hermiticity_expanded"] < 1e-10 else FAIL,
                 f"max|H(k)-H(k)^dag| = {herr['Hk_hermiticity_expanded']:.2e}")
+        from ..core.input_validation import inspect_wannier_input
+        ia = inspect_wannier_input(cfg, model)
+        fc_out = os.path.join(outdir, "input_validation.json")
+        with open(fc_out, "w", encoding="utf-8") as fh:
+            json.dump(ia, fh, ensure_ascii=False, indent=2)
+        rep.add("spinor_identification",
+                PASS if ia["num_wann"] is not None else FAIL,
+                f"num_wann={ia['num_wann']}, spinors={ia['spinors']} "
+                f"({ia['spinors_source']})")
+        occ = ia["occupancy"]
+        rep.add("occupied_band_count",
+                PASS if occ["num_electrons"] is not None else WARN,
+                f"num_electrons={occ['num_electrons']} -> "
+                f"{occ['n_occupied_bands']} occupied spinor bands "
+                f"(no division by 2)")
+        km = ia["kmesh"]
+        rep.add("kmesh_gamma",
+                PASS if km.get("has_gamma") else WARN,
+                f"n_kpts={km.get('n_kpts')}, mp_grid={km.get('mp_grid')}, "
+                f"has_gamma={km.get('has_gamma')} ({km.get('source')})")
+        wsv = ia["wsvec"]
+        rep.add("wsvec_interpolation",
+                PASS, f"present={wsv['available']}, "
+                      f"use_ws_distance={wsv['use_ws_distance']}, "
+                      f"applied={wsv['applied_to_model']}, "
+                      f"source={wsv['source']}")
+        wot = ia["wout"]
+        if not wot["found"]:
+            rep.add("wannier_convergence_records", WARN,
+                    "wannier90 .wout missing: disentanglement/localisation "
+                    "convergence not checked")
+        else:
+            ok_dis = wot["disentanglement"]["converged"] is not False
+            ok_loc = wot["localisation"]["converged"] is not False
+            rep.add("wannier_convergence_records",
+                    PASS if (ok_dis and ok_loc) else WARN,
+                    f"disentanglement_converged="
+                    f"{wot['disentanglement']['converged']}, "
+                    f"localisation_converged="
+                    f"{wot['localisation']['converged']}")
+        rep.add("input_completeness",
+                PASS if ia["counts"]["errors"] == 0 and
+                ia["counts"]["warnings"] == 0 else
+                (FAIL if ia["counts"]["errors"] else WARN),
+                f"status={ia['status']}; issues="
+                + ("; ".join(x["code"] for x in ia["issues"]) or "none"))
     if cfg.get("drive"):
         rep.add("drive_config", PASS,
                 f"hw={cfg['drive'].get('hw')}, "
@@ -167,6 +213,15 @@ def run_calc_export_dressed(cfg, model, outdir):
             "model_info.json (lattice, Wannier centres, orbital order, "
             "drive and solver metadata)" if info_ok
             else "model_info.json missing")
+    pstat = res.get("physics_status", "NOT_VALIDATED")
+    rep.add("physics_validity",
+            PASS if pstat == "VALIDATED_NONRESONANT" else WARN,
+            f"physics reliability: {pstat} (separate from the format "
+            f"status {val_status}; see physics_validity.json; "
+            f"NOT_VALIDATED is a caveat and does not block the export)")
+    tstat = res.get("tracking_status", "SKIPPED")
+    rep.add("state_tracking", PASS if tstat == "OK" else WARN,
+            f"Floquet state tracking (zero-field continuation): {tstat}")
     rep.print()
     rep.save(outdir, "export_dressed")
     return rep
@@ -308,10 +363,67 @@ def run_calc_mnosp(cfg, model, outdir):
     return rep
 
 
+def run_calc_field_scan(cfg, model, outdir):
+    """Tiered light-field gap scan + exact Floquet cross-checks."""
+    from .field_gaps import (DEFAULT_GRIDS, run_field_gap_scan)
+    from ..solvers.validity import ValidityThresholds
+
+    name = cfg.get("name", "material")
+    rep = ValidationReport(f"field_scan: {name}")
+    block = cfg.get("field_scan") or {}
+    try:
+        th = ValidityThresholds.from_dict(cfg.get("validity"))
+        report = run_field_gap_scan(
+            cfg, model, outdir,
+            grids=tuple(block.get("grids", DEFAULT_GRIDS)),
+            polarizations=block.get("polarizations"),
+            do_exact=bool(block.get("do_exact", True)),
+            exact_points=block.get("exact_points"),
+            n_exact_candidates=int(block.get("n_exact_candidates", 2)),
+            exact_n_harm=int(block.get("exact_n_harm", 3)),
+            exact_n_step=block.get("exact_n_step"),
+            exact_n_fields=int(block.get("exact_n_fields", 4)),
+            pmax=block.get("pmax"),
+            candidate_gap_ev=float(block.get("candidate_gap_ev", 0.05)),
+            converged_ev=float(block.get("converged_ev", 1.0e-3)),
+            n_refine_centers=int(block.get("n_refine_centers", 3)),
+            local_n=int(block.get("local_n", 11)),
+            refinement_rounds=int(block.get("refinement_rounds", 2)),
+            cache_dir=block.get("cache_dir"),
+            ellipticities=tuple(block.get("ellipticities",
+                                          (0.25, 0.5, 0.75, 1.0))),
+            thresholds=th)
+    except Exception as exc:                              # noqa: BLE001
+        rep.add("field_scan", FAIL, str(exc))
+        rep.print()
+        rep.save(outdir, "field_scan")
+        return rep
+    rep.add("technical", PASS,
+            f"{len(report['variants'])} polarization variant(s), grids "
+            f"{report['scan_settings']['grids']}; files gap_report.json, "
+            f"field_scan.csv, candidate_points.csv, convergence.json, "
+            f"validation.json")
+    rep.add("physics_reliability",
+            PASS if report["physics_status"] == "VALIDATED_NONRESONANT"
+            else WARN,
+            f"{report['physics_status']}: {report['physics_description']}")
+    if report.get("unresolved_gaps_near_numerical_resolution"):
+        rep.add("gap_resolution", WARN,
+                f"{len(report['unresolved_gaps_near_numerical_resolution'])} "
+                f"exact gap(s) are comparable to the "
+                f"{report['scan_settings']['numerical_resolution_ev'] * 1000:.0f}"
+                f" meV numerical resolution")
+    rep.add("topology", SKIP, report["topology_status"])
+    rep.print()
+    rep.save(outdir, "field_scan")
+    return rep
+
+
 _RUNNERS = {
     "validate": run_calc_validate,
     "bands": run_calc_bands,
     "export_dressed": run_calc_export_dressed,
+    "field_scan": run_calc_field_scan,
     "mnosp": run_calc_mnosp,
 }
 

@@ -66,7 +66,10 @@ def compute_path(model, drive, kpts, n_step=150, m_sp=16, sigma=0.01,
                 w_sum=wsum, A=A, A0=A0, E_grid=E_grid, sigma=sigma,
                 hw=float(drive.hw), gamma=float(drive.gamma),
                 polarization=drive.polarization,
-                mode_overlap=tr["overlap"])
+                mode_overlap=tr["overlap"],
+                tracking_status=tr["status"],
+                tracking_min_overlap=tr["min_overlap"],
+                tracking_ambiguous=tr["ambiguous"])
 
 
 def save_and_plot(res, labels, outdir, prefix="floquet_bands"):

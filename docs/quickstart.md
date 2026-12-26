@@ -30,6 +30,8 @@ validate/            validation.json, validation.md
 bands/               bands_static.dat, bands_effective.dat, bands.npz, PNGs
 export_dressed/      resolved_config.json
   export/            wannier90_hr.dat, model_info.json, harmonics.npz,
+                     effective_hr.npz, input_validation.json,
+                     physics_validity.json, quasi_tracking.npz,
                      static_bands.dat/.png, bands_effective.dat/.png,
                      bands_quasi.dat/.png, bands_comparison.png,
                      gap_report.json, convergence.json, validation.json,
@@ -53,7 +55,16 @@ Expected results:
 - `export_dressed/export/validation.json`: read-back `status = PASS`
   (max matrix error ~1e-14 eV, zero-field regression ~0, Hermiticity ~1e-16);
 - `export_dressed/export/convergence.json`: `overall.status = PASS`
-  (`pmax`, `bessel_tail`, `time_step`, `photon_sectors` all converged).
+  (`pmax`, `bessel_tail`, `time_step`, `photon_sectors` all converged);
+- `export_dressed/export/input_validation.json`: spinors, occupancy
+  (`num_electrons` not divided by two), lattice, Wannier centres, k mesh,
+  wsvec interpolation mode and Wannier90 `.wout` convergence records;
+- `export_dressed/export/physics_validity.json`: five-component physics
+  reliability (`VALIDATED_NONRESONANT` or `NOT_VALIDATED`), separated from
+  the format read-back status;
+- `export_dressed/export/quasi_tracking.npz`: tracked band identity from zero
+  field, unfolded quasienergies, per-state overlap/confidence and photon
+  labels (`physical` vs `photon_replica`).
 
 The exported `wannier90_hr.dat` is the *static effective* Hamiltonian
 `H_eff(k)`.  It is distinct from the full Floquet quasi-energy spectrum
@@ -93,6 +104,22 @@ A typical workflow for a new material is:
 3. `calc = export_dressed` — export `wannier90_hr.dat` and `model_info.json`;
    inspect `convergence.json` and `validation.json` before using the results
    quantitatively.
+
+## 4b. Tiered field gap scan
+
+```bash
+floquet-soc field_scan --config my_calculation.json --outdir runs/scan \
+    --grids 21 31 41 --hw 1.5 --amplitude 0.20
+```
+
+The scan evaluates the cached effective `H_eff(R)` on coarse-to-fine grids,
+refines the lowest direct-gap candidates locally, compares polarization
+variants at fixed single-axis amplitude, and runs exact evolution/Sambe
+cross-checks only at key k points.  Outputs: `gap_report.json`,
+`field_scan.csv`, `candidate_points.csv`, `convergence.json`, `validation.json`.
+`validation.json` separates technical execution (`status`) from physics
+reliability (`physics_status`); `NOT_VALIDATED` results are still exported
+with explicit flags.
 
 ## 5. Using the exported Hamiltonian elsewhere
 
