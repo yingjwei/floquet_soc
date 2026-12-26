@@ -628,9 +628,78 @@ def _reconstruct_hr(kpts, ngrid, lattice, Hw, header):
 
 
 class WannierModel:
-    """Generic Wannier90 tight-binding model H(k)."""
+    """Generic Wannier90 tight-binding model H(k).
+
+    Array attributes (``HR``, ``Rlist``, ``ndegen``, ``tau``, ``lattice`` and
+    the wsvec-expanded ``HR_full``/``Rlist_full``) are **read-only** so an
+    in-place edit can never desynchronise the interpolation, geometry tensors
+    and caches silently.  To change the model, replace a whole array, e.g.
+    ``model.HR = model.HR + delta_HR`` or ``model.tau = new_tau``; such a
+    replacement bumps the model state version and drops the dependent
+    geometry caches.  In-place writes raise ``ValueError`` (NumPy read-only
+    array).  Rebuild the model from files if you need a new R list on a
+    wsvec-expanded model.
+    """
 
     kind = "wannier90"
+    _ARRAY_ATTRS = frozenset({"HR", "HR_full", "Rlist", "Rlist_full",
+                              "ndegen", "tau", "lattice"})
+    _GEOMETRY_CACHE_ATTRS = ("_R_cart", "_d_tensor", "_d_tensor_full")
+
+    @staticmethod
+    def _readonly(value):
+        if value is None:
+            return None
+        arr = np.asarray(value)
+        if arr.flags.writeable:
+            arr.setflags(write=False)
+        return arr
+
+    def __setattr__(self, name, value):
+        if name not in self._ARRAY_ATTRS:
+            object.__setattr__(self, name, value)
+            return
+        if value is None:
+            if name not in ("HR_full", "Rlist_full"):
+                raise ValueError(f"model.{name} cannot be None")
+            arr = None
+        else:
+            arr = np.asarray(value)
+        wsvec = self.__dict__.get("wsvec_info")
+        if (name == "Rlist" and wsvec
+                and wsvec.get("applied_to_model")):
+            raise ValueError(
+                "cannot replace Rlist on a wsvec-expanded model; rebuild "
+                "the model from files instead")
+        if name == "HR" and wsvec and wsvec.get("applied_to_model"):
+            if (arr.ndim != 3 or arr.shape[1] != arr.shape[2]
+                    or arr.shape[0] != len(self.Rlist)):
+                raise WannierInputError(
+                    f"HR shape {arr.shape} incompatible with expanded model "
+                    f"(Rlist={len(self.Rlist)})")
+        if arr is not None:
+            arr = self._readonly(arr)
+        self.__dict__[name] = arr
+        self.__dict__["_cache_version"] = (
+            self.__dict__.get("_cache_version", 0) + 1)
+        for attr in self._GEOMETRY_CACHE_ATTRS:
+            self.__dict__.pop(attr, None)
+        if name == "lattice":
+            self.__dict__["a_ref"] = float(np.linalg.norm(arr[0]))
+        elif name == "Rlist" and self.__dict__.get("HR_full") is not None:
+            # Rlist could only be replaced on a non-wsvec model; any stored
+            # expanded representation would now be stale, so drop it.
+            self.__dict__["Rlist_full"] = None
+            self.__dict__["HR_full"] = None
+            self.__dict__["_cache_version"] += 1
+        elif name in ("HR", "ndegen") and self.__dict__.get("HR_full") is not None:
+            if wsvec and wsvec.get("applied_to_model"):
+                self._refresh_hr_full()
+            elif name == "HR":
+                # manually supplied expanded arrays cannot be re-derived
+                self.__dict__["Rlist_full"] = None
+                self.__dict__["HR_full"] = None
+                self.__dict__["_cache_version"] += 1
 
     def __init__(self, win: dict, hr: dict, tau: np.ndarray | None = None,
                  tau_source: str = "centres", wsvec_path: str | None = None,
@@ -756,15 +825,55 @@ class WannierModel:
         self.Rlist_full = Rfull
         self.HR_full = Hfull
 
+    def _refresh_hr_full(self):
+        """Re-expand ``HR`` into ``HR_full`` after a controlled HR update."""
+        info = self.__dict__.get("wsvec_info") or {}
+        if not info.get("applied_to_model"):
+            return
+        HR = np.asarray(self.HR, complex)
+        deg = np.asarray(self.ndegen, float)
+        Rlist = np.asarray(self.Rlist, int)
+        Rfull = np.asarray(self.Rlist_full, int)
+        ridx = {tuple(int(x) for x in r): i for i, r in enumerate(Rlist)}
+        rfidx = {tuple(int(x) for x in r): j for j, r in enumerate(Rfull)}
+        Hfull = np.zeros((len(Rfull), HR.shape[1], HR.shape[2]), complex)
+        Rblocks = np.asarray(info["Rblocks"], int)
+        ijs = np.asarray(info["ijs"], int)
+        ss = np.asarray(info["shift_start"], int)
+        shifts = np.asarray(info["shifts_flat"], int)
+        for ib in range(len(Rblocks)):
+            r = Rblocks[ib]
+            ir = ridx.get(tuple(int(x) for x in r))
+            if ir is None:
+                raise WannierInputError(
+                    f"cannot rebuild HR_full: R {tuple(int(x) for x in r)} "
+                    f"is missing from Rlist")
+            a, b = int(ijs[ib, 0]), int(ijs[ib, 1])
+            n0, n1 = int(ss[ib]), int(ss[ib + 1])
+            ns = int(n1 - n0)
+            w = 1.0 / (float(deg[ir]) * float(ns))
+            for sh in shifts[n0:n1]:
+                jr = rfidx[tuple(int(x) for x in (r + sh))]
+                Hfull[jr, a, b] += HR[ir, a, b] * w
+        self.HR_full = Hfull
+
     @property
     def use_ws_distance(self) -> bool:
         return getattr(self, "HR_full", None) is not None
 
     def __setstate__(self, state):
-        """Unpickle old cached models from before the wsvec patch safely."""
+        """Unpickle cached models safely (v0.3.2 state version)."""
         self.__dict__.update(state)
         for k in ("wsvec_path", "wsvec_info", "Rlist_full", "HR_full"):
             self.__dict__.setdefault(k, None)
+        for attr in self._GEOMETRY_CACHE_ATTRS:
+            self.__dict__.pop(attr, None)
+        for attr in self._ARRAY_ATTRS:
+            val = self.__dict__.get(attr)
+            if val is not None:
+                self.__dict__[attr] = self._readonly(val)
+        self.__dict__.setdefault("_cache_version", 0)
+        self.__dict__["_cache_version"] += 1
 
     # ---- basic
     @classmethod
@@ -1073,10 +1182,16 @@ class WannierModel:
 
     @property
     def R_cart(self) -> np.ndarray:
-        """Cartesian R vectors (nrpts,3), row vectors R @ lattice."""
-        if not hasattr(self, "_R_cart"):
-            self._R_cart = self.Rlist @ self.lattice
-        return self._R_cart
+        """Cartesian R vectors (nrpts,3), row vectors R @ lattice.
+
+        Cached against the model state version and invalidated whenever
+        ``Rlist`` or ``lattice`` is replaced.
+        """
+        cached = self.__dict__.get("_R_cart")
+        if cached is None:
+            cached = self._readonly(self.Rlist @ self.lattice)
+            self.__dict__["_R_cart"] = cached
+        return cached
 
     def _Hk_raw(self, k_frac) -> np.ndarray:
         k = np.asarray(k_frac, float).reshape(3)
@@ -1124,20 +1239,25 @@ class WannierModel:
 
         With use_ws_distance the expanded R list is used, so the Peierls
         phase sees the same shortest Bravais vector as the interpolation.
+        The cached tensor is invalidated whenever ``Rlist``, ``Rlist_full``,
+        ``HR_full``, ``lattice`` or ``tau`` is replaced.
         """
         if getattr(self, "HR_full", None) is not None:
-            if not hasattr(self, "_d_tensor_full"):
+            cached = self.__dict__.get("_d_tensor_full")
+            if cached is None:
                 Rc = self.Rlist_full @ self.lattice
-                self._d_tensor_full = (Rc[:, None, None, :]
-                                       + self.tau[None, None, :, :]
-                                       - self.tau[None, :, None, :])
-            return self._d_tensor_full
-        if not hasattr(self, "_d_tensor"):
-            Rc = self.R_cart                                 # (nrpts,3)
-            self._d_tensor = (Rc[:, None, None, :]
-                              + self.tau[None, None, :, :]
-                              - self.tau[None, :, None, :])
-        return self._d_tensor
+                shift = (self.tau[None, None, :, :]
+                         - self.tau[None, :, None, :])
+                cached = self._readonly(Rc[:, None, None, :] + shift)
+                self.__dict__["_d_tensor_full"] = cached
+            return cached
+        cached = self.__dict__.get("_d_tensor")
+        if cached is None:
+            shift = (self.tau[None, None, :, :]
+                     - self.tau[None, :, None, :])
+            cached = self._readonly(self.R_cart[:, None, None, :] + shift)
+            self.__dict__["_d_tensor"] = cached
+        return cached
 
     # ---- checks
     def hermiticity_errors(self, ktest=None) -> dict:

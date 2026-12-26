@@ -11,7 +11,7 @@ abstract: >-
   validation for downstream calculations.
 type: software
 license: MIT
-version: 0.3.1
+version: 0.3.2
 date-released: 2026-12-27
 repository-code: "https://github.com/yingjwei/floquet_soc"
 url: "https://github.com/yingjwei/floquet_soc"
@@ -28,7 +28,7 @@ keywords:
 preferred-citation:
   type: software
   title: "floquet_soc"
-  version: 0.3.1
+  version: 0.3.2
   authors:
     - family-names: Wei
       given-names: Yingjie

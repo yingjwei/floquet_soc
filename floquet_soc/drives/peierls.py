@@ -323,8 +323,33 @@ _HR_COMPONENT_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
 _HR_COMPONENT_CACHE_MAX = 2
 
 
+def _model_state_token(model):
+    """Cheap cache-invalidation token for the model's real-space arrays.
+
+    ``WannierModel`` increments ``_cache_version`` whenever an array is
+    replaced and keeps its arrays read-only, so this is O(1) per k point
+    (never a full SHA-256 over HR).  Duck-typed models without a version
+    fall back to object/shape/data-pointer identities, which still catch
+    attribute replacement.
+    """
+    version = getattr(model, "_cache_version", None)
+    if version is not None:
+        return ("v", int(version))
+    parts = []
+    for name in ("HR", "HR_full", "Rlist", "Rlist_full", "ndegen",
+                 "tau", "lattice"):
+        arr = getattr(model, name, None)
+        if arr is None:
+            parts.append(None)
+        else:
+            a = np.asarray(arr)
+            parts.append((id(a), a.shape, a.dtype.str, int(a.ctypes.data)))
+    return tuple(parts)
+
+
 def _hr_component_key(model, drive, pmax):
-    return (id(model), round(float(drive.hw), 12),
+    return (id(model), _model_state_token(model),
+            round(float(drive.hw), 12),
             round(float(drive.gamma), 12), round(float(drive.A0), 12),
             round(float(drive.ratio), 10), round(float(drive.phi), 10),
             int(drive.sign),
@@ -345,7 +370,9 @@ def peierls_hr_components(model, drive, pmax=5):
     over every hopping), so the last two result sets are kept in memory and
     reused by every k point of a scan, by the time-evolution solver and by
     the exact cross-checks.  Callers must treat the returned arrays as
-    read-only.  Use :func:`clear_hr_component_cache` to free memory.
+    read-only.  The key carries the model state version, so an array
+    replacement invalidates the cache without re-hashing the whole model at
+    every k point.  Use :func:`clear_hr_component_cache` to free memory.
     """
     pmax = int(pmax)
     key = _hr_component_key(model, drive, pmax)

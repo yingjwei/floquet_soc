@@ -16,7 +16,8 @@ import pytest
 from floquet_soc.benchmarks.two_level import RotatingTwoLevelModel
 from floquet_soc.core.fingerprint import ALGORITHM_VERSION, model_content_key
 from floquet_soc.core.wannier import WannierModel, write_hr
-from floquet_soc.drives.peierls import Drive
+from floquet_soc.drives.peierls import (Drive, clear_hr_component_cache,
+                                        peierls_hr_components)
 from floquet_soc.solvers.sambe import compare_sambe_to_evolution
 from floquet_soc.workflows import field_gaps as fg
 from floquet_soc.workflows.field_gaps import (_model_key, effective_hr_cached,
@@ -160,18 +161,29 @@ def test_effective_hr_cache_content_key_and_zero_field(tmp_path):
     assert e3["cached"] is False
     assert e3["key"]["model"] != e1["key"]["model"]
     assert e3["meta"]["model_fingerprint"] != e1["meta"]["model_fingerprint"]
-    # in-place edits on the same model instance must miss the old cache too
-    # (fingerprint is not memoised: no stale key for modified HR or centres)
+    # In-place edits are explicitly rejected for a Wannier model; supported
+    # whole-array replacement bumps the model state version and misses both
+    # the disk cache and the in-memory Peierls component cache.
     model4 = _toy_model(tmp_path)
     ea = effective_hr_cached(model4, drive, 3, cache_dir=str(cache))
-    model4.HR[0, 0, 0] += 1e-6
+    with pytest.raises(ValueError, match="read-only"):
+        model4.HR[0, 0, 0] += 1e-6
+    with pytest.raises(ValueError, match="read-only"):
+        model4.tau[0, 0] += 0.1
+    hr_new = np.array(model4.HR, copy=True)
+    hr_new[0, 0, 0] += 1e-6
+    model4.HR = hr_new
     eb = effective_hr_cached(model4, drive, 3, cache_dir=str(cache))
     assert eb["cached"] is False
     assert eb["key"]["model"] != ea["key"]["model"]
-    model4.tau[0, 0] += 0.1
+    assert np.max(np.abs(eb["H"] - ea["H"])) > 0.0
+    tau_new = np.array(model4.tau, copy=True)
+    tau_new[0, 0] += 0.1
+    model4.tau = tau_new
     ec = effective_hr_cached(model4, drive, 3, cache_dir=str(cache))
     assert ec["cached"] is False
     assert ec["key"]["model"] != eb["key"]["model"]
+    assert np.max(np.abs(ec["H"] - eb["H"])) > 0.0
     # zero-field effective HR is the static Wannier HR
     drive0 = Drive.from_config({"hw": 2.0, "gamma": 0.0,
                                 "polarization": "circular", "sign": 1},
@@ -181,6 +193,157 @@ def test_effective_hr_cache_content_key_and_zero_field(tmp_path):
         Hk = np.einsum("r,rij->ij", np.exp(2j * np.pi * (e0["R"] @ k)),
                        e0["H"])
         assert np.max(np.abs(Hk - model.Hk(k))) < 1e-13
+
+
+def _clone_model(model, *, H=None, tau=None, lattice=None, R=None, ndegen=None):
+    win = dict(model.win)
+    if lattice is not None:
+        win["lattice"] = np.array(lattice, copy=True)
+    hr = dict(num_wann=model.nw, nrpts=model.nrpts,
+              R=np.array(model.Rlist if R is None else R, copy=True),
+              H=np.array(model.HR if H is None else H, copy=True),
+              ndegen=np.array(model.ndegen if ndegen is None else ndegen,
+                              copy=True))
+    return WannierModel(
+        win, hr,
+        tau=np.array(model.tau if tau is None else tau, copy=True),
+        tau_source="test")
+
+
+def test_model_cache_consistency_and_geometry_invalidation(tmp_path):
+    """Controlled model updates must invalidate every dependent cache.
+
+    Verifies actual matrices (not just keys): in-place writes are rejected,
+    replacement updates onsite/tau/lattice, geometry tensors are rebuilt,
+    cached results equal an independently rebuilt model, and an unchanged
+    model still hits both the memory and disk caches.
+    """
+    clear_hr_component_cache()
+    model = _toy_model(tmp_path)
+    drive = Drive.from_config(
+        {"hw": 2.0, "gamma": 0.4, "polarization": "circular", "sign": 1},
+        a_ref=model.a_ref)
+    cache = tmp_path / "cache"
+
+    e1 = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    e2 = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    assert e1["cached"] is False
+    assert e2["cached"] is True
+    assert np.max(np.abs(e1["H"] - e2["H"])) < 1e-14
+    comp_old = peierls_hr_components(model, drive, 3)
+    assert comp_old["cached"] is True
+
+    # unsupported in-place mutation must raise, never return stale results
+    with pytest.raises(ValueError, match="read-only"):
+        model.HR[0, 0, 0] += 0.1
+    with pytest.raises(ValueError, match="read-only"):
+        model.tau[0, 0] += 0.1
+    with pytest.raises(ValueError, match="read-only"):
+        model.lattice[0, 0] += 1.0
+
+    # onsite update through whole-array replacement
+    new_hr = np.array(model.HR, copy=True)
+    new_hr[0, 0, 0] += 0.1
+    model.HR = new_hr
+    assert model.HR.flags.writeable is False
+    comp_new = peierls_hr_components(model, drive, 3)
+    assert comp_new["cached"] is False
+    assert np.max(np.abs(comp_new["Hp_R"][0] - comp_old["Hp_R"][0])) > 0.05
+    e_hr = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    assert e_hr["cached"] is False
+    assert np.max(np.abs(e_hr["H"] - e1["H"])) > 0.05
+    e_fresh = effective_hr_cached(_clone_model(model, H=new_hr), drive, 3)
+    assert np.max(np.abs(e_hr["H"] - e_fresh["H"])) < 1e-12
+
+    # Wannier-centre update invalidates the displacement tensor and cache
+    old_R = model.R_cart.copy()
+    old_d = model.displacement_tensor().copy()
+    new_tau = np.array(model.tau, copy=True)
+    new_tau[0, 0] += 0.25
+    model.tau = new_tau
+    d_tau = model.displacement_tensor()
+    expect_tau = (model.R_cart[:, None, None, :]
+                  + new_tau[None, None, :, :]
+                  - new_tau[None, :, None, :])
+    assert np.max(np.abs(d_tau - expect_tau)) < 1e-12
+    assert np.max(np.abs(d_tau - old_d)) > 0.1
+    assert np.array_equal(model.R_cart, old_R)
+    e_tau = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    assert e_tau["cached"] is False
+    assert e_tau["key"] != e_hr["key"]
+    assert np.max(np.abs(e_tau["H"] - e_hr["H"])) > 1e-6
+    e_tau_fresh = effective_hr_cached(
+        _clone_model(model, H=new_hr, tau=new_tau), drive, 3)
+    assert np.max(np.abs(e_tau["H"] - e_tau_fresh["H"])) < 1e-12
+
+    # lattice update invalidates R_cart, displacement tensor and a_ref
+    new_lat = np.array(model.lattice, copy=True)
+    new_lat[0, 0] += 1.0
+    model.lattice = new_lat
+    assert model.a_ref == pytest.approx(float(np.linalg.norm(new_lat[0])))
+    assert np.max(np.abs(model.R_cart - old_R)) > 0.1
+    assert np.array_equal(model.R_cart, model.Rlist @ new_lat)
+    d_lat = model.displacement_tensor()
+    expect_lat = (model.R_cart[:, None, None, :]
+                  + new_tau[None, None, :, :]
+                  - new_tau[None, :, None, :])
+    assert np.max(np.abs(d_lat - expect_lat)) < 1e-12
+    assert np.max(np.abs(d_lat - d_tau)) > 0.1
+    e_lat = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    assert e_lat["cached"] is False
+    assert e_lat["key"] != e_tau["key"]
+    assert np.max(np.abs(e_lat["H"] - e_tau["H"])) > 1e-6
+    e_lat_fresh = effective_hr_cached(
+        _clone_model(model, H=new_hr, tau=new_tau, lattice=new_lat),
+        drive, 3)
+    assert np.max(np.abs(e_lat["H"] - e_lat_fresh["H"])) < 1e-12
+
+    # an unchanged (already updated) model still reuses its cache
+    e_lat2 = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    assert e_lat2["cached"] is True
+    assert np.max(np.abs(e_lat2["H"] - e_lat["H"])) < 1e-14
+    assert peierls_hr_components(model, drive, 3)["cached"] is True
+
+
+def test_model_rlist_replacement_updates_geometry_and_cache(tmp_path):
+    """Replacing Rlist together with HR/ndegen must rebuild R_cart, d(R)
+    and the effective-HR cache; an independent fresh model must agree."""
+    clear_hr_component_cache()
+    model = _toy_model(tmp_path)
+    drive = Drive.from_config(
+        {"hw": 2.0, "gamma": 0.4, "polarization": "circular", "sign": 1},
+        a_ref=model.a_ref)
+    cache = tmp_path / "cache"
+    e0 = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    old_Rcart = model.R_cart.copy()
+    old_d = model.displacement_tensor().copy()
+
+    perm = [1, 2, 0]
+    new_R = np.array(model.Rlist[perm], copy=True)
+    new_H = np.array(model.HR[perm], copy=True)
+    new_deg = np.array(model.ndegen[perm], copy=True)
+    model.Rlist = new_R
+    model.HR = new_H
+    model.ndegen = new_deg
+
+    assert not np.array_equal(model.R_cart, old_Rcart)
+    assert np.array_equal(model.R_cart, new_R @ model.lattice)
+    d = model.displacement_tensor()
+    expect = (model.R_cart[:, None, None, :]
+              + model.tau[None, None, :, :]
+              - model.tau[None, :, None, :])
+    assert np.max(np.abs(d - expect)) < 1e-12
+    assert not np.array_equal(d, old_d)
+    e1 = effective_hr_cached(model, drive, 3, cache_dir=str(cache))
+    assert e1["cached"] is False
+    e_fresh = effective_hr_cached(
+        _clone_model(model, H=new_H, R=new_R, ndegen=new_deg), drive, 3)
+    assert np.max(np.abs(e1["H"] - e_fresh["H"])) < 1e-12
+    # ordering-only gauge change: same physical effective H after matching R
+    order_old = np.lexsort(e0["R"].T[::-1])
+    order_new = np.lexsort(e1["R"].T[::-1])
+    assert np.allclose(e0["R"][order_old], e1["R"][order_new])
+    assert np.max(np.abs(e0["H"][order_old] - e1["H"][order_new])) < 1e-10
 
 
 def test_sambe_comparison_reports_truncation_as_ambiguous():

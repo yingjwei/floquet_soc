@@ -151,6 +151,13 @@ formats and status vocabulary.  In short:
 - Units: energies and `hw = hbar*omega` in eV, lengths in Angstrom,
   `gamma = e A0 a_ref / hbar` dimensionless, peak field
   `E_peak[V/nm] = 10 * hw[eV] * q0[1/Angstrom]`.
+- Wannier model arrays (`HR`, `Rlist`, `ndegen`, `tau`, `lattice` and the
+  wsvec-expanded `HR_full`/`Rlist_full`) are read-only.  Update the model by
+  replacing a whole array (`model.HR = model.HR + dHR`, `model.tau = new_tau`,
+  ...), which invalidates the geometry and effective-HR caches consistently;
+  in-place writes raise an explicit error instead of silently returning stale
+  results.  Rebuild the model from files to change an `Rlist` on a
+  wsvec-expanded model.
 
 The first-order van Vleck expansion is a high-frequency, off-resonant
 approximation: it is not universal and does not replace the exact Floquet

@@ -92,5 +92,26 @@ class TestModelSemantics(unittest.TestCase):
                              "config override")
 
 
+    def test_controlled_hr_update_refreshes_expanded_representation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write(tmp, " use_ws_distance=.true.\n")
+            m = _model(path)
+            old_full = m.HR_full.copy()
+            k = np.array([0.13, 0.27, 0.0])
+            old_hk = m.Hk(k, check=False)
+            new_hr = np.array(m.HR, copy=True)
+            new_hr[0, 0, 1] += 0.3
+            m.HR = new_hr
+            self.assertFalse(m.HR.flags.writeable)
+            self.assertFalse(np.allclose(m.HR_full, old_full))
+            self.assertGreater(
+                np.max(np.abs(m.Hk(k, check=False) - old_hk)), 0.1)
+            m2 = _model(path)
+            m2.HR = new_hr
+            np.testing.assert_allclose(m.HR_full, m2.HR_full, atol=1e-14)
+            with self.assertRaises(ValueError):
+                m.Rlist = np.array(m.Rlist, copy=True)
+
+
 if __name__ == "__main__":
     unittest.main()
