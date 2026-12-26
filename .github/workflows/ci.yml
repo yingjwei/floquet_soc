@@ -107,7 +107,9 @@ jobs:
           assert any(n.endswith("README.md") for n in snames)
           assert any(n.endswith("docs/theory.md") for n in snames)
           assert any(n.endswith("tests/conftest.py") for n in snames)
-          assert not any("benchmarks_data" in n or "outputs/" in n
+          assert any(n.endswith("tests/cases/graphene/floquet.in")
+                     for n in snames)
+          assert not any("outputs/" in n or ".pdf" in n
                          for n in snames)
           print("wheel:", whl, len(names), "files")
           print("sdist:", sd, len(snames), "entries")
@@ -257,7 +259,7 @@ jobs:
               banned.append(word)
           pattern = re.compile("|".join(banned), re.IGNORECASE)
           skip_text = {self_path, ".gitignore"}
-          data_prefixes = ("benchmarks_data/", "thirdparty/")
+          data_prefixes = ("tests/cases/soc_material/wannier90",)
           hits = []
           bad_ext = {".pdf", ".pyc", ".pyo", ".pkl", ".bak", ".orig"}
           for rel in files:

@@ -13,7 +13,7 @@ The parser maps flat keywords onto the canonical nested config dict that the
 rest of the framework validates through
 :class:`floquet_soc.core.config_schema.ConfigSchema` (unknown keys are
 refused there, so a typo in the input file is an error, never a silently
-ignored option).  JSON configs in ``configs/`` stay fully supported.
+ignored option).  JSON configuration files stay fully supported.
 
 Example::
 
@@ -74,6 +74,14 @@ KEYWORDS = {
     "fermi_ev": ("fermi_ev", _FLOAT),
     "nk_seg": ("nk_seg", _INT),
     "kpath": ("kpath", _KPATH),
+    # analytic validation models (kind = analytic)
+    "model_type": ("model.type", _STR),
+    "model_g": ("model.g", _FLOAT),
+    "model_q0": ("model.q0", _FLOAT),
+    "model_sign": ("model.sign", _INT),
+    "model_alpha": ("model.alpha", _FLOAT),
+    "model_beta": ("model.beta", _FLOAT),
+    "model_hbar2_over_2m": ("model.hbar2_over_2m", _FLOAT),
     # spin operator
     "spin_source": ("spin.source", _STR),
     # periodic drive

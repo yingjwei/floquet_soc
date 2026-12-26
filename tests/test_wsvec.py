@@ -35,7 +35,7 @@ FILES = dict(
 HAVE = all(os.path.exists(v) for v in FILES.values())
 
 
-@unittest.skipUnless(HAVE, "external Wannier90 dataset not available (docs/limitations.md)")
+@unittest.skipUnless(HAVE, "external Wannier90 dataset not available (README.md)")
 class TestWannierWSVec(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -99,7 +99,7 @@ class TestWannierWSVec(unittest.TestCase):
         self.assertIn("spin_wannier_interpolation_set", names)
 
 
-@unittest.skipUnless(HAVE, "external Wannier90 dataset not available (docs/limitations.md)")
+@unittest.skipUnless(HAVE, "external Wannier90 dataset not available (README.md)")
 class TestWSVecPhysicsConvention(unittest.TestCase):
     def _alpha(self, model):
         lat = np.asarray(model.lattice, float)

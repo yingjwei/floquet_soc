@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage D: convergence study for the Floquet solvers.
+"""Convergence study for the Floquet solvers.
 
 For one model / drive / k point, vary the time-step number ``n_step`` and the
 photon-window ``m_sp`` and compare against the most accurate run.  Convergence

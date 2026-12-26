@@ -409,8 +409,8 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
         not_evaluated=not_eval,
         thresholds=th.to_dict(),
         notes=notes,
-        topology_status=("NOT_EVALUATED: topology is left to downstream "
-                         "WannierTools calculations"),
+        topology_status=("NOT_EVALUATED: topology is not computed by "
+                         "this package"),
     )
 
 

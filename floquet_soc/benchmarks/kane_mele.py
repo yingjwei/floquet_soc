@@ -48,8 +48,7 @@ convention ``2 lambda_SO^Haldane sum_i nu_i sin(k.b_i) sigma_z`` then
 ``lambda_SO^Haldane = lambda_SO / 2``, the Dirac *mass* is ``3 sqrt3
 lambda_SO^Haldane`` and the *gap* is ``6 sqrt3 lambda_SO^Haldane``.  Same
 physics; only the constant multiplying the coupling differs by two.  Benchmark 4
-quotes the gap, hence ``3 sqrt3 |lambda_SO|`` for this parametrisation (this is
-also the number recorded in ``docs/REQUIREMENTS_GAP_MATRIX.md``).
+quotes the gap, hence ``3 sqrt3 |lambda_SO|`` for this parametrisation.
 
 Rashba term
 -----------
@@ -497,6 +496,5 @@ def _plot(model, outdir):
     ax.set_ylabel("gap (eV)")
     ax.legend(fontsize=8, frameon=False)
     out = os.path.join(outdir, "benchmark_kane_mele.png")
-    fig.savefig(out, dpi=200)
-    plt.close(fig)
+    ps.save_figure(fig, out)
     return out

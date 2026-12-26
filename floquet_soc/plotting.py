@@ -92,12 +92,12 @@ PRESETS = {
     "strip": dict(
         rc=dict(font_size=10.0, axes_lw=1.0, tick_w=1.0, tick_s=3.5,
                 tick_minor=2.0, label_fs=11.5, tick_fs=10.0, legend_fs=9.0),
-        tok=dict(fig_w=4.2, fig_h=3.3, dpi=400),
+        tok=dict(fig_w=4.2, fig_h=3.3, dpi=600),
     ),
     "compare": dict(
         rc=dict(font_size=10.0, axes_lw=1.0, tick_w=1.0, tick_s=4.0,
                 tick_minor=2.5, label_fs=11.0, tick_fs=10.0, legend_fs=9.0),
-        tok=dict(fig_w=4.2, fig_h=3.3, dpi=300),
+        tok=dict(fig_w=4.2, fig_h=3.3, dpi=600),
     ),
 }
 

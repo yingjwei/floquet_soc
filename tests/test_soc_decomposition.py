@@ -45,8 +45,6 @@ from floquet_soc.observables.soc_decomposition import (
 from floquet_soc.observables.soc_scan import (
     CLASSES, save, run_scan, semantic_precision, subspace_detail)
 
-PT_CFG = os.path.join(HERE, "configs", "pt.json")
-PT_DIR = os.path.join(HERE, "benchmarks_data", "Pt")
 TOL = 5e-3
 
 
@@ -606,7 +604,7 @@ class TestSubspaceDetail(unittest.TestCase):
         self.assertEqual(det["splitting_interpretation"],
                          "numerical_residual")
         self.assertEqual(det["status"], "WARN")
-        self.assertTrue(any("残差" in n for n in det["notes"]))
+        self.assertTrue(any("residual" in n for n in det["notes"]))
         # same point without TRS information: no symmetry claim, only the
         # projection is judged
         det2 = subspace_detail(self.model, self.spin_at, self.cfg,
@@ -656,7 +654,7 @@ class TestSubspaceDetail(unittest.TestCase):
         self.assertEqual(dims["label_determinacy"]["status"], "WARN")
         self.assertIn(dims["subspace_validity"]["status"],
                       {"PASS", "WARN", "NOT_VALIDATED", "NOT_APPLICABLE"})
-        self.assertTrue(any("引用级别" in u for u in sem["unusable"]))
+        self.assertTrue(any("availability" in u for u in sem["unusable"]))
         json.dumps(res)                       # nothing non-serialisable leaks
 
     def test_save_writes_semantic_report_and_keeps_json_keys(self):
@@ -672,73 +670,15 @@ class TestSubspaceDetail(unittest.TestCase):
                 self.assertIn(key, payload)
             with open(out["semantic_md"], encoding="utf-8") as f:
                 text = f.read()
-            for needle in ("不可用", "outputs/", "single_band_valid",
+            for needle in ("not usable", "outputs/", "single_band_valid",
                            "matching_quality", "label_determinacy",
-                           "subspace_validity", "结论可用性", "Kramers"):
+                           "subspace_validity", "availability", "Kramers"):
                 self.assertIn(needle, text)
 
     def test_save_without_semantic_keeps_the_old_return(self):
         with tempfile.TemporaryDirectory() as td:
             out = save(self.res_plain, td)
             self.assertEqual(sorted(out), ["csv", "figure", "json"])
-
-
-@unittest.skipUnless(os.path.exists(os.path.join(PT_DIR, "Pt.chk"))
-                     and os.path.exists(PT_CFG),
-                     "Pt tutorial data not available")
-class TestPtRealData(unittest.TestCase):
-    """Gated real-data run: Pt is PT-symmetric, so Kramers degeneracy is forced."""
-
-    @classmethod
-    def setUpClass(cls):
-        from floquet_soc.cli import build_model, load_config
-        cls.cfg = load_config(PT_CFG)
-        cls.model = build_model(cls.cfg)
-
-    def test_static_gaps_vanish_at_high_symmetry_points(self):
-        ne = self.cfg["num_electrons"]
-        for k in ([0.0, 0.0, 0.0], [0.5, 0.0, 0.5], [0.5, 0.25, 0.75]):
-            targets = _static_gap_targets(self.model, k, ne)
-            self.assertEqual(len(targets), 4)
-            for name, entry in targets.items():
-                self.assertLess(entry["static_gap"], 1e-8,
-                                f"{k} {name} gap {entry['static_gap']:.2e} eV")
-            p = semantic_precision(targets, k=k, cfg=self.cfg)
-            self.assertEqual(p["counts"]["symmetry_forced_exact"], 4,
-                             f"{k}: {p['counts']}")
-            self.assertEqual(p["counts"]["single_band_valid"], 0)
-            self.assertEqual(p["dimensions"]["matching_quality"]["status"],
-                             "PASS")
-            self.assertEqual(p["dimensions"]["label_determinacy"]["status"],
-                             "WARN")
-
-    def test_spin_projected_status_and_finiteness(self):
-        from floquet_soc.core.spin_operator import load_spin_for_model
-        spin = load_spin_for_model(self.cfg, self.model)
-        out = decompose(cfg_on=self.cfg, model_on=self.model,
-                        kpts=[[0.02, 0.0, 0.02]], spin_ops=spin["spin_at_k"],
-                        num_electrons=self.cfg["num_electrons"])
-        self.assertEqual(out["method"], "spin_projected")
-        self.assertIn(out["status"], {"OK", "WARN", "NOT_VALIDATED"})
-        metrics = out["soc_matrix_metrics"]
-        for key in ("max_asym", "max_abs_scalar", "max_abs_soc",
-                    "reconstruction_error"):
-            self.assertTrue(np.isfinite(metrics[key]), key)
-        self.assertLess(metrics["max_asym"], 1e-10)
-        self.assertLess(metrics["reconstruction_error"], 1e-10)
-        json.dumps(out)
-
-    def test_single_k_spin_projected_matches_decompose(self):
-        from floquet_soc.core.spin_operator import load_spin_for_model
-        spin = load_spin_for_model(self.cfg, self.model)
-        res = spin_projected_split(self.model, spin["spin_at_k"],
-                                   [0.05, 0.0, 0.0], axis=2)
-        self.assertIn(res["status"], {"OK", "WARN", "NOT_VALIDATED"})
-        self.assertEqual(len(res["spin_eigenvalues"]), self.model.nw)
-        self.assertTrue(all(np.isfinite(res["spin_eigenvalues"])))
-        rec = (res["matrices"]["H_scalar"] + res["matrices"]["H_soc"]
-               - res["matrices"]["H"])
-        self.assertLess(float(np.max(np.abs(rec))), 1e-10)
 
 
 if __name__ == "__main__":

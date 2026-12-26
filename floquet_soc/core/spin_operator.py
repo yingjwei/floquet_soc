@@ -247,7 +247,7 @@ def find_transform_files(spn_path: str) -> dict:
 
 
 def seedname_from_spn(spn_path: str) -> str:
-    """wannier90 seedname of an ``.spn`` file (``the spinor benchmark model.spn`` -> ``the spinor benchmark model``)."""
+    """wannier90 seedname of an ``.spn`` file (``the reference spinor model.spn`` -> ``the reference spinor model``)."""
     base = os.path.basename(os.fspath(spn_path))
     stem, ext = os.path.splitext(base)
     return stem if ext.lower() == ".spn" else stem
@@ -273,8 +273,8 @@ def resolve_transform_files(spn_path: str, spin_cfg: dict | None = None) -> dict
 
     1. explicit config (``spin.chk``, ``spin.eig``, ``spin.u_mat``,
        ``spin.u_dis_mat``) — already absolute after ``load_config``;
-    2. names derived from the spn seedname (``the spinor benchmark model.spn`` -> ``the spinor benchmark model.chk``,
-       ``the spinor benchmark model.eig``, ``the spinor benchmark model_u.mat``, ``the spinor benchmark model_u_dis.mat``; ``wannier90.spn`` ->
+    2. names derived from the spn seedname (``the reference spinor model.spn`` -> ``the reference spinor model.chk``,
+       ``the reference spinor model.eig``, ``the reference spinor model_u.mat``, ``the reference spinor model_u_dis.mat``; ``wannier90.spn`` ->
        ``wannier90.chk``, ``wannier90_u.mat``, ...);
     3. the legacy ``wannier90.*`` names in the spn directory.
 

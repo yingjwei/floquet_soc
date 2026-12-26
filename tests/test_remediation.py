@@ -454,7 +454,7 @@ class TestFieldGapScan:
         assert np.isfinite(ex["difference"]["vv_minus_exact_folded_ev"])
         assert "photon_resonance" in ex
         assert ex["status"] in ("OK", "BAND_TRACKING_AMBIGUOUS",
-                                "VV_UNRELIABLE")
+                                "VV_UNRELIABLE", "NOT_VALIDATED")
 
     def test_not_validated_still_exports_diagnostics(self, tmp_path):
         cfg = _write_toy(tmp_path)

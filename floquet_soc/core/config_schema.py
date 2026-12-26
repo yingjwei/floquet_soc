@@ -86,7 +86,7 @@ _KNOWN_TOP_LEVEL_KEYS = frozenset({
 # Sub-dict keys the framework reads.  A misspelled sub-key is silently ignored
 # by every ``block.get("k")`` and wastes hours; refuse it like top-level keys.
 # This is the authoritative allowlist -- extend it here when a new option is
-# added, then document it in docs/CONFIG_REFERENCE.md.
+# added, then document it in docs/input.md.
 _KNOWN_SUBKEYS = {
     "files": frozenset({
         "win", "hr", "centres", "chk", "eig", "spn", "amn", "mmn", "wsvec",
@@ -138,7 +138,8 @@ _KNOWN_SUBKEYS = {
     "optics": frozenset({"nk", "eta", "hv_min", "hv_max", "n_hv",
                          "ne_per_cell", "solver", "n_harm", "n_step"}),
     "model": frozenset({"type", "hbar2_over_2m", "alpha", "beta",
-                        "t", "lambda_so", "lambda_r", "a"}),
+                        "t", "lambda_so", "lambda_r", "a",
+                        "g", "q0", "sign"}),
 }
 
 
@@ -557,6 +558,12 @@ class ModelConfig(_Section):
     lambda_so: float | None = None
     lambda_r: float | None = None
     a: float | None = None
+    #: Rotating two-level validation model (``type="two_level"``): coupling
+    #: ``g`` in eV, reference momentum ``q0`` in 1/Angstrom and chirality
+    #: ``sign`` (+1/-1).
+    g: float | None = None
+    q0: float | None = None
+    sign: int | None = None
 
     @classmethod
     def from_dict(cls, data):
@@ -571,6 +578,10 @@ class ModelConfig(_Section):
             lambda_so=_as_float(data.get("lambda_so"), "model.lambda_so"),
             lambda_r=_as_float(data.get("lambda_r"), "model.lambda_r"),
             a=_as_float(data.get("a"), "model.a"),
+            g=_as_float(data.get("g"), "model.g"),
+            q0=_as_float(data.get("q0"), "model.q0"),
+            sign=(None if data.get("sign") is None
+                  else _as_int(data.get("sign"), "model.sign")),
             _present=frozenset(data),
         )
 

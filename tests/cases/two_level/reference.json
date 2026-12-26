@@ -1,0 +1,98 @@
+{
+  "case": "two_level_rotating_field",
+  "model": {
+    "g_ev": 0.1,
+    "hbar_omega_ev": 2.0,
+    "q0_inv_ang": 1.0,
+    "a_ref_ang": 1.0,
+    "gamma": 1.0,
+    "static_Hk": "H(k) = g/q0 * (kx sigma_x - s ky sigma_y)",
+    "driven_Ht": "H(t) = g [cos(omega t) sigma_x + s_drive sin(omega t) sigma_y]"
+  },
+  "analytic": {
+    "quasienergy_formula": "eps_pm = +- (sqrt((hbar*omega/2)^2 + g^2) - hbar*omega/2)",
+    "delta_ev": 0.00498756211208895,
+    "quasienergies_ev": [
+      -0.00498756211208895,
+      0.00498756211208895
+    ],
+    "quasienergy_gap_ev": 0.0099751242241779,
+    "van_vleck_mass_ev": 0.005000000000000001,
+    "van_vleck_gap_ev": 0.010000000000000002,
+    "van_vleck_H_drive_sign_plus_ev": [
+      [
+        -0.005000000000000001,
+        0.0
+      ],
+      [
+        0.0,
+        0.005000000000000001
+      ]
+    ],
+    "van_vleck_H_drive_sign_minus_ev": [
+      [
+        0.005000000000000001,
+        0.0
+      ],
+      [
+        0.0,
+        -0.005000000000000001
+      ]
+    ],
+    "lower_state_sz_drive_sign_plus": 0.9950371902099893,
+    "lower_state_sz_drive_sign_minus": -0.9950371902099893,
+    "fourier_H1_drive_sign_plus": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.1,
+        0.0
+      ]
+    ],
+    "fourier_Hm1_drive_sign_plus": [
+      [
+        0.0,
+        0.1
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "fourier_H1_drive_sign_minus": [
+      [
+        0.0,
+        0.1
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "fourier_Hm1_drive_sign_minus": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.1,
+        0.0
+      ]
+    ]
+  },
+  "tolerances": {
+    "fourier_error_ev": 1e-12,
+    "van_vleck_matrix_error_ev": 1e-12,
+    "analytic_quasienergy_error_ev": 1e-06,
+    "sambe_evolution_match_ev": 1e-05,
+    "time_step_second_order": true,
+    "independent_evolution_max_error_ev": 1e-07
+  },
+  "provenance": {
+    "source": "analytic formula and independent NumPy/SciPy expm propagation (tests/reference/floquet_reference.py); values are not read from floquet_soc",
+    "generator": "closed-form derivation plus 2048-step midpoint exponential reference",
+    "driven_convention": "A(t)=A0(cos(omega t), -sign sin(omega t), 0), gamma=q0*a_ref, minimal coupling H(k+A(t))"
+  }
+}

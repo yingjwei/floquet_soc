@@ -131,7 +131,5 @@ def save_and_plot(res, labels, outdir, prefix="floquet_bands"):
             ax.axvline(p, color="#999999", lw=0.6, ls="--", zorder=0)
         ax.set_xticks(pos)
         ax.set_xticklabels(labels if labels else [""] * len(pos))
-    fig.savefig(os.path.join(outdir, prefix + ".png"), dpi=300,
-                bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    ps.save_figure(fig, os.path.join(outdir, prefix + ".png"))
     return dict(npz=npz, figure=os.path.join(outdir, prefix + ".png"))

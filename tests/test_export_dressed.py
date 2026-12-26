@@ -99,25 +99,47 @@ class TestDressedComponents(unittest.TestCase):
             self.assertLess(float(np.max(np.abs(hr["Hp_R"][p]))), 1e-12)
 
 
-class TestExportOnShippedConfig(unittest.TestCase):
+class TestExportFromPublicCase(unittest.TestCase):
+    """Export H_p(R) components of the public graphene example model."""
 
-    def test_export_pt_writes_files(self):
-        cfg = load_config(os.path.join(HERE, "configs", "pt.json"))
-        model = build_model(cfg)
-        from floquet_soc.drives.peierls import peierls_hr_components
-        drive = Drive(hw=float(cfg["drive"]["hw"]),
-                      gamma=float(cfg["drive"]["gamma"]),
-                      a_ref=float(model.a_ref))
-        hr = peierls_hr_components(model, drive, pmax=2)
+    def test_graphene_case_component_round_trip(self):
+        import json
+
+        case = os.path.join(HERE, "tests", "cases", "graphene")
+        raw = {
+            "kind": "wannier90", "name": "graphene", "root": case,
+            "files": {"win": "wannier90.win",
+                      "hr": "wannier90_hr.dat",
+                      "centres": "wannier90_centres.xyz"},
+            "spin": {"source": "pauli"},
+        }
         with tempfile.TemporaryDirectory() as d:
-            for p, H in hr["Hp_R"].items():
-                path = os.path.join(d, f"hr_p{p:+d}.dat")
-                write_hr(path, model.nw, hr["Rlist"],
-                         hr["ndegen"] if hr["ndegen"] is not None
-                         else np.ones(len(hr["Rlist"]), int), H)
-                back = read_hr(path)
-                self.assertEqual(back["num_wann"], model.nw)
-                self.assertEqual(back["nrpts"], len(hr["Rlist"]))
+            cfg_path = os.path.join(d, "graphene.json")
+            with open(cfg_path, "w", encoding="utf-8") as fh:
+                json.dump(raw, fh)
+            cfg = load_config(cfg_path)
+            model = build_model(cfg)
+            self.assertEqual(model.nw, 2)
+            for hw in (2.0, 20.0):
+                drive = Drive(hw=hw, gamma=0.1, a_ref=float(model.a_ref),
+                              polarization="circular", sign=1)
+                hr = peierls_hr_components(model, drive, pmax=2)
+                # components are Hermitian in real space: H_p(R)^dag = H_-p(-R)
+                lookup = {tuple(r): i for i, r in enumerate(hr["Rlist"])}
+                for p in (-1, 1):
+                    for i, r in enumerate(hr["Rlist"]):
+                        j = lookup[tuple(-np.asarray(r))]
+                        np.testing.assert_allclose(
+                            hr["Hp_R"][p][i], hr["Hp_R"][-p][j].conj().T,
+                            atol=1e-12)
+                ndegen = (hr["ndegen"] if hr["ndegen"] is not None
+                          else np.ones(len(hr["Rlist"]), int))
+                for p, H in hr["Hp_R"].items():
+                    path = os.path.join(d, f"hr_p{p:+d}.dat")
+                    write_hr(path, model.nw, hr["Rlist"], ndegen, H)
+                    back = read_hr(path)
+                    self.assertEqual(back["num_wann"], model.nw)
+                    self.assertEqual(back["nrpts"], len(hr["Rlist"]))
 
 
 if __name__ == "__main__":

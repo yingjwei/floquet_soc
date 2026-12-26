@@ -20,17 +20,18 @@ Three independent dimensions (they must not be collapsed into one boolean)
                        spectrum of the degenerate block.  This is about the
                        **subspace**: the only language still available.
 
-The 12 the spinor benchmark model targets are the reason for the separation: they have
+The separation exists because degenerate targets can have
 ``reliable=False`` yet ``overlap=1.0`` and ``w_main=1.0``.  The matching is
 ideal; only the single-band *label* is undecidable.
 
 Five label classes
 ------------------
 ``single_band_valid``         ``static_gap >= tol``
-``symmetry_forced_exact``     k is a TRIM, TRS holds, ``static_gap < 1e-8 eV``
-                              (exact Kramers degeneracy - e.g. Pt)
-``symmetry_forced_residual``  k is a TRIM, TRS holds, ``1e-8 <= gap < tol``
-                              (interpolation residual - e.g. the spinor benchmark model)
+``symmetry_forced_exact``     a Kramers-forcing symmetry holds and
+                              ``static_gap < 1e-8 eV`` (exact Kramers
+                              degeneracy, e.g. a PT-symmetric crystal)
+``symmetry_forced_residual``  the same symmetry holds and
+                              ``1e-8 <= gap < tol`` (interpolation residual)
 ``near_degenerate_subspace``  not a TRIM (or TRS unknown), ``gap < tol``
 ``insufficient_evidence``     non-finite gap, missing spin operator, missing
                               ``num_electrons`` or missing band window
@@ -40,11 +41,10 @@ Why TRIM matters
 At a time-reversal invariant momentum (``k = -k`` modulo a reciprocal lattice
 vector) time-reversal symmetry forces every band to be (at least) twofold
 degenerate.  A splitting measured there is therefore symmetry-forbidden: it is a
-Fourier-interpolation / numerical residual, never SOC splitting.  Pt gives
-exactly ``0.0`` on its 4x4x4 mesh; the spinor benchmark model gives 0.1-0.4 meV, the same effect as
-the ``pt_kramers_offgrid`` W-08 entry in ``docs/STATUS_REGISTRY.md``
-(median 0.43 meV / max 4.54 meV from 4x4x4 interpolation).  Real SOC splittings
-must be measured away from the TRIM, e.g. midway along Gamma->K.
+Fourier-interpolation / numerical residual, never SOC splitting.  A PT-symmetric
+crystal gives exactly ``0.0`` on its mesh; a 4x4x4 Fourier-interpolated SOC model gives
+0.1-0.4 meV residuals.  Real SOC splittings must be measured away from the
+TRIM, e.g. midway along Gamma->K.
 
 ``reliable`` (``static_gap >= floquet_match_tol`` inside ``run_points``) is
 reported but never used as a classifier: it thresholds the very gap whose
@@ -87,8 +87,8 @@ AVAILABILITY = {
     CLASS_NEAR: "subspace_only",
     CLASS_NO_EVIDENCE: "not_usable",
 }
-AVAILABILITY_ZH = {"usable": "可用", "subspace_only": "仅子空间可用",
-                   "not_usable": "不可用"}
+AVAILABILITY_LABEL = {"usable": "usable", "subspace_only": "subspace only",
+                      "not_usable": "not usable"}
 
 SEMANTIC_CRITERION = "\n".join([
     "1) insufficient_evidence: static_gap non-finite, or has_spin=False, or "
@@ -98,7 +98,7 @@ SEMANTIC_CRITERION = "\n".join([
     "and time_reversal) or (time_reversal and inversion, i.e. PT, which forces "
     "the degeneracy at every k) - and 0 <= static_gap < 1e-8 eV",
     "4) symmetry_forced_residual: the same symmetry condition with "
-    "1e-8 <= static_gap < tol (interpolation residual, e.g. the spinor benchmark model)",
+    "1e-8 <= static_gap < tol (interpolation residual)",
     "5) near_degenerate_subspace: everything else with static_gap < tol "
     "(no Kramers-forcing symmetry, or its flags are unknown)",
     "reliable (static_gap >= floquet_match_tol) is reported but never used as "
@@ -106,11 +106,11 @@ SEMANTIC_CRITERION = "\n".join([
     "not as label evidence",
 ])
 SEMANTIC_SOURCE = (
-    "docs/PHASE_B_ACCEPTANCE.md §3 (the spinor benchmark model/Pt: sub-5 meV gap-edge pairs make "
-    "single-band labels invalid) + docs/STATUS_REGISTRY.md W-08 "
-    "(pt_kramers_offgrid: 0.43/4.54 meV is 4x4x4 Fourier-interpolation "
-    "residual) and NA-01 (Pt SOC splitting NOT_APPLICABLE: PT symmetry) + "
-    "docs/REQUIREMENTS_GAP_MATRIX.md row 5.5")
+    "floquet_soc/observables/_semantic_scan.py: sub-5 meV gap-edge pairs make "
+    "single-band labels invalid (5 meV = floquet_match_tol default in "
+    "tests/cases/soc_material/README.md); a residual of 0.43/4.54 meV is a "
+    "Fourier-interpolation residual, not SOC splitting, and PT symmetry makes "
+    "the SOC splitting NOT_APPLICABLE")
 SUBSPACE_CRITERION = (
     "completeness = sum_i w_i / len(group) with w_i = ||P evec_i||^2 "
     "(1.0 = the subspace is spanned exactly by len(group) Floquet modes); "
@@ -152,8 +152,8 @@ def _kramers_forcing(trim, trs, inversion):
 
     ``trim+trs``: k is a time-reversal invariant momentum and the system is
     time-reversal symmetric.  ``pt``: the system has both inversion and time
-    reversal, so ``(PT)^2 = -1`` forces a Kramers pair at *every* k (the reason
-    a PT crystal such as Pt has to be degenerate at W as well as at Gamma).
+    reversal, so ``(PT)^2 = -1`` forces a Kramers pair at *every* k (the
+    reason a PT-symmetric crystal is degenerate at W as well as at Gamma).
     """
     if trs is True and trim is True:
         return "trim+trs"
@@ -434,15 +434,17 @@ def subspace_detail(model, spin_at, cfg, k_frac, hw, gamma, pol, group,
     out["splitting_interpretation"] = (
         "numerical_residual" if forced else "physical_splitting_possible")
     if forced:
-        where = ("该点是 TRIM 且 time_reversal=true（TRS 强制）"
+        where = ("k is a TRIM and time_reversal=true (TRS-forced)"
                  if forcing == "trim+trs" else
-                 "体系同时有 inversion 与 time_reversal（PT，(PT)^2=-1 "
-                 "在每个 k 强制 Kramers 简并）")
+                 "the system has both inversion and time reversal (PT, "
+                 "(PT)^2=-1 forces Kramers degeneracy at every k)")
         out["notes"].append(
-            f"k={np.round(k, 6).tolist()}：{where}；{bands} 号的二重简并由"
-            f"对称性强制，{out['residual_meV']:.4g} meV 是傅里叶插值/数值残差，"
-            f"不得报告为 SOC 劈裂；真实 SOC 劈裂需在失去该对称性的点"
-            f"（例如非 TRIM 的 Γ→K 路径中间点、非中心结构）测量")
+            f"k={np.round(k, 6).tolist()}: {where}; the twofold degeneracy of "
+            f"bands {bands} is symmetry-forced and {out['residual_meV']:.4g} "
+            f"meV is a Fourier-interpolation/numerical residual, not an SOC "
+            f"splitting; a real SOC splitting has to be measured where the "
+            f"symmetry is lost (e.g. midway along Gamma->K, or in a "
+            f"non-centrosymmetric structure)")
     drive = make_drive(hw, gamma, pol, getattr(model, "a_ref", 1.0))
     obs = floquet_spin_observables(model, drive, k, S, n_step=n_step,
                                    m_sp=m_sp)

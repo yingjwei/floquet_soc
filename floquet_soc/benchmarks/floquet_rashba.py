@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Stage-B benchmark: driven 2-band Rashba model.
 
-Validates the Floquet machinery (stage B) on an analytically controllable
-model before touching the spinor benchmark model:
+Validates the Floquet machinery on an analytically controllable
+model before touching the reference spinor model:
 
   B1  zero drive: quasienergies reproduce static bands mod hbar*omega;
       periodic-averaged spin texture reproduces the static spin texture;
@@ -171,6 +171,5 @@ def _plot(model, ops, outdir):
     ax.set_xlabel("k angle (deg)")
     ax.set_ylabel("|S_bar - S_static| (10$^{-3}$)")
     out = os.path.join(outdir, "benchmark_floquet_rashba.png")
-    fig.savefig(out, dpi=200)
-    plt.close(fig)
+    ps.save_figure(fig, out)
     return out

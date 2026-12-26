@@ -37,7 +37,7 @@ def ws_supercell(ngrid, lattice):
     v0.1.5-rc1 fix: the previous code used ``np.arange(-N // 2, ...)``; for odd
     N Python floor division gives ``-N//2 == -(N+1)//2``, which produced an
     asymmetric, oversized R set (N=15 -> 16 values -8..7; N=1 -> 2 values
-    -1..0).  For the the Janus benchmark 15x15x1 mesh that made the spin-operator
+    -1..0).  For the reference benchmark 15x15x1 mesh that made the spin-operator
     interpolation use 512 R points with ndegen 2/4/8 instead of the 225
     points with ndegen 1 written by Wannier90, so the off-grid spin operator
     was non-Hermitian (max|S-S^dag| ~ 1).  The H(k) reader was unaffected
@@ -289,8 +289,8 @@ def write_hr(path: str, num_wann: int, Rlist, ndegen, H,
     """Write a Wannier90 ``_hr.dat`` in the native 7-column format.
 
     Used to export derived real-space Hamiltonians (photon-resolved ``H_p(R)``
-    or the light-dressed effective Hamiltonian) in the format Wannier90 and
-    WannierTools read: a leading comment line, ``num_wann``, ``nrpts``,
+    or the light-dressed effective Hamiltonian) in the standard Wannier90
+    ``_hr.dat`` format: a leading comment line, ``num_wann``, ``nrpts``,
     ``nrpts`` degeneracies (15 per line), then one line
     ``R1 R2 R3 m n Re Im`` per matrix element.  (An older dialect that put
     ``R1 R2 R3`` on its own line is rejected by standard seven-value-per-line
@@ -525,7 +525,7 @@ def atoms_as_tau(win: dict) -> np.ndarray:
 
 # ------------------------------------------------------------------ model
 def _u_mat_seedname(u_mat_path: str) -> str:
-    """wannier90 seedname of a u.mat file (``the spinor benchmark model_u.mat`` -> ``the spinor benchmark model``)."""
+    """wannier90 seedname of a u.mat file (``the reference spinor model_u.mat`` -> ``the reference spinor model``)."""
     base = os.path.basename(os.path.abspath(os.fspath(u_mat_path)))
     low = base.lower()
     for suffix in ("_u_dis.mat", ".u_dis.mat", "_u.mat", ".u.mat"):

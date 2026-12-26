@@ -19,14 +19,14 @@ keeps working unchanged.
 
 Honesty rules encoded here
 --------------------------
-1. A numeric ``PASS`` is **not** a validation claim.  Independence is a
-   separate row: while the official Pt ``wannier90_hr.dat`` is missing the
-   protocol must carry a ``BLOCKED``/``NOT_VALIDATED`` row for that gap
-   (``docs/STATUS_REGISTRY.md`` B-01/W-07/W-11), so the report as a whole
-   still cannot claim quantitative Pt physics.
+1. A numeric ``PASS`` is **not** an independent-validation claim.  Independence
+   is a separate row: when no independent reference (official Wannier90 data
+   or an external benchmark) is available the protocol must carry a
+   ``BLOCKED``/``NOT_VALIDATED`` row for that gap, so the report as a whole
+   still cannot claim independent quantitative validation.
 2. Missing input is ``NEEDS_INPUT``, an unrun check is never a passed check,
    and no non-PASS token may reach the PASS count
-   (:func:`assert_token_consistency`, ``docs/STATUS_REGISTRY.md`` §8).
+   (:func:`assert_token_consistency`).
 """
 
 
@@ -76,7 +76,8 @@ class CheckResult:
         The measured number, the applied tolerance and its unit.  ``value``
         is ``None`` for purely structural/informational checks.
     category:
-        One of :data:`CATEGORIES` (物理 / 数值 / 数据-环境 / 接口约定).
+        One of :data:`CATEGORIES` (physics / numerical / data-environment /
+        interface).
     detail:
         What was measured and why the status is what it is.  A ``PASS`` row
         must not carry a non-PASS token in this text (see
@@ -96,7 +97,7 @@ class CheckResult:
     value: float | None = None
     tol: float | None = None
     unit: str = ""
-    category: str = "数值"
+    category: str = "numerical"
     detail: str = ""
     evidence: str = ""
     resolution: str = ""
@@ -182,7 +183,7 @@ class ValidationProtocol:
 
     Usage::
 
-        proto = ValidationProtocol("Pt static checks")
+        proto = ValidationProtocol("static checks")
         proto.register(check_hermiticity, requires=("model",))
         proto.register(lambda ctx: CheckResult(
             id="kramers", name="Kramers off-grid", status=WARN, ...))
@@ -212,7 +213,7 @@ class ValidationProtocol:
 
     # -- registration ------------------------------------------------------
     def register(self, check, *, name: str | None = None,
-                 check_id: str | None = None, category: str = "数值",
+                 check_id: str | None = None, category: str = "numerical",
                  evidence: str = "",
                  requires: Sequence[str] = ()) -> ValidationProtocol:
         """Add a check (callable) or a pre-built :class:`CheckResult`."""
@@ -273,7 +274,9 @@ class ValidationProtocol:
                     id=entry.check_id, name=entry.name, status=FAIL,
                     category=entry.category, evidence=entry.evidence,
                     detail=f"internal error: {type(exc).__name__}: {exc}",
-                    resolution="修正该项检查的实现后重跑；该行不是数值结论。"))
+                    resolution="Fix the implementation of this check and "
+                               "re-run it; this row is not a numerical "
+                               "result."))
             else:
                 out.append(self._coerce(raw, entry))
         self._results = out
@@ -311,8 +314,9 @@ class ValidationProtocol:
         return CheckResult(
             id=entry.check_id, name=entry.name, status=NEEDS_INPUT,
             category=entry.category, evidence=entry.evidence, detail=detail,
-            resolution="补齐该检查所需的输入数据后重跑；在此之前该项不计入 "
-                       "PASS，也不得表述为 PASS。")
+            resolution="Supply the input data this check needs and re-run; "
+                       "until then the row is not counted as PASS and must "
+                       "not be reported as PASS.")
 
     @staticmethod
     def _coerce(raw: Any, entry: _Registered) -> CheckResult:
@@ -395,10 +399,10 @@ def cross_validate(materials: Mapping[str, float], tolerance, *,
         direction = "<=" if worse_than == "larger" else ">="
         tol = Tolerance(
             key="ad-hoc", value=float(tolerance), direction=direction,
-            source="docs/REQUIREMENTS_GAP_MATRIX.md",
-            rationale=("ad-hoc tolerance passed directly to cross_validate; "
-                       "not registered in TOLERANCES (docs/"
-                       "REQUIREMENTS_GAP_MATRIX.md 判定口径)."))
+            source="floquet_soc/validation/protocol.py",
+            rationale=("ad-hoc bound passed directly to cross_validate "
+                       "(0.5x of the caller's value); not registered in "
+                       "TOLERANCES (floquet_soc/validation/tolerances.py)."))
     # ``worse_than`` decides the bound; abs-forms collapse to their
     # one-sided equivalent because every registered cross-material metric is
     # a non-negative deviation or a non-negative correlation.
@@ -455,15 +459,14 @@ def cross_validate(materials: Mapping[str, float], tolerance, *,
 def assert_token_consistency(results: Iterable, summary: Mapping | None = None) -> bool:
     """Hard self-check: no non-PASS token may ever be counted as a pass.
 
-    Rules (adapted from ``docs/STATUS_REGISTRY.md`` §8.1 "WARN 不得表述为
-    PASS" and §8.4 "不得用全局 PASS 计数掩盖"):
+    Rules:
 
     1. Every row's status must be a known token.
     2. A row whose status is ``PASS`` must not carry a non-PASS token
        (``WARN``/``NOT_VALIDATED``/``NEEDS_INPUT``/``BLOCKED``/... ) in its
        ``detail``/``evidence`` text -- that is the loophole that lets a
-       "PASS（携带 NOT_VALIDATED）" row masquerade as validated.  Demote the
-       status or move the wording out of ``detail``.
+       "PASS (carrying NOT_VALIDATED)" row masquerade as validated.  Demote
+       the status or move the wording out of ``detail``.
     3. When ``summary`` is given (a ``{"counts": {...}}`` mapping or a bare
        counts mapping), every declared count must equal the actual count and
        ``total`` must equal the number of rows: ``NOT_VALIDATED`` /

@@ -23,7 +23,7 @@ from .wannier import WannierInputError, WannierModel, read_win
 # ``_KNOWN_TOP_LEVEL_KEYS`` / ``_KNOWN_SUBKEYS`` used to be defined here as two
 # string sets.  They now live in ``core.config_schema`` (the typed schema owns
 # the allowlists) but are still re-exported from this module: external code and
-# docs/CONFIG_REFERENCE.md refer to ``model_factory._KNOWN_SUBKEYS``.
+# docs/input.md refer to ``model_factory._KNOWN_SUBKEYS``.
 
 
 def validate_cfg(cfg: dict) -> None:
@@ -185,5 +185,10 @@ def build_model(cfg):
                 else:
                     kwargs[key] = default
             return KaneMeleModel(**kwargs)
+        if typ == "two_level":
+            from ..benchmarks.two_level import RotatingTwoLevelModel
+            return RotatingTwoLevelModel(
+                g=m.get("g", 0.1), q0=m.get("q0", 1.0),
+                sign=m.get("sign", 1))
         raise ValueError(f"unknown analytic model type {typ!r}")
     raise ValueError(f"unknown material kind {kind!r}")

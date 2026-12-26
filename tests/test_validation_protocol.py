@@ -127,7 +127,7 @@ class TestValidationProtocol(unittest.TestCase):
         proto.register(check_warn)
         proto.register(check_needs)
         proto.register(check_context, requires=("model", "spin"),
-                       category="接口约定")
+                       category="interface")
         return proto
 
     def test_summarize_counts_with_needs_input(self):
@@ -180,14 +180,14 @@ class TestValidationProtocol(unittest.TestCase):
                        check_id="tuple_check")
         proto.register(lambda ctx: {"id": "dict_check", "name": "dict",
                                     "status": SKIP, "detail": "skipped"},
-                       check_id="dict_check", category="接口约定")
+                       check_id="dict_check", category="interface")
         proto.register(_row("static_check", BLOCKED))
         results = proto.run({})
         self.assertEqual([r.status for r in results],
                          [NEEDS_INPUT, WARN, SKIP, BLOCKED])
         self.assertEqual(results[1].value, 1.5)
         self.assertEqual(results[1].tol, 1.0)
-        self.assertEqual(results[2].category, "接口约定")
+        self.assertEqual(results[2].category, "interface")
 
     def test_empty_protocol_summary(self):
         summary = ValidationProtocol("empty").summarize()
@@ -200,7 +200,7 @@ class TestValidationProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             _row("bad", "MAYBE")
         with self.assertRaises(ValueError):
-            _row("bad_cat", PASS, category="猜")
+            _row("bad_cat", PASS, category="guess")
         with self.assertRaises(ValueError):
             as_check_result({"status": "PASS"})     # missing id/name
 
@@ -216,7 +216,7 @@ class TestTokenConsistency(unittest.TestCase):
             rows, {"counts": counts, "total": 3}))
 
     def test_not_validated_counted_as_pass_raises(self):
-        """The failure mode from STATUS_REGISTRY: a non-PASS row in PASS."""
+        """The failure mode from the frozen validation policy: a non-PASS row in PASS."""
         rows = [_row("nv", NOT_VALIDATED, detail="off-grid spin unvalidated"),
                 _row("ok", PASS)]
         forged = {"counts": {PASS: 2, NOT_VALIDATED: 0, WARN: 0}, "total": 2}
@@ -302,9 +302,9 @@ class TestCrossValidate(unittest.TestCase):
 
     def test_tolerance_instance_and_bad_arguments(self):
         tol = Tolerance(key="t", value=0.5, direction="<=", unit="meV",
-                        source="docs/STATUS_REGISTRY.md",
+                        source="README.md",
                         rationale="synthetic test tolerance sourced from docs/"
-                                  "STATUS_REGISTRY.md §8 (0.5 meV).")
+                                  "README.md (0.5 meV).")
         res = cross_validate({"a": 0.1, "b": 0.2}, tol)
         self.assertEqual(res["tolerance"], 0.5)
         self.assertEqual(res["status"], PASS)
@@ -319,10 +319,10 @@ class TestReport(unittest.TestCase):
     def _rows(self):
         return [
             _row("pass_check", PASS, value=0.5, tol=1.0, detail="within tol",
-                 evidence="docs/STATUS_REGISTRY.md"),
+                 evidence="README.md"),
             _row("warn_check", WARN, value=1.4, tol=1.0,
                  detail="1.4x tolerance", evidence="benchmarks/pt.py"),
-            _row("needs_check", NEEDS_INPUT, category="接口约定",
+            _row("needs_check", NEEDS_INPUT, category="interface",
                  detail="no spin table"),
         ]
 
@@ -356,11 +356,11 @@ class TestReport(unittest.TestCase):
                 md = fh.read()
             self.assertIn("# Synthetic protocol report", md)
             self.assertIn("Summary: **PASS**=1, **FAIL**=0, **WARN**=1", md)
-            self.assertIn("非 PASS 项", md)
+            self.assertIn("Non-PASS items", md)
             self.assertIn("### `warn_check` — **WARN**", md)
             self.assertIn("### `needs_check` — **NEEDS_INPUT**", md)
-            self.assertIn("不得表述为 PASS", md)
-            self.assertIn("解决条件:", md)
+            self.assertIn("must not be reported as PASS", md)
+            self.assertIn("resolution:", md)
             # the PASS count must not include the WARN row
             self.assertNotIn("**PASS**=2", md)
 
@@ -449,19 +449,19 @@ class TestToleranceRegistry(unittest.TestCase):
     def test_tolerance_requires_a_source(self):
         with self.assertRaises(ValueError):
             Tolerance(key="x", value=1.0, direction="<=",
-                      source="docs/STATUS_REGISTRY.md",
+                      source="README.md",
                       rationale="no file reference and no number")
         with self.assertRaises(ValueError):
             Tolerance(key="x", value=1.0, direction="<=",
-                      rationale="docs/STATUS_REGISTRY.md 0.1 meV")
+                      rationale="README.md 0.1 meV")
         with self.assertRaises(ValueError):
             Tolerance(key="x", value=1.0, direction="<",
-                      source="docs/STATUS_REGISTRY.md",
-                      rationale="docs/STATUS_REGISTRY.md records 1 meV")
+                      source="README.md",
+                      rationale="README.md records 1 meV")
         with self.assertRaises(ValueError):
             Tolerance(key="x", value=-1.0, direction="<=",
-                      source="docs/STATUS_REGISTRY.md",
-                      rationale="docs/STATUS_REGISTRY.md records 1 meV")
+                      source="README.md",
+                      rationale="README.md records 1 meV")
 
     def test_measured_ceiling_cannot_pass(self):
         """Matching a recorded number proves no regression, not a pass."""

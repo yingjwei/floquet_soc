@@ -9,7 +9,7 @@ The MATLAB function is::
 i.e. ``phi = arctan2(y, x)`` and ``rho = hypot(x, y)``.  The MATLAB header
 claims ``J_n(0, a) = i^n j_n(a)``; the code actually gives ``(-i)^n j_n(a)``
 (the header line is a typo, since ``cart2pol(0,a)`` returns ``phi = pi/2``).
-We follow the code and document the discrepancy in ``docs/MNOSP_PORT.md``.
+We follow the code and document the discrepancy in the module docstring of :mod:`floquet_soc.mnosp`.
 
 More importantly, the repository's ``Hk_TimeAve_v2.m`` calls
 ``FloPhase_ave`` with a 10-argument signature while the shipped

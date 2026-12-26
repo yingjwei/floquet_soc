@@ -129,7 +129,7 @@ root          = .
 win           = wannier90.win
 hr            = wannier90_hr.dat
 centres       = wannier90_centres.xyz
-# chk / eig / spn / wsvec are optional (see docs/input_reference.md)
+# chk / eig / spn / wsvec are optional (see docs/input.md)
 num_electrons = 1
 fermi_ev      = 0.0
 kpath         = G 0.0 0.0 0.0 ; X 0.5 0.0 0.0 ; M 0.5 0.5 0.0 ; G 0.0 0.0 0.0

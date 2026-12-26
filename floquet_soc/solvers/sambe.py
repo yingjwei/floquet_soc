@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Sambe Floquet Hamiltonian (stage B) — independent cross-check of the
+"""Sambe Floquet Hamiltonian — independent cross-check of the
 direct time-evolution solver.
 
 Builds the extended-space Hamiltonian
@@ -93,35 +93,241 @@ def sambe_modes(model, drive, k, n_harm=3, n_step=400, pmax=None):
     nw = model.nw
     folded = fold_quasienergy(ev, drive.hw)
     m0 = np.zeros(len(ev))
+    m_edge = np.zeros(len(ev))
     nh = 2 * n_harm + 1
     c = n_harm * nw                       # m = 0 block offset
     for j in range(len(ev)):
         m0[j] = float(np.sum(np.abs(vec[c:c + nw, j]) ** 2))
+    for a in (0, nh - 1):                 # outermost photon blocks
+        sl = slice(a * nw, (a + 1) * nw)
+        m_edge = np.maximum(
+            m_edge, np.sum(np.abs(vec[sl, :]) ** 2, axis=0))
     return dict(eigenvalues=ev, quasienergies=folded, m0_weights=m0,
-                matrix=M, dim=len(ev), n_harm=n_harm,
+                edge_weights=m_edge, matrix=M, dim=len(ev), n_harm=n_harm,
                 pmax=int(Hp.get("pmax", pmax_req)),
                 pmax_requested=pmax_req,
                 pmax_sufficient=bool(int(Hp.get("pmax", 0)) >= 2 * int(n_harm)),
                 herm_max=Hp.get("herm_max", 0.0))
 
 
+def _cluster_circular(eps, weights, hw, tol, edge_weights=None):
+    """Cluster phases on the circle ``[-hw/2, hw/2)``.
+
+    Returns a list of ``dict(center_ev, weight, spread_ev,
+    edge_weight_mean)``; nearest-neighbour gaps ``<= tol`` are merged.
+    """
+    eps = np.asarray(eps, float)
+    w = np.asarray(weights, float)
+    edge = (np.zeros_like(w) if edge_weights is None
+            else np.asarray(edge_weights, float))
+    n = len(eps)
+    if n == 0:
+        return []
+    folded = (eps + 0.5 * hw) % hw - 0.5 * hw
+    order = np.argsort(folded)
+    e = folded[order]
+    w = w[order]
+    edge = edge[order]
+    gaps = np.diff(e)
+    wrap_gap = (e[0] + hw) - e[-1]
+    all_gaps = np.concatenate([gaps, [wrap_gap]])
+    start = int(np.argmax(all_gaps)) + 1
+    if start == n:
+        start = 0
+    idx = (np.arange(n) + start) % n
+    groups, cur = [], [idx[0]]
+    for j in range(1, n):
+        a, b = idx[j - 1], idx[j]
+        step = (e[b] - e[a]) % hw
+        if step <= tol:
+            cur.append(b)
+        else:
+            groups.append(cur)
+            cur = [b]
+    groups.append(cur)
+    out = []
+    for g in groups:
+        ceps = e[g]
+        cw = w[g]
+        ang = 2.0 * np.pi * ceps / hw
+        s = float(np.sum(cw * np.sin(ang)))
+        c = float(np.sum(cw * np.cos(ang)))
+        center = (np.arctan2(s, c) / (2.0 * np.pi) * hw + 0.5 * hw) % hw \
+            - 0.5 * hw
+        spread = float(np.max(_circular_dist(ceps, center, hw))) \
+            if len(ceps) else 0.0
+        wt = float(np.sum(cw))
+        ew = (float(np.sum(cw * edge[g]) / wt) if wt > 0 else 0.0)
+        out.append(dict(center_ev=float(center), weight=wt,
+                        spread_ev=spread, edge_weight_mean=ew,
+                        n_states=int(len(g))))
+    return out
+
+
+def _circular_dist(a, b, hw):
+    d = np.abs(np.asarray(a, float) - np.asarray(b, float)) % hw
+    return np.minimum(d, hw - d)
+
+
+def compare_sambe_to_evolution(model, drive, k, *, n_harm=3,
+                               n_step_sambe=400, n_step_evo=300,
+                               pmax=None, pmax_components=None,
+                               tol=1.0e-3, cluster_tol=1.0e-3,
+                               edge_weight_tol=0.05,
+                               weight_tol=0.05) -> dict:
+    """Compare Sambe and time-evolution quasienergies modulo ``hbar*omega``.
+
+    A naive one-sided nearest-quasienergy match ignores photon replicas,
+    degeneracies and periodic wrapping, so it cannot certify that the same
+    physical Floquet modes were found.  This routine instead:
+
+    1. folds every eigenvalue into ``[-hw/2, hw/2)`` and clusters values on
+       the circle at ``cluster_tol``;
+    2. weights Sambe eigenstates by their ``m = 0`` photon-sector weight (the
+       sum of the replica weights of one physical mode is 1) and requires
+       every cluster weight to be a near-integer with the right total;
+    3. rejects the identification when physical weight sits on the outermost
+       Sambe photon blocks (truncation ambiguity);
+    4. matches the resulting physical-mode multisets with an optimal
+       circular assignment and reports the maximum mismatch.
+
+    ``status`` is ``"MATCHED"``, ``"MISMATCH"`` or ``"AMBIGUOUS_MODES"``.
+    Even ``"MATCHED"`` only says that two independent solvers agree on the
+    quasienergy spectrum; it is never taken as proof that a many-body gap is
+    physically valid.
+    """
+    from .evolution import floquet_modes
+
+    hw = float(drive.hw)
+    evo = floquet_modes(model, drive, k, n_step=n_step_evo, pmax=pmax)
+    ev_eps = np.asarray(evo["eps_u"], float)
+    if pmax_components is None:
+        pmax_components = max(int(pmax or 0), 2 * int(n_harm)) or None
+    sam = sambe_modes(model, drive, k, n_harm=n_harm, n_step=n_step_sambe,
+                      pmax=pmax_components)
+    lam = np.asarray(sam["eigenvalues"], float)
+    m0 = np.asarray(sam["m0_weights"], float)
+    edge = np.asarray(sam.get("edge_weights", np.zeros_like(m0)), float)
+
+    reasons = []
+    ambiguous = False
+    if not bool(sam.get("pmax_sufficient", True)):
+        ambiguous = True
+        reasons.append("Fourier truncation pmax < 2*n_harm")
+    ev_clusters = _cluster_circular(ev_eps, np.ones(len(ev_eps)), hw,
+                                    cluster_tol)
+    sam_clusters_all = _cluster_circular(lam, m0, hw, cluster_tol,
+                                         edge_weights=edge)
+    # Clusters with numerically zero m=0 weight are edge/dark Sambe states
+    # outside the physical subspace: they carry no physical spectral weight.
+    negligible = 1.0e-6
+    dark_clusters = [c for c in sam_clusters_all
+                     if c["weight"] <= negligible]
+    sam_clusters = [c for c in sam_clusters_all
+                    if c["weight"] > negligible]
+    for cl in sam_clusters:
+        cl["edge_weight"] = float(cl.get("edge_weight_mean", 0.0))
+
+    # Sambe cluster weights must be integer physical-mode multiplicities
+    for cl in sam_clusters:
+        wv = cl["weight"]
+        nint = int(round(wv))
+        if nint < 1 or abs(wv - nint) > weight_tol:
+            ambiguous = True
+            reasons.append(
+                f"Sambe mode weight {wv:.3f} is not a positive integer "
+                "(replica assignment ambiguous)")
+        cl["multiplicity"] = max(1, nint)
+        if cl["edge_weight"] > edge_weight_tol:
+            ambiguous = True
+            reasons.append(
+                "physical Sambe weight reaches the outermost photon block "
+                f"(edge weight {cl['edge_weight']:.3f} > {edge_weight_tol})")
+    total_weight = float(np.sum([c["weight"] for c in sam_clusters]))
+    n_phys = int(model.nw)
+    if abs(total_weight - n_phys) > max(weight_tol * max(n_phys, 1), 1e-6):
+        ambiguous = True
+        reasons.append(f"Sambe physical weight sum {total_weight:.4f} does "
+                       f"not equal num_wann={n_phys}")
+    ev_modes = []
+    for cl in ev_clusters:
+        ev_modes.extend([cl["center_ev"]] * max(1, int(round(cl["weight"]))))
+    sam_modes = []
+    for cl in sam_clusters:
+        sam_modes.extend([cl["center_ev"]] * int(cl["multiplicity"]))
+    max_mismatch = float("inf")
+    assignment = []
+    if len(ev_modes) == len(sam_modes) == n_phys:
+        from scipy.optimize import linear_sum_assignment
+        a = np.asarray(ev_modes, float)
+        b = np.asarray(sam_modes, float)
+        dmat = _circular_dist(a[:, None], b[None, :], hw)
+        rows, cols = linear_sum_assignment(dmat)
+        max_mismatch = float(np.max(dmat[rows, cols])) if len(rows) else 0.0
+        assignment = [dict(evolution_ev=float(a[r]), sambe_ev=float(b[c]),
+                           distance_ev=float(dmat[r, c]))
+                      for r, c in zip(rows, cols)]
+    else:
+        ambiguous = True
+        reasons.append(f"mode count mismatch: evolution clusters yield "
+                       f"{len(ev_modes)}, Sambe yields {len(sam_modes)}, "
+                       f"expected {n_phys}")
+
+    centers = [c["center_ev"] for c in sam_clusters]
+    min_sep = float("inf")
+    for i in range(len(centers)):
+        for j in range(i + 1, len(centers)):
+            min_sep = min(min_sep, float(_circular_dist(centers[i],
+                                                       centers[j], hw)))
+    if min_sep < cluster_tol:
+        ambiguous = True
+        reasons.append(f"distinct physical modes closer than cluster "
+                       f"tolerance ({min_sep:.2e} eV)")
+
+    if ambiguous:
+        status = "AMBIGUOUS_MODES"
+    elif max_mismatch <= tol:
+        status = "MATCHED"
+    else:
+        status = "MISMATCH"
+    return dict(
+        status=status,
+        validated=bool(status == "MATCHED" and not ambiguous),
+        max_mismatch_ev=float(max_mismatch),
+        match_tolerance_ev=float(tol),
+        cluster_tolerance_ev=float(cluster_tol),
+        n_modes_evolution=len(ev_modes), n_modes_sambe=len(sam_modes),
+        expected_modes=int(n_phys),
+        sambe_total_m0_weight=total_weight,
+        min_cluster_separation_ev=(None if not np.isfinite(min_sep)
+                                   else float(min_sep)),
+        evolution_modes_ev=[float(x) for x in ev_modes],
+        sambe_modes_ev=[float(x) for x in sam_modes],
+        sambe_clusters=sam_clusters,
+        sambe_dark_clusters=int(len(dark_clusters)),
+        dark_cluster_weight=float(sum(c["weight"] for c in dark_clusters)),
+        assignment=assignment,
+        reasons=reasons,
+        n_harm=int(n_harm), pmax=int(sam.get("pmax", 0)),
+        pmax_sufficient=bool(sam.get("pmax_sufficient", True)),
+        sambe=sam, evolution_eps=ev_eps,
+        note=("quasienergy-spectrum agreement of two solvers is a numerical "
+              "consistency check, not a validation of a physical gap"))
+
+
 def sambe_vs_evolution(model, drive, k, n_harm=3, n_step_sambe=400,
-                       n_step_evo=300, pmax_evo=None):
+                       n_step_evo=300, pmax_evo=None, **kwargs):
     """Compare Sambe quasienergies with direct-evolution quasienergies.
 
-    For every evolution quasienergy eps_j, find the nearest Sambe eigenvalue
-    modulo hbar*omega; return the maximum mismatch (eV).
+    Thin wrapper around :func:`compare_sambe_to_evolution`; keeps the legacy
+    ``max_mismatch`` / ``detail`` keys and adds the explicit ``status``.
     """
-    evo = np.sort(floquet_modes(model, drive, k, n_step=n_step_evo,
-                                pmax=pmax_evo)["eps"])
-    sam = sambe_modes(model, drive, k, n_harm=n_harm, n_step=n_step_sambe)
-    lam = sam["eigenvalues"]
-    worst = 0.0
-    detail = []
-    for e in evo:
-        d = np.abs(e - (lam + np.round((e - lam) / drive.hw) * drive.hw))
-        j = int(np.argmin(d))
-        worst = max(worst, float(d[j]))
-        detail.append((float(e), float(lam[j]), float(d[j])))
-    return dict(max_mismatch=worst, detail=detail, sambe=sam,
-                evolution_eps=evo)
+    res = compare_sambe_to_evolution(
+        model, drive, k, n_harm=n_harm, n_step_sambe=n_step_sambe,
+        n_step_evo=n_step_evo, pmax=pmax_evo, **kwargs)
+    detail = [(a["evolution_ev"], a["sambe_ev"], a["distance_ev"])
+              for a in res["assignment"]]
+    return dict(max_mismatch=res["max_mismatch_ev"], detail=detail,
+                status=res["status"], validated=res["validated"],
+                comparison=res, sambe=res["sambe"],
+                evolution_eps=np.sort(res["evolution_eps"]))

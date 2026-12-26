@@ -11,7 +11,7 @@ Style:
 
 k points are fractional reciprocal coordinates (``WannierModel.Hk`` convention)
 and converted to 1/Angstrom for the axes.  ``kplane`` supports non-orthogonal
-lattices (fcc Pt: physical k_z=0 plane = [[1,0,1],[0,1,1]]).
+lattices (e.g. a (111) plane of an fcc lattice: [[1,0,1],[0,1,1]]).
 """
 from __future__ import annotations
 
@@ -283,7 +283,7 @@ def _panel(ax, kpts_frac, S, lattice=None, kplane=None, vmin=-1.0, vmax=1.0,
 # ------------------------------------------------------------------ public API
 def plot_spin_texture_2d(kpts_frac, spins, path, title="", lattice=None,
                          kplane=None, vmin=-1.0, vmax=1.0, level_count=121,
-                         dpi=300, figsize=(3.2, 3.0), show_bz=True,
+                         dpi=600, figsize=(3.2, 3.0), show_bz=True,
                          colorbar_label=r"$S_z$", quiver_scale=16.0,
                          dot_ratio=0.25):
     import matplotlib
@@ -298,13 +298,12 @@ def plot_spin_texture_2d(kpts_frac, spins, path, title="", lattice=None,
     fig.tight_layout()
     if hasattr(ax, "_fsoc_cbar"):
         _align_colorbar(ax, ax._fsoc_cbar, *ax._fsoc_y)
-    fig.savefig(path, dpi=dpi, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    ps.save_figure(fig, path, dpi=dpi)
     return path
 
 
 def plot_spin_texture_panels(panels, path, suptitle="", vmin=-1.0, vmax=1.0,
-                             dpi=300, figsize=None):
+                             dpi=600, figsize=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -333,6 +332,5 @@ def plot_spin_texture_panels(panels, path, suptitle="", vmin=-1.0, vmax=1.0,
     for ax in axes:
         if hasattr(ax, "_fsoc_cbar"):
             _align_colorbar(ax, ax._fsoc_cbar, *ax._fsoc_y)
-    fig.savefig(path, dpi=dpi, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    ps.save_figure(fig, path, dpi=dpi)
     return path

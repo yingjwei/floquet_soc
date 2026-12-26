@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage B tests: Floquet solvers, periodic spin texture, spectral functions,
+"""Floquet solver, periodic spin texture and spectral function tests,
 SpinorTestModel engine regression against the previously validated implementation.
 """
 import json
@@ -24,6 +24,7 @@ from floquet_soc.observables.floquet_spin import (floquet_spin_observables,
                                                   spin_spectral_density)
 from floquet_soc.observables.spin_texture import spin_texture
 from floquet_soc.benchmarks.rashba import RashbaModel
+from _cfg_fixtures import RASHBA, write_cfg
 
 CFG = os.path.join(HERE, "configs", "spinor_test.json")
 TMP = os.path.join(HERE, "outputs", "_tests_b")
@@ -144,15 +145,12 @@ class TestSpinorTestModelRegression(unittest.TestCase):
 
 
 class TestStageBCLI(unittest.TestCase):
-    def _small_analytic_cfg(self):
-        cfg = json.load(open(os.path.join(HERE, "configs", "rashba.json"),
-                             encoding="utf-8"))
-        cfg["kmesh"] = {"n": 7, "kmax": 0.10}
-        cfg["numerics"] = {"n_step": 80, "m_sp": 8}
-        os.makedirs(TMP, exist_ok=True)
-        fn = os.path.join(TMP, "rashba_small.json")
-        json.dump(cfg, open(fn, "w", encoding="utf-8"), ensure_ascii=False)
-        return fn
+    def _small_analytic_cfg(self, **overrides):
+        cfg = dict(kmesh={"n": 7, "kmax": 0.10},
+                   numerics={"n_step": 80, "m_sp": 8},
+                   **overrides)
+        return write_cfg(os.path.join(TMP, "rashba_small.json"), RASHBA,
+                         **cfg)
 
     def test_spectrum_analytic(self):
         rc = cli_main(["spectrum", "--config", self._small_analytic_cfg(),
@@ -191,11 +189,7 @@ class TestStageBCLI(unittest.TestCase):
             raw = data.reshape(-1).tobytes()
             f.write(struct.pack("<i", len(raw)) + raw
                     + struct.pack("<i", len(raw)))
-        cfg = json.load(open(os.path.join(HERE, "configs", "rashba.json"),
-                             encoding="utf-8"))
-        cfg["spin"] = {"source": "spn", "file": fake}
-        fn = os.path.join(TMP, "blocked.json")
-        json.dump(cfg, open(fn, "w", encoding="utf-8"), ensure_ascii=False)
+        fn = self._small_analytic_cfg(spin={"source": "spn", "file": fake})
         rc = cli_main(["spin_floquet", "--config", fn,
                        "--outdir", os.path.join(TMP, "blocked")])
         self.assertEqual(rc, 2)

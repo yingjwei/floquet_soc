@@ -1,0 +1,20 @@
+# Public validation case A: rotating-field two-level model.
+# Analytic continuum model (minimal coupling H(k + A(t))).  Run the input
+# validation with:
+#     floquet-soc run tests/cases/two_level/floquet.in --outdir runs
+calc          = validate
+name          = two_level
+kind          = analytic
+model_type    = two_level
+model_g       = 0.1
+model_q0      = 1.0
+
+polarization  = circular
+hw            = 2.0
+gamma         = 1.0
+a_ref         = 1.0
+sign          = 1
+
+n_step        = 400
+m_sp          = 16
+pmax          = 8

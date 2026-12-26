@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""SOC-related band splitting and effective-SOC fitting (stage C).
+"""SOC-related band splitting and effective-SOC fitting.
 
 Definitions
 -----------

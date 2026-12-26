@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage C tests: SOC splitting, effective-term fitting, PST metrics."""
+"""SOC splitting, effective-term fitting, PST metrics."""
 import json
 import os
 import sys
@@ -21,6 +21,7 @@ from floquet_soc.observables.pst import (pst_collinearity, analyse_texture,
 from floquet_soc.observables.spin_texture import spin_texture
 from floquet_soc.benchmarks.rashba import RashbaModel
 from floquet_soc.benchmarks.rashba_dresselhaus import RashbaDresselhausModel
+from _cfg_fixtures import RASHBA, RASHBA_DRESSELHAUS, write_cfg
 
 TMP = os.path.join(HERE, "outputs", "_tests_c")
 
@@ -106,16 +107,17 @@ class TestPST(unittest.TestCase):
 
 class TestStageCCLI(unittest.TestCase):
     def test_soc_analytic(self):
-        rc = cli_main(["soc", "--config",
-                       os.path.join(HERE, "configs", "rashba.json"),
+        cfg = write_cfg(os.path.join(TMP, "rashba.json"), RASHBA)
+        rc = cli_main(["soc", "--config", cfg,
                        "--nk", "2", "--outdir", os.path.join(TMP, "soc")])
         self.assertEqual(rc, 0)
         self.assertTrue(os.path.exists(os.path.join(TMP, "soc",
                                                     "soc_splitting.npz")))
 
     def test_pst_analytic(self):
-        rc = cli_main(["pst", "--config",
-                       os.path.join(HERE, "configs", "rashba_dresselhaus.json"),
+        cfg = write_cfg(os.path.join(TMP, "rashba_dresselhaus.json"),
+                        RASHBA_DRESSELHAUS)
+        rc = cli_main(["pst", "--config", cfg,
                        "--outdir", os.path.join(TMP, "pst")])
         self.assertEqual(rc, 0)
         self.assertTrue(os.path.exists(os.path.join(TMP, "pst", "pst.npz")))

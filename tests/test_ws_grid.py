@@ -77,7 +77,7 @@ class TestWsSupercell(unittest.TestCase):
         self.assertEqual(int(nd[0]), 1)
 
 
-@unittest.skipUnless(HAVE_WS_DATA, "external Wannier90 dataset not available (docs/limitations.md)")
+@unittest.skipUnless(HAVE_WS_DATA, "external Wannier90 dataset not available (README.md)")
 class TestWsTestModelWsSet(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -116,7 +116,7 @@ class TestWsTestModelWsSet(unittest.TestCase):
         self.assertLess(dmax, 1e-3)
 
 
-@unittest.skipUnless(HAVE_WS_DATA, "external Wannier90 dataset not available (docs/limitations.md)")
+@unittest.skipUnless(HAVE_WS_DATA, "external Wannier90 dataset not available (README.md)")
 class TestWsTestModelSpinOffgrid(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -154,7 +154,7 @@ SPINOR_DATA_FILES = dict(
 HAVE_SPINOR_DATA = all(os.path.exists(v) for v in SPINOR_DATA_FILES.values())
 
 
-@unittest.skipUnless(HAVE_SPINOR_DATA, "external Wannier90 dataset not available (docs/limitations.md)")
+@unittest.skipUnless(HAVE_SPINOR_DATA, "external Wannier90 dataset not available (README.md)")
 class TestSpinorTestModelEvenGridSpin(unittest.TestCase):
     def test_even_grid_spin_interpolation(self):
         # SpinorTestModel: 6x6 mesh -> Wannier90 WS set has 49 R vectors with

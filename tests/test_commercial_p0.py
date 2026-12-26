@@ -99,10 +99,15 @@ class TestConfigValidation(unittest.TestCase):
                       "drive": {"gamma": 0.1},
                       "numerics": {"m_sp": 8, "n_step": 150}, "jobs": 2})
 
-    def test_shipped_configs_pass(self):
-        for name in ("rashba.json", "rashba_dresselhaus.json",
-                     "pt.json", "mos2_1tp.json"):
-            load_config(os.path.join(HERE, "configs", name))
+    def test_example_config_files_pass(self):
+        from _cfg_fixtures import RASHBA, RASHBA_DRESSELHAUS, write_cfg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, base in (("rashba.json", RASHBA),
+                               ("rashba_dresselhaus.json",
+                                RASHBA_DRESSELHAUS)):
+                cfg = load_config(write_cfg(os.path.join(tmp, name), base))
+                self.assertIn("_root", cfg)
 
     def test_unknown_subkey_raises(self):
         with self.assertRaises(ValueError):

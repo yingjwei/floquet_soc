@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Validation utilities.
 
-Layers, deliberately kept separate (and each small enough to stay out of the
-``tools/debt_monitor.py`` module-size check):
+Layers, deliberately kept separate:
 
 * :mod:`floquet_soc.validation.judgement` -- status vocabulary (``PASS`` /
   ``WARN`` / ``FAIL`` / ``BLOCKED`` / ``SKIP`` / ``NEEDS_INPUT`` /
@@ -24,7 +23,7 @@ Layers, deliberately kept separate (and each small enough to stay out of the
 
 Only ``PASS`` counts as a pass.  ``WARN`` / ``NOT_VALIDATED`` /
 ``NEEDS_INPUT`` / ``BLOCKED`` / ``UNCONVERGED`` / ``NOT_APPLICABLE`` / ``SKIP``
-/ ``FAIL`` keep their own tokens, per ``docs/STATUS_REGISTRY.md`` §8.
+/ ``FAIL`` keep their own tokens.
 """
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Floquet solvers (stage B).
+"""Floquet solvers.
 
 Implemented and validated against each other / analytic limits:
   * evolution.py  — direct time evolution U(T), quasienergies, Ebar, wspec;

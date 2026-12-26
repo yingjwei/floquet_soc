@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage A tests: input parsing, spin-operator handling, analytic benchmarks.
+"""Input parsing, spin-operator handling and analytic benchmark tests.
 
 Run with:  python -m unittest discover -s tests -v
 """

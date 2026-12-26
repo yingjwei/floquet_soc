@@ -39,7 +39,6 @@ dev = [
 
 [project.scripts]
 floquet-soc = "floquet_soc.cli:main"
-wannier-tr-audit = "floquet_soc.validation.wannier_audit:main"
 
 [tool.setuptools]
 packages = {find = {include = ["floquet_soc*"]}}
@@ -54,7 +53,7 @@ filterwarnings = [
     "ignore::DeprecationWarning",
 ]
 markers = [
-    "external_data: needs a private-material Wannier90 dataset that is not distributed with the public package (skipped automatically when absent)",
+    "external_data: requires an optional Wannier90 dataset that is not bundled with the source distribution (skipped automatically when absent)",
 ]
 
 [tool.ruff]

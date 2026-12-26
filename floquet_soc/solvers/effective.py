@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""High-frequency effective Hamiltonian (stage B).
+"""High-frequency effective Hamiltonian.
 
 Van Vleck / Schrieffer-Wolff expansion in the photon energy:
 

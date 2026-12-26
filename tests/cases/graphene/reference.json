@@ -1,0 +1,88 @@
+{
+  "case": "graphene_circular_oka_aoki",
+  "model": {
+    "t_ev": 2.7,
+    "c_cc_ang": 1.42,
+    "lattice_a_ang": 2.4595121467478056,
+    "lattice_vectors_ang": [
+      [
+        1.2297560733739028,
+        2.13,
+        0.0
+      ],
+      [
+        -1.2297560733739028,
+        2.13,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        20.0
+      ]
+    ],
+    "num_wann": 2,
+    "num_electrons": 1,
+    "fermi_ev": 0.0,
+    "v_f_ev_ang": 5.751,
+    "static_formula": "H(k)=-t sum_delta exp(i k.(R+delta)) with delta=(0,a), (-sqrt3 a/2,-a/2), (sqrt3 a/2,-a/2)"
+  },
+  "static": {
+    "dirac_points_frac": [
+      [
+        0.3333333333333333,
+        -0.3333333333333333,
+        0.0
+      ],
+      [
+        -0.3333333333333333,
+        0.3333333333333333,
+        0.0
+      ]
+    ],
+    "dirac_gap_ev": 0.0,
+    "gamma_point_energies_ev": [
+      -8.100000000000001,
+      8.100000000000001
+    ],
+    "m_point_energies_ev": [
+      -2.7,
+      2.7
+    ],
+    "dirac_slope_2vf_ev_ang": 11.502
+  },
+  "drive": {
+    "polarization": "circular",
+    "hw_ev": 20.0,
+    "gamma": 0.1,
+    "a_ref_ang": 2.4595121467478056,
+    "A0_inv_ang": 0.04065846966124126,
+    "q0_inv_ang": 0.04065846966124126
+  },
+  "high_frequency": {
+    "gap_formula": "Delta_gap = 2 (v_F A0)^2 / (hbar omega) for circular polarization, with v_F = 3 t a_cc / 2",
+    "circular_gap_ev": 0.005467500000000004,
+    "van_vleck_mass_ev": 0.002733750000000002,
+    "linear_polarization": {
+      "fixed_K_gap_ev": 0.0033750000000000004,
+      "shifted_dirac_point_qx_inv_ang": 0.0002934272300469484,
+      "min_gap_ev": 0.0,
+      "note": "the time-averaged field only shifts the Dirac point for linear polarization in the continuum limit; the full tight-binding Peierls model leaves a gapless Dirac point at the shifted momentum"
+    },
+    "weak_field_scaling": "circular gap proportional to gamma^2"
+  },
+  "tolerances": {
+    "static_gap_ev": 1e-10,
+    "dirac_slope_rel": 1e-08,
+    "vv_formula_rel": 0.002,
+    "vv_vs_exact_ev": 2e-06,
+    "weak_field_ratio_rel": 0.02,
+    "linear_min_gap_ev": 1e-08,
+    "export_readback_ev": 1e-08
+  },
+  "provenance": {
+    "source": "independent graphene tight-binding formula (Oka & Aoki, Phys. Rev. B 79, 081406 (2009), high-frequency circular-drive Dirac mass) and independent Wannier90 HR construction in tests/test_case_graphene.py",
+    "parameters": "t=2.7 eV, C-C=1.42 Angstrom, half filling (one electron per two-orbital cell); a_ref=|a1|=sqrt(3)*a_cc; hbar*omega=20 eV is a theoretical high-frequency validation value, not an experimental laser setting",
+    "export_expected": "expected/wannier90_hr.dat and expected/bands.png were produced by the public floquet-soc CLI from floquet.in; their values are not used as analytic reference values"
+  }
+}

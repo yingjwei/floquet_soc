@@ -8,7 +8,7 @@ band index.
 Two grid modes
 --------------
 full   : a plane through the BZ (``plane_kpts``); plotted with the BZ polygon
-         and clipped to it (the the spinor benchmark model ``spin_static`` convention).
+         and clipped to it (the reference spinor model ``spin_static`` convention).
 window : a square window around a chosen k point, in 1/Angstrom; plotted
          without a BZ polygon (valley / Gamma zooms).
 

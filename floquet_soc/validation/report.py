@@ -8,9 +8,9 @@ The layout follows the benchmark reports already in the repository
 * the table keeps the benchmark's first two columns (``check`` / ``status``)
   and appends ``value`` / ``tol`` / ``unit`` / ``category`` so a number can be
   audited without opening the JSON;
-* every non-PASS row is repeated in a "非 PASS 项" section with its reason,
-  its resolution condition and an explicit statement that it **不得表述为
-  PASS** -- the rule frozen in ``docs/STATUS_REGISTRY.md`` §8.1.
+* every non-PASS row is repeated in a "Non-PASS items" section with its
+  reason, its resolution condition and an explicit statement that it **must
+  not be reported as PASS**.
 
 :func:`render_markdown` and :func:`write_report` call
 :func:`floquet_soc.validation.protocol.assert_token_consistency` before
@@ -56,24 +56,35 @@ __all__ = ["JSON_SCHEMA", "render_markdown", "write_report"]
 
 JSON_SCHEMA = "floquet_soc.validation.report/1"
 
-_TOKEN_NOTE = "该项状态为 `{status}`，**不得表述为 PASS**；只有 `PASS` 计入通过。"
+_TOKEN_NOTE = ("This row has status `{status}` and **must not be reported "
+               "as PASS**; only `PASS` counts as a pass.")
 
 _RESOLUTION_BY_STATUS = {
-    WARN: "把该项指标压到容差以内并给出独立证据（独立 benchmark / 官方参考数据 / "
-          "同基组复跑）后，才可以改判 PASS；在此之前保持 {status}。",
-    FAIL: "指标远超容差或存在实现缺陷：先定位根因并修正，再重跑；不得靠放宽容差把"
-          "FAIL 变成 PASS。",
-    NEEDS_INPUT: "补齐该检查所需的输入（model / spin / results 等 context 数据）后"
-                 "重跑该项；缺数据时该项既不是 PASS 也不是 FAIL。",
-    NOT_VALIDATED: "提供独立验证（独立 benchmark、官方 Wannier90 数据或等价外部参考）"
-                   "后重新判定；在此之前该项的数字不得用于定量结论。",
-    UNCONVERGED: "提高收敛参数（n_step / m_sp / 网格密度等）重跑，直到满足对应容差；"
-                 "受影响的态单独标 UNCONVERGED。",
-    BLOCKED: "先解除外部阻塞（见证据：缺失的官方数据、可执行文件或历史 run），"
-             "解除前该项保持 BLOCKED。",
-    NOT_APPLICABLE: "该维度对当前体系/接口不适用（对称性/协议决定），保持 "
-                    "NOT_APPLICABLE，不得改写为 PASS。",
-    SKIP: "该项被跳过（缺环境或输入）；补齐后重跑，跳过不等于通过。",
+    WARN: "Bring the metric inside the tolerance and provide independent "
+          "evidence (an independent benchmark, official reference data or a "
+          "same-basis re-run) before it can be called PASS; until then the "
+          "status stays {status}.",
+    FAIL: "The metric is far outside the tolerance or an implementation "
+          "defect is present: locate the root cause, fix it and re-run; do "
+          "not relax the tolerance to turn FAIL into PASS.",
+    NEEDS_INPUT: "Supply the input this check needs (model / spin / results "
+                 "context data) and re-run; without the data the row is "
+                 "neither PASS nor FAIL.",
+    NOT_VALIDATED: "Provide an independent validation (independent benchmark, "
+                   "official Wannier90 data or an equivalent external "
+                   "reference) before quoting the number; until then the "
+                   "number is not usable for quantitative conclusions.",
+    UNCONVERGED: "Increase the convergence parameters (n_step / m_sp / grid "
+                 "density) and re-run until the tolerance is met; affected "
+                 "states stay labelled UNCONVERGED.",
+    BLOCKED: "Remove the external blocker first (missing official data, "
+             "executable or historical run); until then the row stays "
+             "BLOCKED.",
+    NOT_APPLICABLE: "This dimension does not apply to the current system or "
+                    "interface (fixed by symmetry/protocol); keep it "
+                    "NOT_APPLICABLE, never rewrite it as PASS.",
+    SKIP: "The check was skipped (missing environment or input); supply them "
+          "and re-run -- a skip is not a pass.",
 }
 
 
@@ -119,9 +130,10 @@ def _resolution(row: CheckResult, tol: float | None) -> str:
     text = template.format(status=row.status) if template else ""
     if row.status == WARN and tol is not None:
         tol_txt = _fmt(tol) + (f" {row.unit}" if row.unit else "")
-        text = (f"把该项指标压到容差 {tol_txt} 以内并给出独立证据后"
-                f"可改判 PASS；在此之前保持 WARN。")
-    return text or "无（该项已通过或无需处理）。"
+        text = (f"Bring the metric inside the tolerance {tol_txt} and provide "
+                f"independent evidence before it can be called PASS; until "
+                f"then it stays WARN.")
+    return text or "None (the check passed or needs no action)."
 
 
 # --------------------------------------------------------------- markdown
@@ -136,8 +148,8 @@ def render_markdown(results: Iterable, title: str,
         Summary: **PASS**=n, **FAIL**=n, **WARN**=n, **BLOCKED**=n, **SKIP**=n
         | check | status | value | tol | unit | category | detail |
         ...
-        ## 非 PASS 项（不得表述为 PASS）
-        ### `<id>` — **<STATUS>**  + 原因 / 解决条件 / 证据 / token 说明
+        ## Non-PASS items (must not be reported as PASS)
+        ### `<id>` — **<STATUS>**  + reason / resolution / evidence / token note
 
     Raises ``AssertionError`` (via ``assert_token_consistency``) when a summary
     would count a non-PASS row as ``PASS``, or when a ``PASS`` row's text
@@ -157,10 +169,10 @@ def render_markdown(results: Iterable, title: str,
         f"**{k}**={v}" for k, v in counts.items()))
     lines.append("")
     lines.append(f"Total **{len(rows)}** checks; worst token "
-                 f"**{worst}**. 只有 `PASS` 计入通过：`WARN` / "
+                 f"**{worst}**. Only `PASS` counts as a pass: `WARN` / "
                  f"`NOT_VALIDATED` / `NEEDS_INPUT` / `BLOCKED` / "
-                 f"`UNCONVERGED` / `NOT_APPLICABLE` / `SKIP` / `FAIL` 一律"
-                 f"不得表述为 PASS。")
+                 f"`UNCONVERGED` / `NOT_APPLICABLE` / `SKIP` / `FAIL` must "
+                 f"never be reported as PASS.")
     lines.append("")
     lines.append("| check | status | value | tol | unit | category | detail |")
     lines.append("|---|---|---|---|---|---|---|")
@@ -171,26 +183,26 @@ def render_markdown(results: Iterable, title: str,
             f"{_cell(row.category)} | {_cell(row.detail)} |")
     lines.append("")
 
-    lines.append("## 非 PASS 项（不得表述为 PASS）")
+    lines.append("## Non-PASS items (must not be reported as PASS)")
     lines.append("")
     bad = [r for r in rows if r.status != PASS]
     if not bad:
-        lines.append("无：全部 check 均为 `PASS`。")
+        lines.append("None: every check is `PASS`.")
         lines.append("")
     for row in bad:
         lines.append(f"### `{row.id}` — **{row.status}**")
         lines.append("")
-        lines.append(f"* 检查: {row.name}")
-        lines.append(f"* 类别: {row.category}")
+        lines.append(f"* check: {row.name}")
+        lines.append(f"* category: {row.category}")
         metric = _fmt(row.value)
         if row.tol is not None:
             tol_txt = _fmt(row.tol) + (f" {row.unit}" if row.unit else "")
-            metric += f"（容差 {tol_txt}）"
-        lines.append(f"* 指标: {metric}")
-        lines.append(f"* 原因: {row.detail or '未提供 detail（该行不可用于结论）'}")
-        lines.append(f"* 解决条件: {_resolution(row, row.tol)}")
-        lines.append(f"* 证据: {row.evidence or '未提供证据路径'}")
-        lines.append(f"* token 说明: {_TOKEN_NOTE.format(status=row.status)}")
+            metric += f" (tolerance {tol_txt})"
+        lines.append(f"* metric: {metric}")
+        lines.append(f"* reason: {row.detail or 'no detail supplied (the row cannot be cited)'}")
+        lines.append(f"* resolution: {_resolution(row, row.tol)}")
+        lines.append(f"* evidence: {row.evidence or 'no evidence path supplied'}")
+        lines.append(f"* token note: {_TOKEN_NOTE.format(status=row.status)}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

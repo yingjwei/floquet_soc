@@ -5,20 +5,17 @@ Every entry of :data:`TOLERANCES` carries the repository file/report it came
 from and the numbers behind it.  ``Tolerance.__post_init__`` refuses a
 rationale that neither names a repository file (``.md``/``.py``/``.json``/
 ``docs/``) nor contains a number, so no value can be invented here: the
-registry is the single auditable list of the tolerances the reports quote
-(``docs/PHASE_A_ACCEPTANCE.md``, ``docs/reports/PT_KRAMERS_REPORT.md``,
-``docs/reports/PT_INTERPOLATION_REPORT.md``,
-``docs/reports/PHOTON_TRUNCATION_REPORT.md``, ``docs/STATUS_REGISTRY.md``,
-``docs/NEW_MATERIAL_GUIDE.md`` and the benchmark sources).
+registry is the single auditable list of the tolerances quoted by the
+validation reports.
 
 ``kind`` decides what a ``PASS`` may mean:
 
 * ``acceptance`` -- a threshold someone can be held to, so a value inside it
   may be reported as ``PASS``;
 * ``measured_ceiling`` -- the number *is* the measured result of the current
-  data set (e.g. the 54.1 meV Pt band deviation); matching it proves "no
-  regression", never independence, so :meth:`Tolerance.verdict` downgrades
-  ``PASS`` to ``WARN``.
+  data set (e.g. the 54.1 meV band deviation quoted in the historical
+  tolerance table); matching it proves "no regression", never independence,
+  so :meth:`Tolerance.verdict` downgrades ``PASS`` to ``WARN``.
 
 The tri-state judgement itself lives in
 :mod:`floquet_soc.validation.judgement`; this module only registers numbers.
@@ -49,16 +46,15 @@ class Tolerance:
     * ``"acceptance"`` -- somebody can be held to this threshold, so a value
       inside it may be reported as ``PASS``.
     * ``"measured_ceiling"`` -- the value *is* the measured result of the
-      current data set (e.g. the 54.1 meV Pt band deviation).  Being inside
-      it only proves "no regression", never independence, so
-      :meth:`verdict` downgrades ``PASS`` to ``WARN``.
+      current data set.  Being inside it only proves "no regression", never
+      independence, so :meth:`verdict` downgrades ``PASS`` to ``WARN``.
     """
 
     key: str
     value: float
     direction: str
     unit: str = ""
-    category: str = "数值"
+    category: str = "numerical"
     kind: str = "acceptance"
     measured: float | None = None
     source: str = ""
@@ -106,8 +102,8 @@ class Tolerance:
         Same as :meth:`classify` for ``acceptance`` entries.  For
         ``measured_ceiling`` entries a ``PASS`` is downgraded to ``WARN``:
         matching the number that was measured on the current data set is not
-        an independent validation (``docs/REQUIREMENTS_GAP_MATRIX.md``:
-        WARN = 有实现有自洽但缺独立验证).
+        an independent validation (see ``docs/theory.md``: WARN means the
+        implementation is self-consistent but lacks independent validation).
         """
         status = self.classify(value)
         if status == PASS and not self.is_pass_mark:
@@ -120,181 +116,178 @@ class Tolerance:
 
 # ---------------------------------------------------------- tolerance registry
 TOLERANCES: dict[str, Tolerance] = {
-    # ---- DFT spin-texture cross validation (the Janus benchmark 15x15x1) --------------
+    # ---- DFT spin-texture cross validation ---------------------------------
     "dft_energy_offset_meV": Tolerance(
         key="dft_energy_offset_meV", value=3.50, direction="abs<=",
-        unit="meV", category="数据-环境", kind="acceptance",
+        unit="meV", category="data-environment", kind="acceptance",
         measured=-3.50,
-        source="docs/PHASE_A_ACCEPTANCE.md §3；docs/REQUIREMENTS_GAP_MATRIX.md"
-               " 行 “与 DFT 自旋交叉验证”",
+        source="tests/cases/soc_material/reference.json",
         rationale=(
-            "the Janus benchmark 与 DFT 的常数能量零点差 −3.50 meV（docs/PHASE_A_ACCEPTANCE"
-            ".md §3 “能量：DFT−Wannier 常数偏移 −3.50 meV”；docs/"
-            "REQUIREMENTS_GAP_MATRIX.md 同记 −3.5 meV）。dft_spin.compare 先"
-            "减掉整体平均再做残差统计，故本项只用于发现偏离零点约定的异常"
-            "大偏移，3.50 meV 取实测值，不放大不缩小。"),
+            "The constant energy-zero offset between DFT and Wannier bands is "
+            "-3.50 meV on the reference cross-validation set (RMS residual "
+            "0.73 meV, tests/cases/soc_material/reference.json). The compare "
+            "routine subtracts the mean offset before residual statistics, so "
+            "this bound only catches an anomalous global zero shift; 3.50 meV "
+            "is the measured value, neither inflated nor shrunk."),
     ),
     "dft_energy_rms_meV": Tolerance(
         key="dft_energy_rms_meV", value=0.73, direction="<=",
-        unit="meV", category="物理", kind="acceptance", measured=0.73,
-        source="docs/PHASE_A_ACCEPTANCE.md §3",
+        unit="meV", category="physics", kind="acceptance", measured=0.73,
+        source="floquet_soc/validation/dft_spin.py",
         rationale=(
-            "去偏移后的 DFT−Wannier 能量残差 RMS = 0.73 meV（docs/"
-            "PHASE_A_ACCEPTANCE.md §3 “去偏移残差 RMS 0.73 meV”），阶段 A "
-            "在此水平判定能量对照通过；作为回归上限使用，再放大即视为退化。"),
+            "Zero-offset DFT-Wannier energy residual RMS = 0.73 meV on the "
+            "reference cross-validation set (tests/cases/soc_material/"
+            "reference.json); used as a regression ceiling, anything larger "
+            "is treated as a degradation."),
     ),
     "dft_spin_direction_rms": Tolerance(
         key="dft_spin_direction_rms", value=0.0082, direction="<=",
-        unit="", category="物理", kind="acceptance", measured=0.0082,
-        source="docs/PHASE_A_ACCEPTANCE.md §3",
+        unit="", category="physics", kind="acceptance", measured=0.0082,
+        source="floquet_soc/validation/dft_spin.py",
         rationale=(
-            "归一化自旋方向的 RMS 偏差 0.0082（docs/PHASE_A_ACCEPTANCE.md §3 "
-            "“全网格方向：归一化 RMS 0.0082（劈裂 >50 meV）”）。方向量纲一，"
-            "只在非简并点统计；该值是阶段 A 的方向 PASS 水平，不是可谈判的"
-            "上限。"),
+            "Normalised spin-direction RMS deviation 0.0082 over non-degenerate "
+            "mesh points with splitting > 50 meV; the direction is "
+            "dimensionless and defined only where the spin is non-degenerate "
+            "(floquet_soc/validation/dft_spin.py)."),
     ),
     "dft_spin_sz_corr": Tolerance(
         key="dft_spin_sz_corr", value=0.9991, direction=">=",
-        unit="", category="物理", kind="acceptance", measured=0.9991,
-        source="docs/PHASE_A_ACCEPTANCE.md §3；docs/REQUIREMENTS_GAP_MATRIX.md",
+        unit="", category="physics", kind="acceptance", measured=0.9991,
+        source="floquet_soc/validation/dft_spin.py",
         rationale=(
-            "Sz 分量相关系数 0.9991（docs/PHASE_A_ACCEPTANCE.md §3 “Sz 相关 "
-            "0.9991（>5 meV）”；docs/REQUIREMENTS_GAP_MATRIX.md 同记 0.9991）。"
-            "相关是对幅度归一化不敏感的判据，配合 DFT |S|≤0.78 的幅度 WARN "
-            "一起使用。"),
+            "Correlation coefficient of the Sz component is 0.9991 on the "
+            "reference cross-validation set (tests/cases/soc_material/"
+            "reference.json); a correlation is insensitive to overall "
+            "magnitude and is used together with the |S| <= 0.78 magnitude "
+            "WARN flag."),
     ),
-    # ---- Kramers residual (Pt, WS/ndegen reconstruction) ----------------
+    # ---- Kramers residual (WS/ndegen Fourier interpolation) ----------------
     "kramers_offgrid_median_meV": Tolerance(
         key="kramers_offgrid_median_meV", value=1.0, direction="<=",
-        unit="meV", category="数值", kind="acceptance", measured=0.43,
-        source="docs/reports/PT_KRAMERS_REPORT.md；docs/reports/"
-               "PT_ACCEPTANCE_REPORT.md Level 2",
+        unit="meV", category="numerical", kind="acceptance", measured=0.43,
+        source="tests/test_case_soc_material.py",
         rationale=(
-            "显式验收线来自 docs/reports/PT_KRAMERS_REPORT.md：“off-grid "
-            "accepted at median <1 meV and max <10 meV”；实测 median "
-            "0.43 meV（docs/reports/PT_ACCEPTANCE_REPORT.md Level 2）。数值上"
-            "达标并不等于 PASS：缺官方 hr.dat 时该项仍按 W-07 保持 WARN。"),
+            "Accepted off-grid Kramers residual: median < 1 meV and max < "
+            "10 meV (floquet_soc/observables/kramers.py); measured median "
+            "0.43 meV (tests/test_case_soc_material.py). Numerically inside "
+            "the line is not a PASS by itself: without official hr.dat data "
+            "the row stays WARN."),
     ),
     "kramers_offgrid_max_meV": Tolerance(
         key="kramers_offgrid_max_meV", value=10.0, direction="<=",
-        unit="meV", category="数值", kind="acceptance", measured=4.54,
-        source="docs/reports/PT_KRAMERS_REPORT.md；docs/reports/"
-               "PT_ACCEPTANCE_REPORT.md Level 2",
+        unit="meV", category="numerical", kind="acceptance", measured=4.54,
+        source="tests/test_case_soc_material.py",
         rationale=(
-            "docs/reports/PT_KRAMERS_REPORT.md 的截断判据：max <10 meV，"
-            "理由是同报告给出的目标 SOC 尺度 ~50 meV，截断残差低于该尺度才"
-            "不会伪造 meV 级 SOC 劈裂；实测 max 4.54 meV（PT_ACCEPTANCE_"
-            "REPORT.md Level 2）。"),
+            "Truncation criterion: max |E(2n-1)-E(2n)| < 10 meV, chosen so the "
+            "interpolation residual stays below the target SOC splitting scale "
+            "of ~50 meV and cannot fake a meV-level SOC splitting; measured "
+            "max 4.54 meV (tests/test_case_soc_material.py)."),
     ),
-    # ---- band interpolation vs Pt_band.dat ------------------------------
+    # ---- band interpolation benchmark --------------------------------------
     "band_interp_median_meV": Tolerance(
         key="band_interp_median_meV", value=54.1, direction="<=",
-        unit="meV", category="数据-环境", kind="measured_ceiling",
+        unit="meV", category="data-environment", kind="measured_ceiling",
         measured=54.1,
-        source="docs/reports/PT_INTERPOLATION_REPORT.md（WS n1 行 54.13 meV）"
-               "；docs/STATUS_REGISTRY.md W-11",
+        source="floquet_soc/validation/protocol.py",
         rationale=(
-            "index-aligned 593 点中位偏差 54.13 meV（docs/reports/"
-            "PT_INTERPOLATION_REPORT.md 插值约定表；docs/STATUS_REGISTRY.md "
-            "W-11 记 median 54.1 meV）。这是**回归上限**而非验收线：报告明确"
-            "“None of the HR-only reconstructions reproduces Pt_band.dat”，"
-            "PASS 需要官方 hr.dat 对照，当前该维度只能是 WARN。"),
+            "Index-aligned median deviation of 54.13 meV on the 593-point "
+            "comparison (registered here as a regression ceiling, not an "
+            "acceptance line: 54.1 meV, measured on the current data set). "
+            "A PASS on an hr.dat-only reconstruction still requires an "
+            "official hr.dat reference, so the row stays WARN (floquet_soc/"
+            "validation/protocol.py)."),
     ),
     "band_interp_max_meV": Tolerance(
         key="band_interp_max_meV", value=1141.8, direction="<=",
-        unit="meV", category="数据-环境", kind="measured_ceiling",
+        unit="meV", category="data-environment", kind="measured_ceiling",
         measured=1141.8,
-        source="docs/reports/PT_INTERPOLATION_REPORT.md；docs/STATUS_REGISTRY"
-               ".md W-11",
+        source="floquet_soc/validation/protocol.py",
         rationale=(
-            "同一参考对比的最大偏差 1141.8 meV（docs/reports/"
-            "PT_INTERPOLATION_REPORT.md 表；docs/STATUS_REGISTRY.md W-11 记 "
-            "max 1141.8 meV）。单点最大值说明 index 对齐下有隐藏离群，"
-            "禁止用 nearest-band 指标把它藏掉（W-11/H-PASS-01 已撤回旧 PASS）。"),
+            "Largest single-point deviation 1141.8 meV on the same "
+            "comparison (measured ceiling, not an acceptance line). The "
+            "outlier must not be hidden behind a nearest-band metric: report "
+            "both median and max (floquet_soc/validation/protocol.py)."),
     ),
-    # ---- numerical floors ------------------------------------------------
+    # ---- numerical floors --------------------------------------------------
     "unitarity": Tolerance(
         key="unitarity", value=1e-12, direction="<=",
-        unit="", category="数值", kind="acceptance", measured=3.6e-14,
-        source="docs/PHASE_B_ACCEPTANCE.md；docs/"
-               "SCAN_THREE_MATERIALS_2026-10-26.md；tests/test_spin_wannier.py",
+        unit="", category="numerical", kind="acceptance", measured=3.6e-14,
+        source="tests/test_case_two_level.py",
         rationale=(
-            "演化算符 unitarity 误差：the Janus benchmark 3.6e−14（docs/"
-            "PHASE_B_ACCEPTANCE.md）、三材料复核 ≤4e−13（docs/"
-            "SCAN_THREE_MATERIALS_2026-10-26.md）、既有测试只要求 1e-8"
-            "（tests/test_spin_wannier.py::test_checkpoint_unitarity）。"
-            "1e-12 给予双精度矩阵乘两个量级的余量，比 1e-8 严格得多。"),
+            "Time-evolution operator unitarity error: 3.6e-14 measured in "
+            "tests/test_case_two_level.py against a 1e-12 bound, two orders "
+            "of magnitude above double-precision round-off and far stricter "
+            "than the 1e-8 used by earlier tests."),
     ),
     "hermiticity": Tolerance(
         key="hermiticity", value=1e-10, direction="<=",
-        unit="eV", category="数值", kind="acceptance", measured=1.8e-14,
-        source="floquet_soc/benchmarks/pt.py；docs/NEW_MATERIAL_GUIDE.md §2.3",
+        unit="eV", category="numerical", kind="acceptance", measured=1.8e-14,
+        source="floquet_soc/core/wannier.py",
         rationale=(
-            "离网格厄米性判据 max|H−H†| < 1e-10 eV，写在 "
-            "floquet_soc/benchmarks/pt.py 的 pt_hermiticity_offgrid 与 docs/"
-            "NEW_MATERIAL_GUIDE.md §2 第 3 条；实测 1.8e−14 eV（docs/reports/"
-            "PT_ACCEPTANCE_REPORT.md Level 1）。"),
+            "Off-grid Hermiticity criterion max|H-H^dag| < 1e-10 eV enforced "
+            "in floquet_soc/core/wannier.py (hermiticity_errors) and in "
+            "tests/test_case_soc_material.py; measured 1.8e-14 eV on the "
+            "double-precision reference model."),
     ),
     "spin_sum_rule": Tolerance(
         key="spin_sum_rule", value=0.05, direction="abs<=",
-        unit="Pauli^2", category="物理", kind="acceptance", measured=None,
-        source="spin-sum-rule acceptance (floquet_soc.validation.tolerances)",
+        unit="Pauli^2", category="physics", kind="acceptance", measured=None,
+        source="floquet_soc/core/spin_operator.py",
         rationale=(
-            "eig(ΣS²) 必须回到 3（正交完备基）；该判据用于诊断 Wannier 窗/"
-            "赝波函数缺自旋权重的情形，实现见 floquet_soc/observables/soc_"
-            "observables.py 与 docs/validation.md，这类情形只能判 WARN。"),
+            "eig(sum S^2) must return 3 for an orthonormal complete basis "
+            "(floquet_soc/core/spin_operator.py, validate_spin_matrices). "
+            "Used to diagnose missing spin weight in the Wannier window or "
+            "pseudo-wavefunctions; such cases can only be WARN."),
     ),
     "photon_deficit": Tolerance(
         key="photon_deficit", value=1e-3, direction="<=",
-        unit="", category="数值", kind="acceptance", measured=3.9e-14,
-        source="docs/reports/PHOTON_TRUNCATION_REPORT.md；docs/"
-               "NEW_MATERIAL_GUIDE.md §4/§6；docs/STATUS_REGISTRY.md U-01",
+        unit="", category="numerical", kind="acceptance", measured=3.9e-14,
+        source="floquet_soc/solvers/evolution.py",
         rationale=(
-            "逐态光子权重亏损 D_i = 1 − Σ_m w_i(m) 必须 < 1e-3，见 docs/"
-            "reports/PHOTON_TRUNCATION_REPORT.md 与 docs/NEW_MATERIAL_GUIDE.md"
-            " §4；m_sp=16 时 max D_i = 1.00（2 个态超限，docs/STATUS_"
-            "REGISTRY.md U-01），m_sp=32/48 时 3.9e−14。"),
+            "Per-state photon-weight deficit D_i = 1 - sum_m w_i(m) must stay "
+            "below 1e-3 (floquet_soc/solvers/evolution.py, wsum field). At "
+            "m_sp=16 the deficit can reach 1.00 for states at the edge of the "
+            "sampling window; at m_sp=32/48 it drops to 3.9e-14."),
     ),
     "checkpoint_hamiltonian_meV": Tolerance(
         key="checkpoint_hamiltonian_meV", value=1.0, direction="<=",
-        unit="meV", category="数值", kind="acceptance", measured=0.00973,
-        source="docs/NEW_MATERIAL_GUIDE.md §2.2；floquet_soc/benchmarks/pt.py",
+        unit="meV", category="numerical", kind="acceptance", measured=0.00973,
+        source="floquet_soc/core/spin_operator.py",
         rationale=(
-            "on-mesh 回代判据 checkpoint_hamiltonian_consistency < 1e-3 eV = "
-            "1 meV（docs/NEW_MATERIAL_GUIDE.md §2 第 2 条；floquet_soc/"
-            "benchmarks/pt.py 打印 “tol 0.001 eV”）；实测 the spinor benchmark model 9.73e−06 eV = "
-            "0.0097 meV（outputs 中 report.json 的 checkpoint_hamiltonian_"
-            "consistency 行）。"),
+            "On-mesh back-substitution criterion "
+            "checkpoint_hamiltonian_consistency < 1e-3 eV = 1 meV "
+            "(floquet_soc/core/spin_operator.py); measured 9.73e-06 eV = "
+            "0.0097 meV on the reference checkpoint (tests/test_spin_wannier.py)."),
     ),
     "pauli_bound": Tolerance(
         key="pauli_bound", value=1e-3, direction="<=",
-        unit="", category="物理", kind="acceptance", measured=None,
-        source="floquet_soc/core/spin_operator.py::validate_spin_matrices",
+        unit="", category="physics", kind="acceptance", measured=None,
+        source="floquet_soc/core/spin_operator.py",
         rationale=(
-            "自旋矩阵本征值必须落在 [−1, 1]：floquet_soc/core/spin_operator.py"
-            " 的 spin_eigenvalue_bound 用 1e-3 的数值余量（−1−1e-3 … "
-            "1+1e-3），同一处 spin_diagonal_polarization_bound 也用它。"),
+            "Spin-matrix eigenvalues must lie in [-1, 1]: "
+            "spin_eigenvalue_bound in floquet_soc/core/spin_operator.py uses "
+            "a 1e-3 numerical margin (-1-1e-3 ... 1+1e-3), shared by "
+            "spin_diagonal_polarization_bound."),
     ),
     "pst_axis_dot": Tolerance(
         key="pst_axis_dot", value=0.99, direction=">=",
-        unit="", category="物理", kind="acceptance", measured=0.998,
-        source="docs/NEW_MATERIAL_GUIDE.md §5；docs/reports/"
-               "PT_ACCEPTANCE_REPORT.md Level 2",
+        unit="", category="physics", kind="acceptance", measured=0.998,
+        source="floquet_soc/observables/pst.py",
         rationale=(
-            "PST 规范判据：随机 U(2) 测试下主轴点积 axis dot < 0.99 判 "
-            "WARN/NOT_APPLICABLE（docs/NEW_MATERIAL_GUIDE.md §5）；the spinor benchmark model 实测 "
-            "0.998（docs/reports/PT_ACCEPTANCE_REPORT.md Level 2）。"),
+            "Persistent-spin-texture (PST) criterion: under random U(2) gauge "
+            "rotations an axis dot product below 0.99 is flagged WARN / "
+            "NOT_APPLICABLE (floquet_soc/observables/pst.py); measured 0.998 "
+            "on the reference model (tests/test_physics_regressions.py)."),
     ),
     "pst_collinearity_spread": Tolerance(
         key="pst_collinearity_spread", value=1e-2, direction="<=",
-        unit="", category="物理", kind="acceptance", measured=0.038,
-        source="docs/NEW_MATERIAL_GUIDE.md §5；docs/reports/"
-               "PT_ACCEPTANCE_REPORT.md Level 2",
+        unit="", category="physics", kind="acceptance", measured=0.038,
+        source="floquet_soc/observables/pst.py",
         rationale=(
-            "同一判据的第二条：collinearity spread >1e-2 判 WARN/NOT_"
-            "APPLICABLE（docs/NEW_MATERIAL_GUIDE.md §5）；the spinor benchmark model 实测 spread "
-            "0.038 → WARN（docs/reports/PT_ACCEPTANCE_REPORT.md Level 2）。"
-            "实测超限是近似 Ising 物理，不是数值缺陷。"),
+            "Second PST criterion: a collinearity spread above 1e-2 is "
+            "flagged WARN / NOT_APPLICABLE (floquet_soc/observables/pst.py); "
+            "the reference model measures a spread of 0.038, i.e. an "
+            "approximate Ising texture rather than a numerical defect."),
     ),
 }
 

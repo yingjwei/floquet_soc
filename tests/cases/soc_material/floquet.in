@@ -1,0 +1,25 @@
+# Public validation case C: real spinor Wannier model (1T'-MoS2, 48 Wannier
+# functions, spinors = .true., 28 occupied bands).  The two data files are
+# not redistributed with the MIT package; download them from the pinned
+# WannierTools upstream commit listed in reference.json / README.md into this
+# directory, then run:
+#     floquet-soc run tests/cases/soc_material/floquet.in --outdir runs
+calc          = validate bands export_dressed
+name          = soc_material
+kind          = wannier90
+root          = .
+win           = wannier90.win
+hr            = wannier90_hr.dat
+num_electrons = 28
+fermi_ev      = 0.0
+kpath         = G 0.0 0.0 0.0 ; X 0.5 0.0 0.0 ; S 0.5 0.5 0.0 ; Y 0.0 0.5 0.0 ; G 0.0 0.0 0.0
+nk_seg        = 20
+
+polarization  = circular
+hw            = 1.0
+gamma         = 0.05
+sign          = -1
+
+n_step        = 60
+m_sp          = 8
+pmax          = 3

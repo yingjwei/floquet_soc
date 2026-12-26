@@ -112,6 +112,6 @@ def add_reference_line(ax, y=0.0, lw=0.5, alpha=0.5):
     ax.axhline(y, color="gray", ls="--", lw=lw, alpha=alpha)
 
 
-def save_figure(fig, path):
-    """Save PNG at 600 dpi (delegates to plotting.save_png) and close."""
-    return _plotting.save_png(fig, path)
+def save_figure(fig, path, dpi=None):
+    """Save PNG at 600 dpi by default (delegates to plotting.save_png)."""
+    return _plotting.save_png(fig, path, dpi=dpi)

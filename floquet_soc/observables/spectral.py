@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Electron spectral function A(k,E) for Floquet states (stage B).
+"""Electron spectral function A(k,E) for Floquet states.
 
 The Floquet spectral function is built by unfolding the photon sectors onto
 the original energy axis:

@@ -1,14 +1,28 @@
 # -*- coding: utf-8 -*-
 """Command line interface for the floquet_soc framework.
 
-Stage A commands are implemented and tested:
-    validate     parse inputs, check numerics, decide spin-operator status
-    bands        static bands (Wannier model or analytic model)
-    spin_static  static spin texture (analytic models; Wannier needs transform)
-    benchmark    analytic benchmarks with PASS/FAIL report
-    status       implementation status table
-Later stages:
-    spectrum, spin_floquet (stage B), soc, pst (stage C), scan, converge (stage D)
+Commands:
+    run             run a keyword input file (floquet.in): validate / bands /
+                    export_dressed / mnosp
+    validate        parse inputs, check numerics, decide spin-operator status
+    bands           static and light-dressed bands (Wannier or analytic model)
+    spin_static     static spin texture
+    spin_texture    generic 2D spin-texture maps
+    benchmark       analytic benchmarks with PASS/FAIL report
+    status          module overview table
+    spectrum        Floquet spectral function A(k, E)
+    floquet_bands   static bands vs A(k, E) along a k path
+    floquet_points  band-resolved Floquet spin at selected k points
+    spin_floquet    periodic-averaged spin and spin-resolved spectra
+    soc             SOC splitting analysis
+    pst             persistent spin texture analysis
+    soc_scan        SOC scan (alpha_R, Delta_spin, PST)
+    scan            drive-parameter scans (hw, gamma)
+    converge        n_step / m_sp convergence
+    export_dressed  light-dressed effective wannier90_hr.dat export
+    field_scan      light-field band-gap scan
+    example         write a self-contained runnable example
+    provenance      run provenance report
 """
 from __future__ import annotations
 
@@ -645,7 +659,7 @@ def cmd_floquet_bands(args):
     print(f"floquet_bands: {len(kpts)} k-points on {labels}, "
           f"hw={hw:g}, gamma={gamma:g}, pol={pol}")
     # Photon replicas sit at E = eps - m*hw with eps in [-hw/2, hw/2), so
-    # reaching a band at |E| needs |m| ~ |E|/hw.  A Pt model with bands up to
+    # reaching a band at |E| needs |m| ~ |E|/hw.  A model with bands up to
     # 20 eV and hw = 1 eV therefore needs |m| ~ 22: with the m_sp = 16 default
     # every image falls outside the window and A(k,E) comes out identically
     # zero (a black "after" panel that looks like a physics failure but is a
@@ -998,7 +1012,7 @@ def cmd_spin_texture(args):
     return 0
 
 
-# ------------------------------------------------------------------ stage C helpers
+# ------------------------------------------------------------------ SOC helpers
 def _soc_window(cfg, model):
     """Energy window for SOC-splitting analysis (config or around the gap)."""
     soc = cfg.get("soc", {})
@@ -1041,9 +1055,9 @@ def cmd_spectrum(args):
         kpts = np.array([[k, 0.0, 0.0] for k in np.linspace(0, kmax, 41)])
         labels = None
     spec_cfg = cfg.get("spectrum", {})
-    # Wannier90 eigenvalues carry an arbitrary energy zero (Pt sits at
-    # +7.6..+40.8 eV, the spinor benchmark model at -64.8..+6.6 eV), so a hard-coded [-1.5, 1.5] eV
-    # window can miss the whole band manifold and leave A(k,E) ~ 1e-29.
+    # Wannier90 eigenvalues carry an arbitrary energy zero, so a hard-coded
+    # [-1.5, 1.5] eV window can miss the whole band manifold and leave
+    # A(k,E) ~ 1e-29.
     # Use the same reference as bands / floquet_bands: E - E_ref.
     E_static = model.static_bands(kpts)
     ne = cfg.get("num_electrons")
@@ -1059,7 +1073,7 @@ def cmd_spectrum(args):
     n_step = args.n_step or num["n_step"]
     # Photon replicas sit at E = eps - m*hw with eps in [-hw/2, hw/2], so the
     # order needed to reach the plotted window is |m| ~ |E|/hw.  With the
-    # default m_sp=16 a material whose bands sit at +19 eV (Pt) has *no* weight
+    # default m_sp=16 a material whose bands sit far from zero has *no* weight
     # inside the window -> A(k,E) comes out as ~1e-29.
     m_needed = int(np.ceil((max(abs(emin), abs(emax)) + drive.hw)
                            / drive.hw)) + 2
@@ -1343,9 +1357,9 @@ def cmd_rashba(args):
     """Linear Rashba fit of the gap-edge pairs along a line through an anchor.
 
     Model (same as the user's ``rashba_refined_fitting.py``):
-        E(k) = a路k虏 + E0 + 伪路|k|,   k measured from the high-symmetry anchor.
-    The fit window grows while both branches keep R虏 >= r2_thr and the two
-    fitted |伪| stay consistent; 伪_R = (|伪_lower|+|伪_upper|)/2 in eV路脜.
+        E(k) = a*k^2 + E0 + alpha*|k|,   k measured from the high-symmetry anchor.
+    The fit window grows while both branches keep R^2 >= r2_thr and the two
+    fitted |alpha| stay consistent; alpha_R = (|alpha_lower|+|alpha_upper|)/2 in eV*A.
     Config section ``rashba_fit``: anchor, direction (label or vector),
     nk, kmax, kmin, step, r2_thr, alpha_ratio_thr.
     """
@@ -1444,7 +1458,7 @@ def cmd_rashba(args):
 
 # ------------------------------------------------------------------ pst
 def _pst_not_applicable(args, cfg):
-    """Pt (PT-symmetric): single-band PST is gauge dependent -> NOT_APPLICABLE."""
+    """PT-symmetric system: single-band PST is gauge dependent -> NOT_APPLICABLE."""
     from .observables.kramers import kramers_summary
     model, spin = load_model_spin_cached(cfg)
     spin_at_k = spin.get("spin_at_k") or spin.get("ops")
@@ -1636,7 +1650,7 @@ def cmd_pst(args):
     return 0
 
 
-# ------------------------------------------------------------------ stage D: scan
+# ------------------------------------------------------------------ scan
 def cmd_scan(args):
     cfg = load_config(args.config)
     model = build_model(cfg)
@@ -1691,7 +1705,7 @@ def cmd_scan(args):
     return 0
 
 
-# ------------------------------------------------------------------ stage D: converge
+# ------------------------------------------------------------------ converge
 def cmd_converge(args):
     cfg = load_config(args.config)
     model = build_model(cfg)
@@ -1808,53 +1822,56 @@ def cmd_kchunk(args):
 
 # ------------------------------------------------------------------ status
 STATUS = [
-    ("core/wannier.py", "Wannier90 win/hr/centres parsing, H(k)", "stage A, benchmarked"),
-    ("core/chk.py", "checkpoint (.chk) parser, U/v matrices", "stage A, benchmarked"),
-    ("core/spin_operator.py", "VASP binary spn decoding + quality metrics", "stage A, structural checks (see report)"),
-    ("core/spin_wannier.py", "band -> Wannier spin rotation (chk) + interpolation", "stage A, validated on the spinor benchmark model (H_W-H_hr 9e-6 eV)"),
-    ("core/model_factory.py", "config loading / validation, model construction", "engineering, used by every command"),
-    ("core/cache.py", "model + spin cache (schema version in key)", "engineering, LRU + atomic write"),
-    ("core/provenance.py", "run provenance (version / config sha256 / inputs)", "engineering, provenance command"),
-    ("core/symmetry.py", "TRS k pairing + TRIM detection + T-Kramers deviation", "stage A/C, symmetry command (Pt max dev 2.8e-9)"),
-    ("core/validation.py", "PASS/FAIL/WARN/BLOCKED report", "engineering"),
-    ("observables/spin_texture.py", "static spin texture", "stage A, benchmarked on analytic models"),
-    ("observables/spin_texture_map.py", "generic 2D spin-texture maps (full / window)", "stage A, spin_texture command"),
-    ("observables/pst.py", "PST collinearity metric", "stage A, benchmarked (Rashba/RD)"),
-    ("drives/peierls.py", "general vector potential + Peierls H(k,t)", "stage A, internal consistency only"),
-    ("solvers/evolution.py", "U(T) quasienergies, Ebar, photon weights", "stage B, benchmarked (stage-B report)"),
-    ("solvers/sambe.py", "Sambe Floquet Hamiltonian cross-check", "stage B, benchmarked vs evolution"),
-    ("solvers/effective.py", "high-frequency van Vleck expansion", "stage B, benchmarked (convergence)"),
-    ("solvers/continuity.py", "state identity tracking + quasienergy unfolding", "stage B, single implementation"),
-    ("observables/spectral.py", "Floquet spectral function A(k,E)", "stage B, implemented"),
-    ("observables/floquet_bands.py", "static bands vs A(k,E) along a k path", "stage B, floquet_bands command"),
-    ("observables/floquet_spin.py", "periodic-averaged spin + spin-resolved spectra", "stage B, benchmarked (Rashba)"),
-    ("observables/floquet_points.py", "band-resolved Floquet spin at selected k", "stage B/C, floquet_points command"),
-    ("observables/soc_splitting.py", "SOC splitting / effective-term fitting", "stage C, benchmarked (Rashba)"),
-    ("observables/soc_scan.py", "SOC scan (alpha_R/Delta_spin/PST) + semantic gap-edge classification (<5 meV)", "stage C, `--semantic` replaces deleting outputs"),
-    ("observables/pst.py", "PST collinearity / axis / rotation analysis", "stage C, benchmarked (Rashba/RD)"),
-    ("observables/kramers.py", "Kramers delta / inter-doublet gaps", "stage C, PT-symmetric diagnostics"),
-    ("observables/rashba_fit.py", "linear Rashba fit of gap-edge pairs (alpha_R)", "ported from user script; model-level"),
-    ("validation/dft_spin.py", "DFT spin texture vs model comparison", "stage A/B, dft-spin-check command"),
-    ("workflows/scan.py", "drive-parameter scans (hw/gamma)", "stage D, implemented + benchmarked (Rashba)"),
-    ("workflows/converge.py", "n_step / m_sp convergence", "stage D, implemented + benchmarked (Rashba/the spinor benchmark model)"),
-    ("workflows/parallel.py", "k-point chunking across processes", "stage D, used by spin_static/scan"),
-    ("benchmarks/pt.py", "Benchmark 7: fcc Pt (18 Wannier, chk+eig input)", "stage D, PASS/WARN report"),
-    ("benchmarks/magnetic_soc.py", "Benchmark 8: magnetic SOC analytic model", "stage D, report only"),
-    ("benchmarks/spin_degenerate.py", "degenerate-band spin benchmark", "stage D, report only"),
-    ("benchmarks/kane_mele.py", "Benchmark 4: Kane-Mele (intrinsic SOC, TRS, Floquet)", "stage D, benchmarked (analytic, 6 checks)"),
-    ("core/u_mat.py", "wannier90 _u.mat/_u_dis.mat reader (formatted + unformatted)", "stage A GAP closed, closed through .chk equivalence"),
-    ("core/config_schema.py", "typed config schema (ConfigSchema/BandInfo/DriveConfig)", "engineering, allowlist single source"),
-    ("observables/soc_decomposition.py", "SOC-on/off lambda decomposition H=H_off+lambda*H_SOC", "GAP #25, analytic PASS / Wannier needs matched runs"),
-    ("validation/protocol.py", "tolerance registry + check protocol + cross-material compare", "engineering, token-consistent"),
-    ("validation/report.py", "validation report renderer (md/json)", "engineering"),
-    ("tools/debt_monitor.py", "technical-debt scanner (AST, no deps)", "maintenance, P1/P2/P3 ranking"),
-    ("tools/fetch_wannier_data.py", "upstream Wannier data fetch + provenance MANIFEST", "maintenance, dry-run by default"),
-    ("benchmarks_data/Pt/", "public tutorial data for Benchmark 7 (provenance in README)", "data, 6.7 MB"),
-    ("thirdparty/MoS2-1Tp/", "1T'-MoS2 monolayer dataset (48 spinor Wannier functions)", "data, provenance in README"),
-    ("core/input_file.py", "wannier90-style keyword input file (calc/drive/numerics)", "run command front end"),
-    ("workflows/dressed_export.py", "light-dressed effective hr export + independent read-back validation", "export_dressed command / run"),
-    ("solvers/effective_hr.py", "real-space van Vleck convolution (FFT, ndegen resolved)", "used by dressed export"),
-    ("workflows/run_input.py", "input-file calc dispatch (validate/bands/export_dressed/mnosp)", "run command"),
+    ("core/wannier.py", "Wannier90 win/hr/centres parsing, H(k)", "core"),
+    ("core/chk.py", "checkpoint (.chk) parser, U/v matrices", "core"),
+    ("core/spin_operator.py", "VASP binary spn decoding + quality metrics", "core"),
+    ("core/spin_wannier.py", "band -> Wannier spin rotation (chk) + interpolation", "core"),
+    ("core/model_factory.py", "config loading / validation, model construction", "core"),
+    ("core/input_file.py", "keyword input file (floquet.in) parser", "core"),
+    ("core/cache.py", "model + spin cache", "core"),
+    ("core/provenance.py", "run provenance (version / config sha256 / inputs)", "core"),
+    ("core/symmetry.py", "TRS k pairing + TRIM detection", "core"),
+    ("core/validation.py", "PASS/FAIL/WARN report", "core"),
+    ("core/u_mat.py", "wannier90 _u.mat/_u_dis.mat reader", "core"),
+    ("core/config_schema.py", "typed config schema (ConfigSchema/BandInfo/DriveConfig)", "core"),
+    ("observables/spin_texture.py", "static spin texture", "observables"),
+    ("observables/spin_texture_map.py", "generic 2D spin-texture maps (full / window)", "observables"),
+    ("observables/pst.py", "persistent spin texture metrics", "observables"),
+    ("observables/spectral.py", "Floquet spectral function A(k,E)", "observables"),
+    ("observables/floquet_bands.py", "static bands vs A(k,E) along a k path", "observables"),
+    ("observables/floquet_spin.py", "periodic-averaged spin + spin-resolved spectra", "observables"),
+    ("observables/floquet_points.py", "band-resolved Floquet spin at selected k", "observables"),
+    ("observables/soc_splitting.py", "SOC splitting / effective-term fitting", "observables"),
+    ("observables/soc_scan.py", "SOC scan (alpha_R/Delta_spin/PST) + semantic gap-edge classification (<5 meV)", "observables"),
+    ("observables/soc_decomposition.py", "SOC-on/off lambda decomposition H = H_off + lambda*H_SOC", "observables"),
+    ("observables/kramers.py", "Kramers delta / inter-doublet gaps", "observables"),
+    ("observables/rashba_fit.py", "linear Rashba fit of gap-edge pairs (alpha_R)", "observables"),
+    ("drives/peierls.py", "general vector potential + Peierls H(k,t)", "drives"),
+    ("solvers/evolution.py", "U(T) quasienergies, Ebar, photon weights", "solvers"),
+    ("solvers/sambe.py", "Sambe Floquet Hamiltonian cross-check", "solvers"),
+    ("solvers/effective.py", "high-frequency van Vleck expansion", "solvers"),
+    ("solvers/continuity.py", "state identity tracking + quasienergy unfolding", "solvers"),
+    ("solvers/validity.py", "physics-validity assessment", "solvers"),
+    ("validation/dft_spin.py", "DFT spin texture vs model comparison", "validation"),
+    ("validation/protocol.py", "tolerance registry + check protocol", "validation"),
+    ("validation/report.py", "validation report renderer (md/json)", "validation"),
+    ("workflows/scan.py", "drive-parameter scans (hw/gamma)", "workflows"),
+    ("workflows/converge.py", "n_step / m_sp convergence", "workflows"),
+    ("workflows/parallel.py", "k-point chunking across processes", "workflows"),
+    ("workflows/dressed_export.py", "light-dressed effective hr export + read-back validation", "workflows"),
+    ("workflows/field_gaps.py", "light-field band-gap scan", "workflows"),
+    ("workflows/run_input.py", "floquet.in calc dispatch", "workflows"),
+    ("benchmarks/rashba.py", "two-band Rashba benchmark", "benchmarks"),
+    ("benchmarks/rashba_dresselhaus.py", "Rashba+Dresselhaus benchmark", "benchmarks"),
+    ("benchmarks/floquet_rashba.py", "driven Rashba benchmark", "benchmarks"),
+    ("benchmarks/kane_mele.py", "Kane-Mele (intrinsic SOC, TRS, Floquet) benchmark", "benchmarks"),
+    ("benchmarks/two_level.py", "rotating two-level model", "benchmarks"),
+    ("benchmarks/magnetic_soc.py", "magnetic SOC analytic model", "benchmarks"),
+    ("benchmarks/spin_degenerate.py", "degenerate-band spin benchmark", "benchmarks"),
+    ("benchmarks/performance.py", "synthetic performance benchmark", "benchmarks"),
+    ("cli.py", "command line interface", "cli"),
+    ("plotting.py", "publication-style PNG-only plotting", "plotting"),
+    ("mnosp/", "nonlinear optical / shift-current response workflow", "mnosp"),
 ]
 
 
@@ -1880,7 +1897,7 @@ def build_parser():
 
     v = sub.add_parser("validate", help="parse inputs and run numerical checks")
     v.add_argument("--config", default=None,
-                   help="JSON config file (legacy)")
+                   help="JSON config file")
     v.add_argument("input", nargs="?", default=None,
                    help="floquet.in keyword input file")
     v.add_argument("--outdir", default=None)
@@ -2103,14 +2120,6 @@ def build_parser():
     sy.add_argument("--outdir", default=None)
     sy.set_defaults(func=cmd_symmetry)
 
-    ta = sub.add_parser("tr-audit",
-                        help="one-click Wannier-fit health check: TR "
-                             "breaking + Kramers + which parameter to tune")
-    ta.add_argument("--config", required=True)
-    ta.add_argument("--outdir", default=None)
-    ta.add_argument("--plot", action="store_true", help="also emit a PNG")
-    ta.set_defaults(func=cmd_tr_audit)
-
     bm = sub.add_parser("benchmark", help="analytic model benchmarks")
     bm.add_argument("--which", default="all")
     bm.add_argument("--outdir", default=None)
@@ -2168,7 +2177,7 @@ def build_parser():
     rf.add_argument("--outdir", default=None)
     rf.set_defaults(func=cmd_rashba)
 
-    scan = sub.add_parser("scan", help="drive-parameter scan (stage D)")
+    scan = sub.add_parser("scan", help="drive-parameter scan (hw, gamma)")
     scan.add_argument("--config", required=True)
     scan.add_argument("--hw", type=float, nargs="+", default=None)
     scan.add_argument("--gamma", type=float, nargs="+", default=None)
@@ -2183,7 +2192,7 @@ def build_parser():
     scan.add_argument("--outdir", default=None)
     scan.set_defaults(func=cmd_scan)
 
-    conv = sub.add_parser("converge", help="solver convergence (stage D)")
+    conv = sub.add_parser("converge", help="solver convergence (n_step, m_sp)")
     conv.add_argument("--config", required=True)
     conv.add_argument("--n-step", type=int, nargs="+", default=None)
     conv.add_argument("--m-sp", type=int, nargs="+", default=None)
@@ -2351,43 +2360,6 @@ def cmd_plot(args):
         made.append(out)
     for m in made:
         print(f"figure: {m}")
-    return 0
-
-
-def cmd_tr_audit(args):
-    """One-click Wannier-fit health check (TR breaking + parameter advice)."""
-    from .validation.wannier_audit import (
-        _parse_win, _audit_wout, _audit_hamiltonian, _audit_spin,
-        _suggest, _print_report, _make_plot)
-    import json as _json
-
-    cfg = load_config(args.config)
-    model = build_model(cfg)
-    files = cfg.get("files", {})
-    win = _parse_win(files.get("win"))
-    wout = files.get("wout") or os.path.join(
-        os.path.dirname(files.get("hr", "")), "wannier90.wout")
-    fit = _audit_wout(wout)
-    kpts = np.asarray(win["kpoints"], float)
-    if len(kpts) == 0:
-        kpts = np.array([[0.0, 0.0, 0.0]])
-    ham = _audit_hamiltonian(model, kpts)
-    spin = _audit_spin(cfg, model, kpts)
-    sug = _suggest(fit, win, ham, spin)
-    res = dict(source=args.config, fit=fit,
-               win=dict(params=win["params"], n_kpts=len(kpts)),
-               ham=ham, spin=spin, suggest=sug)
-    _print_report(res)
-    outdir = args.outdir or os.path.dirname(os.path.abspath(files.get("hr", ".")))
-    os.makedirs(outdir, exist_ok=True)
-    jp = os.path.join(outdir, "wannier_tr_audit.json")
-    with open(jp, "w", encoding="utf-8") as f:
-        _json.dump(res, f, indent=1, ensure_ascii=False)
-    print(f"\nJSON  -> {jp}")
-    if getattr(args, "plot", False):
-        pp = os.path.join(outdir, "wannier_tr_audit.png")
-        _make_plot(res, pp)
-        print(f"PNG   -> {pp}")
     return 0
 
 

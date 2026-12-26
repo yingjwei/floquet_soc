@@ -1,0 +1,26 @@
+# Public validation case B: graphene under circularly polarized light.
+# Tight-binding honeycomb, t = 2.7 eV, C-C = 1.42 Angstrom, 2 orbitals,
+# half filling (num_electrons = 1).  The drive strength is defined with the
+# Wannier lattice reference length a_ref = |a1| = sqrt(3) * 1.42 Angstrom:
+# gamma = q0 * a_ref.  hbar*omega = 20 eV is the high-frequency (van Vleck)
+# regime used for theoretical validation, not an experimental laser setting.
+calc          = validate bands export_dressed
+name          = graphene
+kind          = wannier90
+root          = .
+win           = wannier90.win
+hr            = wannier90_hr.dat
+centres       = wannier90_centres.xyz
+num_electrons = 1
+fermi_ev      = 0.0
+kpath         = G 0.0 0.0 0.0 ; K 0.3333333333 -0.3333333333 0.0 ; M 0.5 0.0 0.0 ; G 0.0 0.0 0.0
+nk_seg        = 20
+
+polarization  = circular
+hw            = 20.0
+gamma         = 0.1
+sign          = 1
+
+n_step        = 300
+m_sp          = 8
+pmax          = 4

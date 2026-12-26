@@ -36,8 +36,8 @@ When no ``-k`` partner exists the invariant is **not validated**: the deviation
 is reported as ``inf`` (never as 0), so a naive ``dev <= tol`` comparison can
 never turn into a false PASS.
 
-Point-group / magnetic-symmetry constraints on effective SOC terms belong to
-stage C (status: not implemented; see ``docs/REQUIREMENTS_GAP_MATRIX.md`` §5.4).
+Point-group / magnetic-symmetry constraints on effective SOC terms are not
+implemented in this module.
 """
 from __future__ import annotations
 

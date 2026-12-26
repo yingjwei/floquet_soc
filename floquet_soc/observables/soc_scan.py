@@ -18,20 +18,19 @@ one JSON/CSV plus figures, so the scan is directly comparable across materials.
 Semantic layer (material with < 5 meV target gaps)
 --------------------------------------------------
 A single-band label (VBM/CBM/...) is only meaningful while the static gap to the
-neighbouring band exceeds ``floquet_match_tol`` (5 meV, PHASE_B_ACCEPTANCE §3).
+neighbouring band exceeds ``floquet_match_tol`` (5 meV).
 ``semantic_precision`` classifies every gap-edge target (single_band_valid /
 symmetry_forced_exact / symmetry_forced_residual / near_degenerate_subspace /
 insufficient_evidence) and ``subspace_detail`` replaces the invalid single-band
 statement with gauge-invariant subspace quantities.  The implementation lives in
-the private ``_semantic_scan`` module (module-size rule) and is re-exported here,
-because this is where ``run_scan``/``save`` and the CLI use it;
+the private ``_semantic_scan`` module and is re-exported here, because this is
+where ``run_scan``/``save`` and the CLI use it;
 ``run_scan(..., semantic=True)`` stores both under ``res['semantic']`` and
 ``save`` additionally writes a human-readable ``soc_scan_semantic.md``.
 
-This layer is the *replacement* for deleting the affected results in
-``outputs/``: the numbers stay where they are, and the report says which of the
-conclusions drawn from them are not usable and why.  No file under ``outputs/``
-is ever removed or moved by this module.
+This layer *replaces* deleting the affected results: the numbers stay where
+they are, and the report says which of the conclusions drawn from them are not
+usable and why.  No result file is ever removed or moved by this module.
 """
 from __future__ import annotations
 
@@ -50,7 +49,7 @@ from .floquet_spin import floquet_spin_observables
 from ._decomp_utils import _worst, to_plain
 from ._semantic_report import write_semantic_report  # noqa: F401 (re-export)
 from ._semantic_scan import (  # noqa: F401  (public API re-export)
-    AVAILABILITY_ZH, CLASSES, CLASS_SINGLE, SEMANTIC_CRITERION, SEMANTIC_GAP_TOL,
+    AVAILABILITY_LABEL, CLASSES, CLASS_SINGLE, SEMANTIC_CRITERION, SEMANTIC_GAP_TOL,
     SEMANTIC_SOURCE, SEMANTIC_TRIM_TOL, SEMANTIC_WMAIN_MIN, SUBSPACE_CRITERION,
     _cfg_inversion, _cfg_time_reversal, semantic_precision, subspace_detail)
 
@@ -139,7 +138,7 @@ def build_semantic_block(model, spin_at, cfg, pts, hw, fl, n_step, m_sp):
         trim_tol_ev=SEMANTIC_TRIM_TOL, time_reversal=trs, inversion=inv,
         criterion=SEMANTIC_CRITERION, criterion_source=SEMANTIC_SOURCE,
         subspace_criterion=SUBSPACE_CRITERION, classes=list(CLASSES),
-        availability_legend=AVAILABILITY_ZH))
+        availability_legend=AVAILABILITY_LABEL))
 
 
 def _dimension_summary(points, overall):
@@ -174,7 +173,7 @@ def _dimension_summary(points, overall):
 def _unusable_conclusions(points):
     """Human-readable list of statements this scan may not make."""
     rows = []
-    zh = AVAILABILITY_ZH
+    labels = AVAILABILITY_LABEL
     for lab, cases in points.items():
         for key, case in cases.items():
             prec = case.get("precision") or {}
@@ -182,11 +181,11 @@ def _unusable_conclusions(points):
                 if e.get("classification") == CLASS_SINGLE:
                     continue
                 why = "; ".join(e.get("reasons") or []) or e.get("classification")
+                label = labels.get(e.get("availability"), e.get("availability"))
                 rows.append(
-                    f"point {lab} / {key}: 目标带 {e.get('name')} 判为 "
-                    f"{e.get('classification')}（引用级别："
-                    f"{zh.get(e.get('availability'), e.get('availability'))}）"
-                    f" —— {why}")
+                    f"point {lab} / {key}: target band {e.get('name')} is "
+                    f"classified {e.get('classification')} (availability: "
+                    f"{label}) -- {why}")
             for gname, det in (case.get("subspaces") or {}).items():
                 st = det.get("status")
                 if st in ("NOT_VALIDATED", "NOT_APPLICABLE"):

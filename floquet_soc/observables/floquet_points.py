@@ -20,6 +20,7 @@ import os
 
 import numpy as np
 
+from .. import plot_style as ps
 from ..drives.peierls import Drive
 from .floquet_spin import floquet_spin_observables
 
@@ -68,7 +69,7 @@ def resolve_points(cfg, spec=None):
             continue
         s = str(item)
         # Exact label match wins over the alias table: a material whose kpath
-        # labels the Gamma point "G" (e.g. the Pt benchmark) could not be
+        # labels the Gamma point "G" (e.g. an fcc k-path) could not be
         # addressed with "G" because the alias table mapped "g" -> "Gamma"
         # first, even though "G" was a real key of this config's kpath.
         candidates = [s, s.lower(), s.upper(), alias.get(s.lower(), s)]
@@ -367,9 +368,7 @@ def save_and_plot(res, asym, outdir):
                            fontsize=6)
     ax.set_ylabel("|dS|")
     axes[0].legend(frameon=False, fontsize=7)
-    fig.savefig(os.path.join(outdir, "floquet_points_spin.png"),
-                dpi=300, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    ps.save_figure(fig, os.path.join(outdir, "floquet_points_spin.png"))
     # 2) valley asymmetry (only when both K and K' are present)
     out = dict(json=json_path,
                spin=os.path.join(outdir, "floquet_points_spin.png"))
@@ -386,8 +385,7 @@ def save_and_plot(res, asym, outdir):
         if ax.get_legend_handles_labels()[0]:
             ax.legend(frameon=False, fontsize=6)
         p = os.path.join(outdir, "floquet_points_valley.png")
-        fig.savefig(p, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.close(fig)
+        ps.save_figure(fig, p)
         out["valley"] = p
     # NB: `out` is built once above; every optional figure must be *added* to
     # it.  Re-binding `out = dict(...)` here used to drop the `valley` key that
@@ -404,8 +402,7 @@ def save_and_plot(res, asym, outdir):
         ax.set_xlabel("gamma")
         ax.set_ylabel("alpha_eff (meV A)")
         p = os.path.join(outdir, "floquet_points_rashba.png")
-        fig.savefig(p, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.close(fig)
+        ps.save_figure(fig, p)
         out["rashba"] = p
     if extra.get("grid"):
         labels = list(extra["grid"])
@@ -429,7 +426,6 @@ def save_and_plot(res, asym, outdir):
                             label="S_z")
         cbar.set_ticks(np.linspace(-1, 1, 5))
         p = os.path.join(outdir, "floquet_points_grid.png")
-        fig.savefig(p, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.close(fig)
+        ps.save_figure(fig, p)
         out["grid"] = p
     return out

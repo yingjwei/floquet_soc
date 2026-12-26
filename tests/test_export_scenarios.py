@@ -381,11 +381,15 @@ def test_wsvec_expanded_model(tmp_path):
 
 @pytest.mark.external_data
 def test_real_soc_material_export(tmp_path):
-    """Real spinor (SOC) dataset: 48-band 1T'-MoS2 model from thirdparty/."""
+    """Real spinor (SOC) dataset: 48-band 1T'-MoS2 model.
+
+    The Wannier90 files are not redistributed with the package; see
+    ``tests/cases/soc_material/README.md`` for the download instructions.
+    """
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    root = os.path.join(repo, "thirdparty", "MoS2-1Tp")
+    root = os.path.join(repo, "tests", "cases", "soc_material")
     if not os.path.isfile(os.path.join(root, "wannier90_hr.dat")):
-        pytest.skip("thirdparty/MoS2-1Tp dataset not present")
+        pytest.skip("tests/cases/soc_material data not present")
     cfg = {
         "name": "MoS2_1Tp", "kind": "wannier90", "root": root,
         "files": {"win": "wannier90.win", "hr": "wannier90_hr.dat"},

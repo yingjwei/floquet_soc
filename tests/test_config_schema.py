@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Task 4 regressions: the typed config schema (``core.config_schema``).
+"""Typed config schema tests (``core.config_schema``).
 
 The config layer used to be two string sets plus ad-hoc range checks in
 ``model_factory``.  These tests pin the replacement:
 
-* every shipped ``configs/*.json`` validates and ``to_dict()`` gives back the
+* every representative config validates and ``to_dict()`` gives back the
   *same plain dict* (key names unchanged -- hundreds of ``cfg.get(...)`` call
   sites depend on it);
 * unknown top-level keys / sub-keys are refused with the key name in the
   message;
 * the historical range rules still raise (``gamma >= 0``, ``m_sp >= 2``,
   ``n_step >= 1``, ``jobs >= 1``);
-* ``drive.polarization`` accepts exactly the vocabulary the two real
-  consumers accept, and nothing else;
+* ``drive.polarization`` accepts exactly the vocabulary the real consumers
+  accept, and nothing else;
 * ``BandInfo`` is defined by ``target_bands`` (single source of truth);
 * ``load_config`` still returns a plain dict with ``_root``.
 
@@ -24,6 +24,7 @@ import dataclasses
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,17 +44,60 @@ from floquet_soc.core.config_schema import (  # noqa: E402
 from floquet_soc.core.model_factory import load_config, validate_cfg  # noqa: E402
 from floquet_soc.observables.floquet_points import make_drive, target_bands  # noqa: E402
 
-CONFIG_NAMES = ("fe", "graphene", "mos2_1tp", "pt", "rashba",
-                "rashba_dresselhaus", "silicon", "strong_drive",
-                "test_si", "test_si_hw2")
+# Representative configs covering both model kinds and the optional blocks.
+RAW_CONFIGS = {
+    "rashba": {
+        "name": "Rashba",
+        "kind": "analytic",
+        "model": {"type": "rashba", "hbar2_over_2m": 0.5, "alpha": 0.1},
+        "kmesh": {"n": 21, "kmax": 0.15},
+        "spin": {"source": "pauli"},
+        "notes": "Two-band Rashba model; exact Pauli spin operators.",
+        "drive": {"hw": 1.0, "gamma": 0.05, "polarization": "circular",
+                  "sign": -1, "a_ref": 1.0},
+    },
+    "rashba_dresselhaus": {
+        "name": "RashbaDresselhaus",
+        "kind": "analytic",
+        "model": {"type": "rashba_dresselhaus", "hbar2_over_2m": 0.5,
+                  "alpha": 0.1, "beta": 0.1},
+        "kmesh": {"n": 21, "kmax": 0.15},
+        "spin": {"source": "pauli"},
+        "drive": {"hw": 1.0, "gamma": 0.05, "polarization": "circular",
+                  "sign": -1, "a_ref": 1.0},
+    },
+    "wannier_example": {
+        "name": "WannierExample",
+        "kind": "wannier90",
+        "root": ".",
+        "files": {"win": "wannier90.win", "hr": "wannier90_hr.dat",
+                  "centres": "wannier90_centres.xyz"},
+        "spin": {"source": "pauli"},
+        "num_electrons": 1,
+        "kpath": [["G", [0.0, 0.0, 0.0]], ["X", [0.5, 0.0, 0.0]]],
+        "kmesh": {"dk": 0.01, "kind": "auto-2pi-per-A"},
+        "drive": {"hw": 1.0, "gamma": 0.02, "polarization": "linear",
+                  "sign": 1, "a_ref": 1.0},
+        "system": {"type": "noncentrosymmetric_soc", "inversion": False,
+                   "time_reversal": True},
+        "jobs": 2,
+    },
+}
 
 # Keys whose value must survive the typed round trip byte for byte.
 COMPARE_KEYS = ("name", "kind", "root", "files", "spin", "drive", "numerics",
                 "num_electrons", "system")
 
+_TMPDIR = tempfile.mkdtemp(prefix="floquet_schema_")
+
 
 def config_path(name):
-    return os.path.join(HERE, "configs", name + ".json")
+    path = os.path.join(_TMPDIR, "configs", name + ".json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(RAW_CONFIGS[name], handle, indent=2)
+    return path
 
 
 def load_raw(name):
@@ -62,7 +106,7 @@ def load_raw(name):
 
 
 def shipped_configs():
-    return [n for n in CONFIG_NAMES if os.path.exists(config_path(n))]
+    return list(RAW_CONFIGS)
 
 
 class _Shim:
@@ -76,8 +120,7 @@ class TestShippedConfigs(unittest.TestCase):
 
     def test_every_shipped_config_validates(self):
         names = shipped_configs()
-        self.assertGreaterEqual(len(names), 6,
-                                f"expected the shipped configs, got {names}")
+        self.assertGreaterEqual(len(names), 3)
         for name in names:
             with self.subTest(config=name):
                 ConfigSchema.from_dict(load_raw(name))
@@ -95,11 +138,11 @@ class TestShippedConfigs(unittest.TestCase):
                                  f"{name}: to_dict key set changed")
 
     def test_to_dict_keeps_nested_blocks_readable_by_cfg_get(self):
-        raw = load_raw("pt")
+        raw = load_raw("wannier_example")
         out = ConfigSchema.from_dict(raw).to_dict()
         # the reader idiom used by cli.py / observables: cfg.get(...).get(...)
         self.assertEqual(out.get("drive", {}).get("hw"), raw["drive"]["hw"])
-        self.assertEqual(out["files"].get("chk"), raw["files"]["chk"])
+        self.assertEqual(out["files"].get("win"), raw["files"]["win"])
         self.assertEqual(out.get("kmesh", {}).get("dk"), raw["kmesh"]["dk"])
         # typed layer must not leak enums/dataclasses into the plain dict
         self.assertIs(type(out["kind"]), str)
@@ -218,7 +261,7 @@ class TestPolarizationVocabulary(unittest.TestCase):
                 drive = DriveConfig.from_dict({"polarization": pol})
                 self.assertIsInstance(drive.polarization, Polarization)
                 self.assertEqual(drive.to_dict()["polarization"], pol)
-        self.assertTrue(seen, "no shipped config declares a polarization")
+        self.assertTrue(seen, "no config declares a polarization")
 
     def test_enum_covers_what_the_real_consumers_accept(self):
         """Every enum member must be a literal some consumer really takes."""
@@ -332,7 +375,7 @@ class TestModelFactoryCompatibility(unittest.TestCase):
         self.assertIn("_root", cfg)
         self.assertEqual(os.path.basename(cfg["_root"]), "configs")
         self.assertEqual(cfg["_config_dir"],
-                         os.path.join(HERE, "configs"))
+                         os.path.join(_TMPDIR, "configs"))
         self.assertEqual(cfg["drive"]["hw"], 1.0)
         self.assertEqual(cfg["drive"]["polarization"], "circular")
         self.assertIsNone(validate_cfg(cfg))
@@ -356,4 +399,4 @@ class TestModelFactoryCompatibility(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main()

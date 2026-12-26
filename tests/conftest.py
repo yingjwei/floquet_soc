@@ -5,7 +5,7 @@ External-data tests
 -------------------
 Part of the historical validation suite exercises external Wannier90
 datasets (local DFT / Wannier90 runs) that are **not** distributed with the
-public package (see ``docs/limitations.md``).  Those tests are marked
+public package (see ``README.md``).  Those tests are marked
 ``external_data`` and skipped automatically when the external dataset is not
 present next to the repository.  They are never silently dropped: the skip
 reason is reported and ``pytest -m external_data`` lists them.
@@ -55,7 +55,7 @@ def pytest_collection_modifyitems(config, items):
     if _external_data_available():
         return
     reason = ("requires an external Wannier90 dataset that is not "
-              "distributed with the public package (docs/limitations.md)")
+              "distributed with the public package (README.md)")
     for item in items:
         node = item.nodeid.replace("\\", "/")
         if any(node == p or node.startswith(p + "::")

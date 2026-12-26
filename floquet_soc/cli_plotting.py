@@ -96,8 +96,7 @@ def plot_spectrum(kpts, E_grid, spec, labels, ref, path):
         ax.set_xlabel("k index", fontsize=ps.FONTS["label"])
     ax.set_ylabel(r"$E - E_{\rm ref}$ (eV)", fontsize=ps.FONTS["label"])
     ps.add_colorbar(fig, im, ax, label="A(k,E) [1/eV]")
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
+    ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
 
@@ -331,8 +330,7 @@ def plot_rashba_fit(results, anchor_label, dir_label, path):
                             annotation_clip=False,
                             arrowprops=dict(arrowstyle="->", color="black",
                                             lw=1.2, mutation_scale=14))
-        fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.close(fig)
+        ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
 
@@ -359,8 +357,7 @@ def plot_scan(rows, path):
             ax.set_xlabel(r"$\hbar\omega$ (eV)", fontsize=ps.FONTS["label"])
         else:
             plot_scan_1d(ax, rows, q, lab, hws, gammas)
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
+    ps.save_figure(fig, path)
     print(f"  figure: {path}")
 
 
@@ -412,6 +409,5 @@ def plot_converge(res, path):
               "s-", label=r"$\Delta\bar S$")
     ax.set_xlabel("m_sp", fontsize=ps.FONTS["label"])
     ax.legend(fontsize=ps.FONTS["legend"], frameon=False)
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
+    ps.save_figure(fig, path)
     print(f"  figure: {path}")

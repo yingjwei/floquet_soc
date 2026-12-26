@@ -229,25 +229,20 @@ def run_calc_export_dressed(cfg, model, outdir):
 
 def _plot_optics(hv, curves, outdir, filename, ylabel):
     """Publication-style response spectrum, PNG only (no PDF/SVG)."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    plt.rcParams.update({"font.family": "Times New Roman", "font.size": 13,
-                         "axes.linewidth": 1.5, "xtick.direction": "in",
-                         "ytick.direction": "in"})
-    fig, ax = plt.subplots(figsize=(6.0, 4.2))
-    for label, y in curves:
-        ax.plot(hv, np.real(np.asarray(y)), linewidth=1.8, label=label)
-    ax.axhline(0.0, color="k", linestyle="--", linewidth=1.0)
-    ax.set_xlabel("Photon energy (eV)")
-    ax.set_ylabel(ylabel)
-    ax.legend(frameon=False, fontsize=10)
-    for spine in ax.spines.values():
-        spine.set_linewidth(1.5)
-    fig.tight_layout()
-    fig.savefig(os.path.join(outdir, filename), dpi=200, format="png")
-    plt.close(fig)
+    from .. import plotting as P
+    T = P.tokens("band")
+    with P.apply("band"):
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
+        for label, y in curves:
+            ax.plot(hv, np.real(np.asarray(y)), linewidth=T["band_lw"],
+                    label=label)
+        ax.axhline(0.0, color=T["black"], linestyle=T["kgrid_ls"],
+                   linewidth=T["kgrid_lw"])
+        ax.set_xlabel("Photon energy (eV)")
+        ax.set_ylabel(ylabel)
+        ax.legend(frameon=False, fontsize=T["legend_fs"])
+        P.save_png(fig, os.path.join(outdir, filename))
 
 
 def run_calc_mnosp(cfg, model, outdir):

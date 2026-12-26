@@ -8,9 +8,8 @@ WAVECAR *band* basis.  Rotating them into the Wannier basis needs the Wannier
 transformation ``v(k)``.  ``wannier90.chk`` is one source of ``v``; the pair
 ``seedname_u.mat`` + ``seedname_u_dis.mat`` is the other, and it is the only
 source left when a run kept ``write_u_matrices = .true.`` output but not the
-checkpoint.  Until this module existed the framework refused the ``.u.mat``
-route outright (``docs/PHASE_A_ACCEPTANCE.md`` §4, row
-``.u.mat/.u_dis.mat 兼容 = GAP``).
+checkpoint.  The reader supports both formatted and unformatted
+``_u.mat``/``_u_dis.mat`` files.
 
 Conventions (identical to :mod:`floquet_soc.core.chk`)
 -----------------------------------------------------
@@ -29,7 +28,7 @@ Format support — and what is *not* verified
 -------------------------------------------
 wannier90 writes these files either **unformatted** (Fortran sequential
 records, little endian) or **formatted**; both are accepted here.  No real
-``seedname_u.mat`` ships with this repository (the the spinor benchmark model, the Janus benchmark and PT materials
+``seedname_u.mat`` ships with this repository (the reference spinor model, the reference benchmark and PT materials
 only carry ``.chk``), so the byte-level layout cannot be cross-checked against
 a genuine file.  Instead of guessing one layout and producing plausible-looking
 wrong numbers, the reader *probes* a small, documented set of header variants
@@ -625,7 +624,7 @@ def infer_window(win, eig) -> dict:
     * ``nfrozen[ik]`` : number of bands in the **frozen** window
       ``[dis_froz_min, dis_froz_max]``.  The frozen window must sit inside the
       outer window, and the frozen states are simply those bands — they are
-      *not* required to be the lowest bands of the outer window (the spinor benchmark model:
+      *not* required to be the lowest bands of the outer window (the reference spinor model:
       ``dis_froz = [-3.44, 2.56]`` selects the valence bands while
       ``dis_win = [-64.84, 9.13]`` starts far below them).  Only contiguity of
       the frozen band indices is checked.
@@ -753,7 +752,7 @@ def infer_window(win, eig) -> dict:
                        f"{outside} frozen band(s) fall outside the outer "
                        f"window"))
         # The frozen bands are the bands inside [dis_froz_min, dis_froz_max].
-        # They need NOT be the lowest bands of the outer window: on the spinor benchmark model the
+        # They need NOT be the lowest bands of the outer window: on the reference spinor model the
         # frozen window [-3.44, 2.56] eV holds the valence bands while the
         # outer window starts at -64.84 eV (semicore states are disentangled,
         # not frozen).  Only contiguity is required, and only as a sanity check
@@ -780,7 +779,7 @@ def infer_window(win, eig) -> dict:
             checks.append((
                 "window_frozen_starts_at_lowest_band", True,
                 "informational: the frozen window starts above the lowest "
-                "band of the outer window (normal wannier90 usage, e.g. the spinor benchmark model "
+                "band of the outer window (normal wannier90 usage, e.g. the reference spinor model "
                 "dis_froz=[-3.44,2.56] vs dis_win=[-64.84,9.13]); nfrozen is "
                 "reported but not asserted"))
 

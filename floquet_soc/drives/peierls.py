@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Periodic driving interfaces.
 
-Stage A implements the general vector-potential interface and a Peierls
+This module implements the general vector-potential interface and a Peierls
 substitution driver; the Floquet solvers that consume ``H(k,t)`` live in
-``floquet_soc.solvers`` (stage B).
+``floquet_soc.solvers``.
 
 Vector potential (length gauge, spatial uniform)::
 
@@ -23,14 +23,12 @@ Units and field-strength bookkeeping (single source of truth)
 * ``gamma = q0 * a_ref`` dimensionless (``Drive.gamma``).
 * Peak electric field ``E_peak = hbar*omega*q0/e``; in V/nm
   ``E_peak[V/nm] = 10 * W[eV] * q0[1/Angstrom]`` (``Drive.e_peak``).
-* Legacy scripts wrote the Peierls phase as ``2*pi*eta*R_x`` with
-  ``R_x`` an integer lattice vector along ``a1``.  With the convention
-  ``exp(i q(t).d)`` and ``a_ref = |a1|`` that phase is ``q0*|a1|*cos(x)``
-  with ``q0*a_ref = 2*pi*eta``, i.e. the corresponding physical drive is
-  ``gamma = 2*pi*eta`` (see :func:`gamma_from_phase_eta`), NOT
-  ``gamma = eta``.  For the benchmark model (a = 12.99727708 Angstrom, hw = 1.5 eV,
-  eta = 0.2) this gives gamma = 1.25663706 and E_peak = 1.45026961 V/nm;
-  reading eta as gamma would give 0.23081758 V/nm (a 2*pi error).
+* An alternative phase parametrisation writes the Peierls phase as
+  ``2*pi*eta*R_x`` with ``R_x`` an integer lattice vector along ``a1``.  With
+  the convention ``exp(i q(t).d)`` and ``a_ref = |a1|`` that phase is
+  ``q0*|a1|*cos(x)`` with ``q0*a_ref = 2*pi*eta``, i.e. the corresponding
+  physical drive is ``gamma = 2*pi*eta`` (see :func:`gamma_from_phase_eta`),
+  NOT ``gamma = eta`` (a factor of 2*pi).
 """
 from __future__ import annotations
 
@@ -45,12 +43,12 @@ HBAR = 1.0        # hbar = 1 in eV units (omega is an angular frequency in eV)
 
 
 def gamma_from_phase_eta(eta: float) -> float:
-    """Dimensionless drive ``gamma`` matching the legacy phase ``2*pi*eta*R_x``.
+    """Dimensionless drive ``gamma`` matching the phase ``2*pi*eta*R_x``.
 
-    The old the benchmark model scripts used ``alpha = 2*pi*eta*R[:,0]`` inside
-    ``exp(i alpha cos x)``.  This equals ``exp(i q0 d_x cos x)`` with
-    ``q0 = 2*pi*eta/a`` and ``a_ref = a``, i.e. ``gamma = 2*pi*eta``.
-    Use this conversion when mapping an old ``eta`` to :class:`Drive`.
+    A phase ``alpha = 2*pi*eta*R[:, 0]`` inside ``exp(i alpha cos x)`` equals
+    ``exp(i q0 d_x cos x)`` with ``q0 = 2*pi*eta/a`` and ``a_ref = a``, i.e.
+    ``gamma = 2*pi*eta``.  Use this conversion when mapping an ``eta``
+    parameter to :class:`Drive`.
     """
     return float(2.0 * np.pi * eta)
 
@@ -295,7 +293,7 @@ def hkt(model, drive, k, t):
     """Time-dependent Hamiltonian H(k,t) for the generic Floquet solvers.
 
     * Wannier model: Peierls two-centre substitution (exact same H(k,t) as the
-      validated the spinor benchmark model engine);
+      validated the reference spinor model engine);
     * analytic continuum models: minimal coupling H0(k + A(t)) in the same
       length gauge (k and A both in 1/Angstrom).  For lattice models always
       use the Wannier branch.

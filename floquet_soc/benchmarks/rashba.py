@@ -142,6 +142,5 @@ def _plot(model, outdir):
     ax.set_xlabel("$k_x$ (1/Angstrom)")
     ax.set_aspect("equal")
     out = os.path.join(outdir, "benchmark_rashba.png")
-    fig.savefig(out, dpi=200)
-    plt.close(fig)
+    ps.save_figure(fig, out)
     return out

@@ -139,3 +139,132 @@ Hermiticity of `H_eff(R)` under `R -> -R`, full-matrix difference
 `max |H_read(k) - H_eff(k)|`, eigenvalue difference of the read-back
 Hermitian matrices, and zero-field regression against the undriven Wannier
 model (`max |H_read(k) - H_0(k)|` when `gamma = 0`).
+
+## 8. Peierls approximation and its scope
+
+The Peierls substitution
+
+```
+H_ij(R, t) = H_ij(R) exp(i A(t) . d_ij(R))
+```
+
+describes a *spatially uniform* vector potential in the dipole / length-gauge
+approximation: the field varies slowly over the unit cell and the lattice is
+treated as a set of point-like orbitals at the Wannier centres `tau_i`.  It
+neglects field gradients across the unit cell, dipole matrix elements between
+different orbitals beyond the phase factor, and any change of the Wannier
+functions themselves under the field.  It is therefore the standard
+tight-binding model of a long-wavelength (sub-gap, low-frequency) drive, not a
+first-principles light-matter coupling for photon energies of the order of the
+band separation to higher bands.
+
+Within this model the drive enters only through the dimensionless phase
+`q(t) . d` on each bond.  The Bessel expansion converges for every finite `g`
+but its truncation at `|p| <= pmax` must be checked (section 2); a
+`TruncationWarning` and the Parseval tail `W_tail` quantify the discarded
+weight.
+
+## 9. Units and light-field bookkeeping
+
+Internally `hbar = e = 1`, energies and `hbar*omega` are in eV, lengths are in
+Angstrom, and `omega` is an angular frequency in eV (a time of `1/hbar*omega`
+in eV^-1 equals `0.6582 fs` per eV^-1).  The single source of truth is
+`floquet_soc.drives.peierls.Drive`:
+
+- `hw = hbar*omega` in eV;
+- `q0 = e A0 / hbar` in 1/Angstrom (`A0` is the single-axis peak);
+- `gamma = q0 * a_ref` dimensionless (default `a_ref = |a1|`);
+- `E_peak[V/nm] = 10 * hw[eV] * q0[1/Angstrom]`.
+
+For circular/elliptical light the second axis has amplitude
+`ellipticity * A0` and phase `phi = sign * pi/2`; no extra `sqrt(2)`
+normalisation is applied.  `kA = e A0 / hbar` is an alternative amplitude
+keyword and `gamma_from_phase_eta` converts the phase parametrisation
+`2*pi*eta*R_x` to `gamma = 2*pi*eta`.
+
+## 10. Sambe Hamiltonian and quasienergy comparison
+
+The Sambe Floquet Hamiltonian in the photon-number basis is
+
+```
+H_Sambe[m, n] = H_{m - n} + m hbar omega delta_{m n},
+```
+
+truncated to photon sectors `|m| <= m_sp` (or a caller-chosen range).  Its
+eigenvalues are the Floquet quasienergies defined modulo `hbar*omega`, labelled
+by the expectation value of the photon number operator (photon weights).
+
+The package compares the Sambe spectrum with direct time evolution by:
+
+- wrapping both sets of quasienergies onto the circle
+  `[-hbar*omega/2, hbar*omega/2)`;
+- clustering near-degenerate modes, tracking the total photon weight of each
+  cluster (a physical Floquet state carrying unit weight) and discarding dark
+  clusters below `1e-6`;
+- checking that the number of physical clusters equals the number of states,
+  that `pmax` is sufficient, that edge weights are small, and that clusters
+  are separated by at least `cluster_tol`;
+- assigning clusters with a periodic-distance optimal matching.
+
+The comparison returns `MATCHED` only when all of these conditions hold and
+the maximum quasienergy mismatch is below `tol`; insufficient harmonics,
+ambiguous mode tracking or residual mismatches are reported as
+`AMBIGUOUS_MODES` or `MISMATCH` and the corresponding `validated` flag is
+`False`.  A single mode-to-mode nearest-energy matching is intentionally never
+used, because photon replicas and degeneracies make it unreliable.
+
+## 11. High-frequency (van Vleck) expansion: order and limits
+
+The effective Hamiltonian is obtained from the high-frequency expansion in
+`1/hbar*omega`:
+
+```
+H_eff = H_0 + (1 / hbar*omega) sum_{q>0} [H_q, H_{-q}] / q + O(1/(hbar*omega)^2).
+```
+
+Only the first-order (in `1/hbar*omega`) commutator term is implemented; the
+legacy `order` keyword maps `order=1 -> H_0` and `order=2 -> first commutator`
+(`vv_order=0/1` is the explicit interface).  Higher orders raise an error
+rather than being silently approximated.
+
+**The first-order van Vleck Hamiltonian is not universal.**  It is reliable
+only when:
+
+- the drive is off-resonant: `hbar*omega` is much larger than the relevant
+  band gaps and level splittings (no multiphoton resonance
+  `Delta E ~ m hbar*omega`);
+- the drive is weak enough that the dimensionless amplitude and the
+  commutator norm are small compared with `hbar*omega`;
+- the Fourier truncation `pmax` and photon window `m_sp` are converged.
+
+`floquet_soc.solvers.validity` evaluates these conditions (Bessel tail,
+`pmax` eigenvalue error, high-frequency ratio, resonance proximity to the
+static gap, near-degeneracy, k-grid/Wannier interpolation quality) and reports
+`VALIDATED_NONRESONANT` only when all checks pass; otherwise the physics
+status is `NOT_VALIDATED` or `WARN` with explicit reasons.  Near a resonance
+or at strong drive the exact time-evolution or Sambe solvers must be used; the
+effective Hamiltonian is then only a qualitative guide.
+
+## 12. Applicability of the exported `wannier90_hr.dat`
+
+The exported file is the real-space representation of the first-order van
+Vleck `H_eff(k)`.  It is a *static, Hermitian, zero-temperature* effective
+Hamiltonian for the chosen drive parameters and inherits every limitation of
+section 11:
+
+- it is meaningful in the off-resonant high-frequency regime; near resonances
+  or at strong drive it does not reproduce the exact Floquet quasienergy
+  spectrum or the time-averaged observables;
+- it describes the averaged dynamics (stroboscopic) Hamiltonian, not
+  micromotion within a period;
+- the Floquet quasienergies are defined modulo `hbar*omega`; the folded
+  quasienergy bands are reported separately (`bands_quasi.dat`) and are never
+  written as a static `wannier90_hr.dat`;
+- it is not a topological invariant or classification: no Chern number, Berry
+  curvature, edge state or Wannier charge centre is computed or implied by the
+  export.
+
+`validation.json` certifies format correctness, Hermiticity, agreement with
+the direct momentum-space `H_eff(k)` and the zero-field regression; it does not
+certify the physics regime, which is reported separately in
+`physics_validity.json`.

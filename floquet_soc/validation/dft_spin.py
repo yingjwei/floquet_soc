@@ -180,8 +180,8 @@ def save_and_plot(res: dict, model, spin_at_k, outdir: str,
         ax.set_xlabel("$E_{\\rm DFT}-E_{\\rm Wannier}-\\langle\\Delta E\\rangle$ (meV)")
         ax.set_ylabel("count")
         scatter = os.path.join(outdir, prefix + "_scatter.png")
-        fig.savefig(scatter, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.close(fig)
+        from .. import plot_style as ps
+        ps.save_figure(fig, scatter)
         out["texture"] = tex
         out["scatter"] = scatter
     meta = {k: v for k, v in res.items()

@@ -309,16 +309,20 @@ def _gap_metrics(energies, nocc, kpts, method):
     icbm = int(np.argmin(e[:, nocc]))
     direct = float(dg[idg])
     indirect = float(e[icbm, nocc] - e[ivbm, nocc - 1])
+    # Sorted eigenvalues make the local gap non-negative at every k; a
+    # negative direct gap is not a band-inversion criterion.  The global
+    # (indirect) gap is the only gap that may close (semimetal).
     return dict(
         status="PASS" if direct > 0 and indirect > 0 else "WARN",
         method=method, num_wann=int(e.shape[1]), n_occupied=nocc,
+        min_direct_gap_ev=direct, min_direct_gap_k=kpts[idg].tolist(),
         direct_gap_ev=direct, direct_gap_k=kpts[idg].tolist(),
         indirect_gap_ev=indirect,
+        indirect_gap_closed=bool(indirect <= 0.0),
         vbm_ev=float(e[ivbm, nocc - 1]), vbm_k=kpts[ivbm].tolist(),
         cbm_ev=float(e[icbm, nocc]), cbm_k=kpts[icbm].tolist(),
-        gap_closed=bool(direct <= 0),
-        note=("path-sampled gaps; direct_gap is min_k(E[nocc]-E[nocc-1]), "
-              "indirect_gap is min_k E[nocc] - max_k E[nocc-1]"))
+        note=("path-sampled gaps; min_direct_gap_ev = min_k(E[nocc]-"
+              "E[nocc-1]); indirect_gap_ev = min_k E[nocc] - max_k E[nocc-1]"))
 
 def _wrap_diff(a, b, hw):
     """max over a of distance to nearest b modulo hw."""
@@ -600,8 +604,7 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                         "This diagnostic uses state-tracked mean energies "
                         "Ebar in static-band identity order (columns 1..nocc "
                         "are the tracked occupied static bands); it is NOT "
-                        "computed by sorting folded quasienergies and is not "
-                        "a topological classification")
+                        "computed by sorting folded quasienergies")
         gaps["quasi"] = gm
     gaps["kpath_source"] = kpath_source
 
@@ -886,7 +889,7 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
     gaps["physics_validity_file"] = "physics_validity.json"
     gaps["topology_status"] = physics.get(
         "topology_status",
-        "NOT_EVALUATED: topology is left to downstream tools")
+        "NOT_EVALUATED: topology is not computed by this package")
     gaps["error_components"] = {
         cname: dict(status=c.get("status"),
                     reason=(c.get("reason") or c.get("note")))

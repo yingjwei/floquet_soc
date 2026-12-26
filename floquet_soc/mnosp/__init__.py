@@ -25,8 +25,9 @@ MATLAB                               Python
 ``k_mesh_BZ.m`` / ``k_path_highsym``:mod:`~floquet_soc.mnosp.kmesh`
 ===================================  ==========================================
 
-See ``docs/MNOSP_PORT.md`` for the full mapping, the conventions that differ
-from MATLAB, and the list of routines deliberately not ported.
+The full mapping from the original MATLAB routines, the conventions that
+differ from MATLAB, and the routines deliberately not ported are documented in
+this module's docstring and in the docstrings of each submodule.
 
 Attribution: if you use these functions, cite the works listed in the
 upstream README (BPV, Floquet engineering, spin accumulations, orbitronics).

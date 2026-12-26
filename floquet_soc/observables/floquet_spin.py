@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Floquet spin observables (stage B).
+"""Floquet spin observables.
 
 Periodic-averaged spin texture (micromotion included!):
 

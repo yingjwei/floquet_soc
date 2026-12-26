@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage D: generic parameter scans over drive parameters.
+"""Generic parameter scans over drive parameters.
 
 The scan runs a *cheap, well-defined* observable at one or a few k points:
 sorted quasienergies (spread), periodic-average spin polarization |S_bar|, and

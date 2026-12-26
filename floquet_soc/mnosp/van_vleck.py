@@ -57,7 +57,7 @@ def floquet_fourier_components(model, drive, k, nq=1, n_step=400,
 
     Returns a dict ``q -> (nw,nw)`` complex matrix.  Uses the Peierls phase
     from :func:`floquet_phase_components`, so it is consistent with
-    ``peierls.peierls_Hk`` (and therefore with the validated the spinor benchmark model engine).
+    ``peierls.peierls_Hk`` (and therefore with the validated the reference spinor model engine).
     """
     Rlist, HR, ndegen, d = _hr_arrays(model)
     k = np.asarray(k, float).reshape(3)

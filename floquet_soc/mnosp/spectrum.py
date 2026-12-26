@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """ARPES-like spectral function (port of ``BandEnk2Spectrum.m``).
 
-The MATLAB routine turns discrete Wannier bands into a Lorentzian-broadened
-spectrum and plots it with ``cbrewer``/Times New Roman.  Here the numerical
-part is separated from the plotting, and the plot is written as **PNG only**
-(project rule: no PDF/SVG output from any plotting script).
+The routine turns discrete Wannier bands into a Lorentzian-broadened
+spectrum and plots it with the shared publication style of
+:mod:`floquet_soc.plotting` (600 dpi, PNG only).  The numerical part is
+separated from the plotting; no PDF/SVG output is produced.
 """
 from __future__ import annotations
 
@@ -59,35 +59,23 @@ def plot_spectrum(Enk, path, Znk=None, e_step=0.001, e_smear=0.05,
     if not str(path).lower().endswith(".png"):
         raise ValueError("plot_spectrum only writes .png files (PDF/SVG "
                          "output is disabled by project rule)")
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
+    from .. import plotting as P
     spec, egrid = band_enk_to_spectrum(Enk, Znk=Znk, e_step=e_step,
                                        e_smear=e_smear, e_exd=e_exd)
-    plt.rcParams.update({
-        "font.family": "Times New Roman",
-        "font.size": 14,
-        "axes.linewidth": 1.6,
-        "xtick.direction": "in",
-        "ytick.direction": "in",
-    })
-    fig, ax = plt.subplots(figsize=(6.0, 4.8))
-    extent = [0.5, Enk.shape[0] + 0.5, egrid[0], egrid[-1]]
-    im = ax.imshow(spec.T, origin="lower", aspect="auto", extent=extent,
-                   cmap=cmap, interpolation="bilinear")
-    if ef is not None:
-        ax.axhline(float(ef), color="w", linestyle="--", linewidth=1.4)
-    ax.set_xlabel(r"$k$-path")
-    ax.set_ylabel("Energy (eV)")
-    ax.set_xticks([])
-    if title:
-        ax.set_title(title)
-    for spine in ax.spines.values():
-        spine.set_linewidth(1.6)
-    cb = fig.colorbar(im, ax=ax, pad=0.02)
-    cb.ax.tick_params(direction="in")
-    fig.tight_layout()
-    fig.savefig(path, dpi=200, format="png")
-    plt.close(fig)
+    with P.apply("map"):
+        import matplotlib.pyplot as plt
+        T = P.tokens("map")
+        fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
+        extent = [0.5, Enk.shape[0] + 0.5, egrid[0], egrid[-1]]
+        im = ax.imshow(spec.T, origin="lower", aspect="auto", extent=extent,
+                       cmap=cmap, interpolation="bilinear")
+        if ef is not None:
+            ax.axhline(float(ef), color="w", linestyle="--", linewidth=1.0)
+        ax.set_xlabel(r"$k$-path")
+        ax.set_ylabel("Energy (eV)")
+        ax.set_xticks([])
+        if title:
+            ax.set_title(title)
+        fig.colorbar(im, ax=ax, pad=0.02)
+        P.save_png(fig, path)
     return os.path.abspath(path)

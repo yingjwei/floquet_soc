@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Frozen regression tests for release v0.1.4-rc1 (core physics unchanged since v0.1.0-rc1).
+"""Regression tests for core physics contracts.
 
-These tests cover the four issue classes fixed before the release:
-old/fake SOC splitting, PT/Kramers degeneracy, non-Hermitian interpolation,
+These tests cover the core physics contracts:
+SOC splitting, PT/Kramers degeneracy, non-Hermitian interpolation,
 PST gauge dependence, bad .spn quality and incomplete photon truncation.
 
 Tolerances are physical/numerical, not fitted to make tests pass:
@@ -25,23 +25,15 @@ def _dev():
 
 class VersionTests(unittest.TestCase):
     def test_version_string(self):
-        from floquet_soc.version import __version__
-        vpath = os.path.join(ROOT, "VERSION")
-        self.assertTrue(os.path.exists(vpath))
-        with open(vpath, encoding="utf-8") as f:
-            self.assertEqual(__version__, f.read().strip())
+        from floquet_soc.version import __release__, __version__
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+([.-].*)?$")
+        with open(os.path.join(ROOT, "CITATION.cff"), encoding="utf-8") as f:
+            cff = f.read()
+        self.assertIn(f"version: {__version__}", cff)
+        self.assertIn(__version__, __release__)
 
 
 class FakeSocSplittingTests(unittest.TestCase):
-    def test_pt_system_has_no_spin_pair_rows_in_soc_output(self):
-        """Pt soc output must contain Kramers diagnostics, not spin splitting."""
-        p = os.path.join(ROOT, "outputs", "Pt", "soc_splitting.npz")
-        if not os.path.exists(p):
-            self.skipTest("Pt soc output not generated")
-        d = np.load(p)
-        self.assertIn("kramers_delta", d.files)
-        self.assertNotIn("spin_pair_rows", d.files)
-
     def test_kramers_delta_definition(self):
         from floquet_soc.observables.kramers import (kramers_delta,
                                                      inter_doublet_gaps)
@@ -123,18 +115,6 @@ class BadSpnQualityTests(unittest.TestCase):
         op = WannierSpinOperator(kmesh, (2, 1, 1), Sm, lattice=np.eye(3))
         checks = dict((n, p) for n, p, d in op.checks())
         self.assertIn("spin_wannier_trs", checks)
-
-
-class PstGaugeDependenceTests(unittest.TestCase):
-    def test_pt_pst_output_records_gauge_instability(self):
-        p = os.path.join(ROOT, "outputs", "Pt", "pst.npz")
-        if not os.path.exists(p):
-            self.skipTest("Pt pst output not generated")
-        d = np.load(p)
-        self.assertIn("gauge_collinearity", d.files)
-        self.assertIn("gauge_axis", d.files)
-        self.assertIn("note", d.files)
-        self.assertIn("NOT_APPLICABLE", str(d["note"]))
 
 
 class PhotonTruncationTests(unittest.TestCase):

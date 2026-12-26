@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage D tests: parameter scans, solver convergence, cross-material benchmark."""
+"""Parameter scan, solver convergence, cross-material benchmark."""
 import json
 import os
 import sys
@@ -17,11 +17,10 @@ from floquet_soc.workflows.converge import run_convergence
 from floquet_soc.benchmarks.rashba import RashbaModel
 from floquet_soc.core.spin_operator import SPIN_HALF
 from floquet_soc.drives.peierls import Drive
+from _cfg_fixtures import RASHBA, write_cfg
 
 TMP = os.path.join(HERE, "outputs", "_tests_d")
-CFG_RASHBA = os.path.join(HERE, "configs", "rashba.json")
 CFG_SPINOR_DATA = os.path.join(HERE, "configs", "spinor_test.json")
-CFG_PT = os.path.join(HERE, "configs", "pt.json")
 
 
 class TestScanWorkflow(unittest.TestCase):
@@ -42,7 +41,8 @@ class TestScanWorkflow(unittest.TestCase):
         self.assertLess(float(np.nanmax(arr["wsum_err"])), 1e-6)
 
     def test_scan_cli(self):
-        rc = cli_main(["scan", "--config", CFG_RASHBA,
+        cfg = write_cfg(os.path.join(TMP, "rashba.json"), RASHBA)
+        rc = cli_main(["scan", "--config", cfg,
                        "--hw", "0.004", "0.008", "--gamma", "0.0", "0.002",
                        "--n-step", "100", "--m-sp", "8",
                        "--outdir", os.path.join(TMP, "scan")])
@@ -67,7 +67,8 @@ class TestConvergenceWorkflow(unittest.TestCase):
         self.assertLess(res["max_dev_invariant"], 1e-12)
 
     def test_converge_cli(self):
-        rc = cli_main(["converge", "--config", CFG_RASHBA,
+        cfg = write_cfg(os.path.join(TMP, "rashba.json"), RASHBA)
+        rc = cli_main(["converge", "--config", cfg,
                        "--n-step", "60", "120",
                        "--m-sp", "4", "8",
                        "--outdir", os.path.join(TMP, "conv")])
@@ -101,44 +102,6 @@ class TestConvergenceWorkflow(unittest.TestCase):
         self.assertEqual(rc, 0)
         d = np.load(os.path.join(TMP, "spinor_test_conv", "converge.npz"))
         self.assertEqual(str(d["status"][0]), "PASS")
-
-
-class TestBenchmark7(unittest.TestCase):
-    def test_pt_benchmark(self):
-        from floquet_soc.cli import load_config
-        cfg = load_config(CFG_PT)
-        for key in ("chk", "eig"):
-            if not os.path.exists(cfg["files"][key]):
-                self.skipTest("Pt benchmark data not available")
-        from floquet_soc.benchmarks import pt
-        res = pt.run(outdir=os.path.join(TMP, "pt"))
-        rep = res["report"]
-        self.assertEqual(rep.count("FAIL"), 0)
-        self.assertEqual(res["model"].nw, 18)
-        self.assertTrue(os.path.exists(res["figure"]))
-        kinds = rep.count("PASS") + rep.count("WARN")
-        self.assertGreater(kinds, 5)
-
-    def test_pt_chk_eig_reconstruction(self):
-        from floquet_soc.cli import load_config
-        from floquet_soc.core.chk import read_chk, read_eig
-        cfg = load_config(CFG_PT)
-        if not os.path.exists(cfg["files"]["chk"]):
-            self.skipTest("Pt benchmark data not available")
-        from floquet_soc.cli import build_model
-        m = build_model(cfg)
-        chk = read_chk(cfg["files"]["chk"])
-        eig = read_eig(cfg["files"]["eig"])
-        V = chk["v_matrix"]
-        Hw = np.empty((len(eig), m.nw, m.nw), complex)
-        for ik in range(len(eig)):
-            Vk = V[ik]
-            Hw[ik] = np.conj(Vk.T) @ (eig[ik].astype(complex)[:, None] * Vk)
-            Hw[ik] = 0.5 * (Hw[ik] + np.conj(Hw[ik].T))
-        dev = np.max(np.abs(m.Hk_batch(chk["kpt_red"]) - Hw))
-        self.assertLess(dev, 1e-8,
-                        "chk+eig reconstruction must be exact on the DFT mesh")
-        self.assertTrue(getattr(m, "reconstructed", False))
 
 
 if __name__ == "__main__":

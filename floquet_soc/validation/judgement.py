@@ -10,10 +10,10 @@ Contents
 * the status vocabulary: ``PASS``/``WARN``/``FAIL``/``BLOCKED``/``SKIP``
   re-exported from ``core/validation.py`` plus the four tokens this repository
   uses for "honestly not a pass": ``NEEDS_INPUT``, ``NOT_VALIDATED``,
-  ``UNCONVERGED``, ``NOT_APPLICABLE`` (``docs/STATUS_REGISTRY.md`` §4/§7);
+  ``UNCONVERGED``, ``NOT_APPLICABLE``;
 * the ordered views used by reports (``SUMMARY_ORDER``, ``SEVERITY``), the
-  limit categories and tolerance directions/kinds frozen in
-  ``docs/STATUS_REGISTRY.md``, and ``DEFAULT_WARN_FACTOR``;
+  limit categories and tolerance directions/kinds, and
+  ``DEFAULT_WARN_FACTOR``;
 * :func:`violation_ratio` and :func:`classify` -- the one explicit,
   auditable place where a number becomes PASS/WARN/FAIL.
 
@@ -59,8 +59,8 @@ SEVERITY = {
     FAIL: 8,
 }
 
-#: Limit categories frozen in ``docs/STATUS_REGISTRY.md``.
-CATEGORIES = ("物理", "数值", "数据-环境", "接口约定")
+#: Limit categories of a check row.
+CATEGORIES = ("physics", "numerical", "data-environment", "interface")
 
 DIRECTIONS = ("<=", ">=", "abs<=", "abs>=")
 

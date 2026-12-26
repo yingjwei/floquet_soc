@@ -3,8 +3,8 @@
 
 This workflow addresses the computational pattern needed to decide whether a
 Wannier model under a monochromatic drive has small direct gaps / inverted
-band edges, without any topological classification (that is left to
-downstream codes such as WannierTools):
+band edges.  It performs no topological classification: it reports static and
+light-dressed band-energy differences only.
 
 * **Real-space Fourier components are computed once per drive** (first-order
   van Vleck real-space convolution ``T_eff(R)``), optionally cached on disk,
@@ -51,6 +51,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 
+from ..core.fingerprint import ALGORITHM_VERSION, model_content_key
 from ..drives.peierls import Drive
 from ..solvers.effective_hr import effective_real_space
 from ..solvers.validity import (ValidityThresholds,
@@ -68,33 +69,15 @@ NUMERICAL_RESOLUTION_EV = 1.0e-3
 
 # ------------------------------------------------------------ model / drive
 def _model_key(model) -> str:
-    """Short fingerprint of the real-space Wannier Hamiltonian."""
-    h = hashlib.sha1()
-    R = np.asarray(model.Rlist, int)
-    H = np.asarray(model.HR, complex)
-    deg = np.asarray(model.ndegen, float)
-    h.update(np.ascontiguousarray(R, dtype=np.int64).tobytes())
-    h.update(np.ascontiguousarray(deg, dtype=np.float64).tobytes())
-    # sample the hopping matrices (full hash is needlessly slow on large HR)
-    flat = H.ravel()
-    step = max(1, flat.size // 200000)
-    h.update(np.ascontiguousarray(flat[::step], dtype=np.complex128).tobytes())
-    lat = np.asarray(getattr(model, "lattice", np.eye(3)), float)
-    h.update(np.round(lat, 6).tobytes())
-    h.update(str(int(model.nw)).encode())
-    # Wannier90 use_ws_distance expansion lives in HR_full / Rlist_full, not
-    # in HR / Rlist: without them the wsvec-on and wsvec-off models would
-    # share one cache key and silently reuse the wrong effective HR.
-    Hf = getattr(model, "HR_full", None)
-    if Hf is not None:
-        Rf = np.asarray(model.Rlist_full, int)
-        Hf = np.asarray(Hf, complex)
-        h.update(b"wsvec_full")
-        h.update(np.ascontiguousarray(Rf, dtype=np.int64).tobytes())
-        flat_f = Hf.ravel()
-        step_f = max(1, flat_f.size // 400000)
-        h.update(np.ascontiguousarray(flat_f[::step_f], dtype=np.complex128).tobytes())
-    return h.hexdigest()[:16]
+    """Full-content SHA-256 fingerprint of the real-space Wannier model.
+
+    Covers the folded ``(R, ndegen, HR)`` arrays, the wsvec-expanded
+    ``(Rlist_full, HR_full)`` arrays when present, the lattice and the Wannier
+    centres ``tau`` (the Peierls displacement tensor).  The digest is memoised
+    on the model, so repeated calls at every k point are O(1).  Kept as a
+    thin alias for existing callers and cache tests.
+    """
+    return model_content_key(model)
 
 
 def _drive_key(drive) -> dict:
@@ -111,7 +94,19 @@ def _drive_key(drive) -> dict:
 
 
 def static_hr(model):
-    """(R, H/ndegen) of the undriven Wannier Hamiltonian."""
+    """``(R, H/ndegen)`` of the undriven Wannier Hamiltonian.
+
+    With Wannier90 ``use_ws_distance`` the model exposes the expanded
+    representation ``Rlist_full`` / ``HR_full`` whose weights
+    ``1/(ndegen*ns)`` are already folded in; that representation must be used
+    so the Fourier sum equals ``model.Hk(k)``.  Otherwise the folded
+    ``Rlist`` / ``HR`` arrays with ``ndegen`` divided out once are returned.
+    """
+    Hf = getattr(model, "HR_full", None)
+    Rf = getattr(model, "Rlist_full", None)
+    if Hf is not None and Rf is not None:
+        return (np.asarray(Rf, int).copy(),
+                np.asarray(Hf, complex).copy())
     R = np.asarray(model.Rlist, int)
     H = np.asarray(model.HR, complex)
     deg = np.asarray(model.ndegen, float)
@@ -126,11 +121,19 @@ def effective_hr_cached(model, drive, pmax, *, cache_dir=None,
     convolution are evaluated once per (model, drive, pmax) and reused for
     every k grid.  With ``cache_dir`` the result is stored as
     ``eff_hr_<hash>.npz`` and reloaded when the key matches.
+
+    The cache key is a SHA-256 over: the full model content fingerprint
+    (folded and wsvec-expanded hoppings, R vectors, ndegen, lattice, Wannier
+    centres), all drive parameters, the solver name, ``pmax`` and the
+    algorithm version.  The model fingerprint is memoised on the model, so a
+    scan over many k points / field variants hashes the hoppings once.
     """
     key = dict(model=_model_key(model), pmax=int(pmax),
-               drive=_drive_key(drive))
+               drive=_drive_key(drive),
+               solver="first-order-van-vleck-real-space",
+               algorithm=ALGORITHM_VERSION)
     key_str = json.dumps(key, sort_keys=True)
-    tag = hashlib.sha1(key_str.encode()).hexdigest()[:20]
+    tag = hashlib.sha256(key_str.encode()).hexdigest()[:24]
     cache_path = (os.path.join(cache_dir, f"eff_hr_{tag}.npz")
                   if cache_dir else None)
     if cache_path and os.path.isfile(cache_path):
@@ -164,6 +167,8 @@ def effective_hr_cached(model, drive, pmax, *, cache_dir=None,
                    hr.get("truncation_residual", 0.0))),
         n_R_out=int(len(R_out)), n_R_in=int(len(R)),
         solver="first-order van Vleck real-space convolution",
+        algorithm=ALGORITHM_VERSION,
+        model_fingerprint=key["model"],
         ndegen=1, units="eV")
     if cache_path:
         os.makedirs(cache_dir, exist_ok=True)
@@ -205,7 +210,7 @@ def evaluate_fourier_bands(R, H, kpts, *, chunk=64):
     return out
 
 
-def gap_metrics(energies, nocc, kpts):
+def gap_metrics(energies, nocc, kpts, *, return_local_gaps=False):
     """Direct/indirect gaps and band-edge positions of a set of k points."""
     e = np.asarray(energies, float)
     kpts = np.atleast_2d(np.asarray(kpts, float))
@@ -218,51 +223,95 @@ def gap_metrics(energies, nocc, kpts):
     if nocc <= 0 or nocc >= nw:
         return dict(status="FAIL",
                     reason=f"num_electrons={nocc} invalid for {nw} bands")
+    # Eigenvalues are sorted, so the local (same-k) gap E_nocc(k) -
+    # E_{nocc-1}(k) is non-negative everywhere.  A negative "direct gap" is
+    # therefore not a meaningful quantity and is NOT used as a band-inversion
+    # criterion.  The four distinct quantities are:
+    #   * min_direct_gap_ev  -- min_k local direct gap between the two bands
+    #                           straddling the fillinq;
+    #   * indirect_gap_ev    -- CBM - VBM (negative when the band fillinq has
+    #                           no global gap, e.g. a semimetal);
+    #   * local_gaps_ev      -- the per-k direct gap array (returned only when
+    #                           requested through ``local_gaps``);
+    #   * folded quasienergy differences belong to the exact-Floquet check
+    #     (see :func:`exact_point_check`), never to this static/effective
+    #     band metric.
     v = e[:, nocc - 1]
     c = e[:, nocc]
-    dg = c - v
-    idg = int(np.argmin(dg))
+    local_gaps = c - v
+    idg = int(np.argmin(local_gaps))
     ivbm = int(np.argmax(v))
     icbm = int(np.argmin(c))
-    direct = float(dg[idg])
+    min_direct = float(local_gaps[idg])
     indirect = float(c[icbm] - v[ivbm])
-    return dict(
+    out = dict(
         status="PASS",
         num_wann=int(nw), n_occupied=int(nocc), n_kpoints=int(len(kpts)),
-        direct_gap_ev=direct, direct_gap_k=kpts[idg].tolist(),
+        min_direct_gap_ev=min_direct,
+        min_direct_gap_k=kpts[idg].tolist(),
+        direct_gap_ev=min_direct, direct_gap_k=kpts[idg].tolist(),
         indirect_gap_ev=indirect,
         vbm_ev=float(v[ivbm]), vbm_k=kpts[ivbm].tolist(),
         cbm_ev=float(c[icbm]), cbm_k=kpts[icbm].tolist(),
-        direct_gap_positive=bool(direct > 0.0),
+        direct_gap_positive=bool(min_direct > 0.0),
         indirect_gap_positive=bool(indirect > 0.0),
-        n_negative_direct_gaps=int(np.sum(dg < 0.0)),
-        method=("min_k(E[nocc]-E[nocc-1]) and min_k E[nocc]-max_k E[nocc-1] "
-                "on the sampled k set; energies are absolute (no shift)"))
+        indirect_gap_closed=bool(indirect <= 0.0),
+        local_gap_at_min_direct_k_ev=min_direct,
+        method=("min_k(E[nocc]-E[nocc-1]) = min_direct_gap_ev; "
+                "min_k E[nocc]-max_k E[nocc-1] = indirect_gap_ev; "
+                "energies are absolute (no shift)"),
+        definitions=dict(
+            min_direct_gap_ev=("minimum over sampled k of the local gap "
+                               "E[nocc](k) - E[nocc-1](k)"),
+            indirect_gap_ev=("CBM - VBM over the sampled k set; may be "
+                             "negative when there is no global gap"),
+            local_gap=("per-k E[nocc](k) - E[nocc-1](k); always >= 0 for "
+                       "sorted eigenvalues"),
+            folded_quasienergy_difference=("exact-Floquet quasienergy "
+                                           "difference folded into the first "
+                                           "Floquet zone; not computed here"),
+        ))
+    if return_local_gaps:
+        out["local_gaps_ev"] = np.asarray(local_gaps, float)
+    return out
 
 
-# --------------------------------------------------------------- exact check
 def _wrap_diff(a, b, hw):
-    """a - b folded into (-hw/2, hw/2]."""
-    return (float(a) - float(b) + 0.5 * hw) % hw - 0.5 * hw
+    """Fold ``a - b`` into ``[-hw/2, hw/2)`` (periodic distance in eV)."""
+    return float((float(a) - float(b) + 0.5 * hw) % hw - 0.5 * hw)
 
 
 def exact_point_check(model, drive, k, nocc, *, pmax=8, n_step=150,
                       m_sp=16, n_fields=4, sambe_n_harm=3,
                       thresholds: ValidityThresholds | None = None,
                       run_sambe=True) -> dict:
-    """Exact (non-van-Vleck) Floquet cross-check of the direct gap at one k.
+    """Exact (non-van-Vleck) Floquet cross-check at one k point.
 
-    Compares the van Vleck effective gap at ``k`` with the direct time
-    evolution (states tracked from zero field by
-    :func:`track_field_continuation`) and, optionally, an independent Sambe
-    diagonalization.  The gap is read from the tracked Floquet states that
-    continue static bands ``nocc`` / ``nocc-1`` (never from sorted folded
-    quasienergies).  Photon-resonance diagnostics from the time-averaged
-    Hamiltonian are attached.
+    Compares the van Vleck effective gap at ``k`` with the tracked direct
+    time evolution and an independent Sambe diagonalization.  The gap is read
+    from states tracked continuously from zero field (never from sorted
+    folded quasienergies).  The Sambe comparison uses the replica-aware
+    :func:`compare_sambe_to_evolution`; agreement of the two numerics is
+    reported separately from physical-gap reliability.
+
+    ``status`` is one of:
+
+    * ``OK``                      -- tracking unique, no strong resonance, the
+      van Vleck gap agrees with the tracked exact gap, the Sambe physical
+      modes are uniquely identified and match the evolution spectrum, and the
+      gap exceeds the numerical resolution;
+    * ``BAND_TRACKING_AMBIGUOUS`` -- tracked bands lost identity;
+    * ``VV_UNRELIABLE``           -- strong photon resonance, or van Vleck vs
+      exact gap mismatch;
+    * ``NOT_VALIDATED``           -- Sambe modes ambiguous/mismatched, or the
+      gap is below the numerical resolution.
+
+    Only ``OK`` is a reliable gap; ``status == "OK"`` still does not turn a
+    numerical agreement into a topological claim (none is made here).
     """
-    from ..solvers.continuity import (track_field_continuation)
+    from ..solvers.continuity import track_field_continuation
     from ..solvers.evolution import floquet_modes
-    from ..solvers.sambe import sambe_modes
+    from ..solvers.sambe import compare_sambe_to_evolution
 
     th = thresholds or ValidityThresholds()
     k = np.asarray(k, float).reshape(3)
@@ -300,40 +349,49 @@ def exact_point_check(model, drive, k, nocc, *, pmax=8, n_step=150,
     exact_gap_unwrapped_diff = float(tr["eps_unwrapped"][nocc]
                                      - tr["eps_unwrapped"][nocc - 1])
 
-    # independent Sambe cross-check
+    # independent Sambe cross-check: replica-aware spectral comparison
     sambe = None
+    sambe_ok = False
     if run_sambe:
         try:
             nh = max(1, int(sambe_n_harm))
-            sam = sambe_modes(model, drive, k, n_harm=nh,
-                              pmax=max(int(pmax), 2 * nh))
-            # spectrum agreement mod hw against untracked evolution modes
-            fm = floquet_modes(model, drive, k, n_step=n_step, pmax=int(pmax))
-            ev_eps = np.asarray(fm["eps_u"], float)
-            sam_folded = np.sort(fold_quasiarr(sam["eigenvalues"], hw))
-            mism = 0.0
-            for e in ev_eps:
-                d = np.abs(np.abs(_wrap_vec(e - sam_folded, hw)))
-                mism = max(mism, float(np.min(d)))
-            # Sambe edge states: eigenvalues closest (mod hw) to the tracked
-            # folded quasienergies of the two gap-edge bands
-            lam = np.asarray(sam["eigenvalues"], float)
+            cmp = compare_sambe_to_evolution(
+                model, drive, k, n_harm=nh, n_step_sambe=max(n_step, 300),
+                n_step_evo=max(n_step, 100),
+                pmax=int(pmax), pmax_components=max(int(pmax), 2 * nh),
+                cluster_tol=1.0e-3, tol=1.0e-3)
+            sambe_ok = bool(cmp["status"] == "MATCHED")
+            sambe_gap = None
             picks = []
             for b in (nocc - 1, nocc):
-                d = np.abs(_wrap_vec(eps_fold[b] - lam, hw))
-                picks.append(float(lam[int(np.argmin(d))]))
-            sambe_gap = _wrap_diff(picks[1], picks[0], hw)
+                d = np.abs(_wrap_vec(eps_fold[b] - np.asarray(
+                    cmp["sambe_modes_ev"], float), hw))
+                if d.size:
+                    picks.append(float(cmp["sambe_modes_ev"][int(
+                        np.argmin(d))]))
+            if len(picks) == 2 and sambe_ok:
+                sambe_gap = _wrap_diff(picks[1], picks[0], hw)
             sambe = dict(
-                n_harm=nh, pmax=int(sam["pmax"]), dim=int(sam["dim"]),
-                pmax_sufficient=bool(sam["pmax_sufficient"]),
-                max_quasienergy_mismatch_vs_evolution_ev=mism,
-                gap_wrapped_ev=float(sambe_gap),
-                gap_method=("difference of the two Sambe eigenvalues nearest "
-                            "mod hw to the tracked evolution quasienergies "
-                            "of bands nocc-1 and nocc"),
-                eigenvalues_used={"band_nocc": picks[1],
-                                  "band_nocc_m1": picks[0]},
-                note="Sambe and evolution are independent solvers")
+                n_harm=nh, pmax=int(cmp["pmax"]),
+                dim=int(cmp["sambe"]["dim"]),
+                pmax_sufficient=bool(cmp["pmax_sufficient"]),
+                status=cmp["status"],
+                validated=bool(cmp["validated"]),
+                max_quasienergy_mismatch_vs_evolution_ev=cmp["max_mismatch_ev"],
+                match_tolerance_ev=cmp["match_tolerance_ev"],
+                cluster_tolerance_ev=cmp["cluster_tolerance_ev"],
+                n_modes_evolution=int(cmp["n_modes_evolution"]),
+                n_modes_sambe=int(cmp["n_modes_sambe"]),
+                min_cluster_separation_ev=cmp["min_cluster_separation_ev"],
+                sambe_total_m0_weight=float(cmp["sambe_total_m0_weight"]),
+                reasons=cmp["reasons"],
+                gap_wrapped_ev=(None if sambe_gap is None
+                                else float(sambe_gap)),
+                gap_method=("difference of the Sambe physical cluster "
+                            "quasienergies matched to tracked evolution "
+                            "bands nocc-1 and nocc; None unless the mode "
+                            "identification status is MATCHED"),
+                note=cmp["note"])
         except Exception as exc:                          # noqa: BLE001
             sambe = dict(status="BLOCKED", reason=str(exc))
 
@@ -365,6 +423,16 @@ def exact_point_check(model, drive, k, nocc, *, pmax=8, n_step=150,
         reasons.append("gap is comparable to the numerical resolution "
                        f"({NUMERICAL_RESOLUTION_EV * 1000:.1f} meV); not "
                        "reliably resolved")
+    if run_sambe and sambe is not None and not sambe_ok:
+        if status == "OK":
+            status = "NOT_VALIDATED"
+        reasons.append("Sambe/evolution quasienergy comparison is not a "
+                       "clean MATCHED result (status="
+                       f"{sambe.get('status')}): physical Floquet modes "
+                       "are not uniquely identified")
+    if not gap_resolved and status == "OK":
+        status = "NOT_VALIDATED"
+    validated = bool(status == "OK")
     return dict(
         k=k.tolist(), hw=hw, gamma=float(drive.gamma), n_occ=nocc,
         static=dict(eigenvalues_near_gap={
@@ -398,11 +466,13 @@ def exact_point_check(model, drive, k, nocc, *, pmax=8, n_step=150,
             vv_minus_exact_mean_energy_ev=delta_vv_bar),
         gap_resolved_above_numerical_resolution=gap_resolved,
         numerical_resolution_ev=NUMERICAL_RESOLUTION_EV,
-        status=status, reasons=reasons,
+        status=status, validated=validated, reasons=reasons,
         elapsed_s=float(time.perf_counter() - t0),
         note=("van Vleck validity is judged against the exact Floquet "
-              "solutions at this k point; a direct gap below the numerical "
-              "resolution is not a verified gap"))
+              "solutions at this k point; a folded quasienergy difference "
+              "below the numerical resolution is not a verified gap, and "
+              "Sambe/evolution quasienergy agreement is not by itself "
+              "evidence of a trustworthy physical gap"))
 
 
 def fold_quasiarr(values, hw):
@@ -561,7 +631,7 @@ def tiered_grid_scan(R, H, nocc, *, grids=DEFAULT_GRIDS,
         convergence_tolerance_ev=float(converged_ev),
         numerical_resolution_ev=NUMERICAL_RESOLUTION_EV,
         topology_status=("NOT_EVALUATED: band topology / Chern numbers are "
-                         "left to downstream WannierTools calculations"))
+                         "not computed by this package"))
 
 
 # --------------------------------------------------------- polarization list
@@ -763,15 +833,19 @@ def run_field_gap_scan(cfg, model, outdir, *, grids=DEFAULT_GRIDS,
                 ellipticity=float(var["ellipticity"]), sign=int(var["sign"]),
                 hw=float(drv.hw), gamma=float(drv.gamma),
                 E_peak_Vnm=float(drv.e_peak), grid=int(g["grid"][0]),
-                direct_gap_ev=g.get("direct_gap_ev"),
-                direct_gap_k=" ".join(f"{v:.6f}"
-                                      for v in g.get("direct_gap_k", [])),
+                min_direct_gap_ev=g.get("min_direct_gap_ev",
+                                        g.get("direct_gap_ev")),
+                min_direct_gap_k=" ".join(
+                    f"{v:.6f}" for v in g.get("min_direct_gap_k",
+                                             g.get("direct_gap_k", []))),
                 indirect_gap_ev=g.get("indirect_gap_ev"),
+                indirect_gap_closed=g.get("indirect_gap_closed",
+                                          bool((g.get("indirect_gap_ev")
+                                                or 0.0) <= 0.0)),
                 vbm_ev=g.get("vbm_ev"),
                 vbm_k=" ".join(f"{v:.6f}" for v in g.get("vbm_k", [])),
                 cbm_ev=g.get("cbm_ev"),
-                cbm_k=" ".join(f"{v:.6f}" for v in g.get("cbm_k", [])),
-                n_negative_direct_gaps=g.get("n_negative_direct_gaps")))
+                cbm_k=" ".join(f"{v:.6f}" for v in g.get("cbm_k", []))))
         for c in (scan.get("candidates", {}).get("points") or []):
             cand_rows.append(dict(
                 variant=var["label"], grid=int(scan["finest_grid"]),
@@ -792,10 +866,19 @@ def run_field_gap_scan(cfg, model, outdir, *, grids=DEFAULT_GRIDS,
         phys_status = "NOT_VALIDATED"
         phys_desc = ("van Vleck and exact Floquet results disagree (or a "
                      "strong photon resonance exists) at one or more points")
+    elif any(s != "OK" for s in ex_status):
+        phys_status = "NOT_VALIDATED"
+        phys_desc = ("Sambe/evolution physical-mode comparison is ambiguous, "
+                     "mismatched, or the gap is not resolved above the "
+                     "numerical resolution at one or more exact points")
     else:
         phys_status = "VALIDATED_NONRESONANT"
-        phys_desc = ("exact Floquet cross-checks at all key points agree "
-                     "with the van Vleck effective gaps")
+        phys_desc = ("at the sampled key points band tracking is unique, "
+                     "there is no strong photon resonance, the van Vleck "
+                     "gaps agree with the tracked exact gaps above the "
+                     "numerical resolution, and the Sambe spectrum matches "
+                     "unambiguously; this is a solver-level reliability "
+                     "statement for those points only")
     resolution_warn = []
     for e in exact_all:
         if not e.get("gap_resolved_above_numerical_resolution", True):
@@ -841,16 +924,18 @@ def run_field_gap_scan(cfg, model, outdir, *, grids=DEFAULT_GRIDS,
         physics_description=phys_desc,
         unresolved_gaps_near_numerical_resolution=resolution_warn,
         thresholds=th.to_dict(),
-        topology_status=("NOT_EVALUATED: band topology / Chern numbers / "
-                         "edge states are not computed by this package"),
+        topology_status="NOT_EVALUATED",
+        topology_note=("band topology / Chern numbers / edge states are not "
+                       "computed by this package; the reported direct and "
+                       "indirect gaps are plain band-energy differences"),
         elapsed_s=float(time.perf_counter() - t0))
     with open(os.path.join(outdir, "gap_report.json"), "w",
               encoding="utf-8") as fh:
         json.dump(report, fh, indent=2, ensure_ascii=False, default=_jdef)
     scan_fields = ["variant", "polarization", "ellipticity", "sign", "hw",
-                   "gamma", "E_peak_Vnm", "grid", "direct_gap_ev",
-                   "direct_gap_k", "indirect_gap_ev", "vbm_ev", "vbm_k",
-                   "cbm_ev", "cbm_k", "n_negative_direct_gaps"]
+                   "gamma", "E_peak_Vnm", "grid", "min_direct_gap_ev",
+                   "min_direct_gap_k", "indirect_gap_ev", "indirect_gap_closed",
+                   "vbm_ev", "vbm_k", "cbm_ev", "cbm_k"]
     _write_csv(os.path.join(outdir, "field_scan.csv"), scan_rows,
                scan_fields)
     _write_csv(os.path.join(outdir, "candidate_points.csv"), cand_rows,
