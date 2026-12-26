@@ -146,54 +146,115 @@ class TestCacheSecurity(unittest.TestCase):
             with open(bad, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "x")
 
-    @unittest.skipUnless(os.name == "posix", "POSIX ownership/permissions")
+    def _stat_stub(self, mode):
+        from types import SimpleNamespace
+        uid = os.getuid() if hasattr(os, "getuid") else 0
+        st = SimpleNamespace(st_mode=mode, st_uid=uid, st_mtime=1000.0)
+        return st
+
+    def _patch_stat(self, target_path, mode):
+        """Patch os.stat/os.lstat/os.fstat for one path with a fake mode.
+
+        Lets the POSIX ownership/permission branches be exercised on every
+        platform without relying on chmod/symlink privileges.
+        """
+        real_stat = os.stat
+        real_lstat = os.lstat
+        real_fstat = os.fstat
+        stub = self._stat_stub(mode)
+        real_stat_result = None
+        try:
+            real_stat_result = real_lstat(target_path)
+        except OSError:
+            pass
+
+        def stat_side(path, *a, **kw):
+            if os.path.abspath(os.fspath(path)) == os.path.abspath(target_path):
+                return stub
+            return real_stat(path, *a, **kw)
+
+        def lstat_side(path, *a, **kw):
+            if os.path.abspath(os.fspath(path)) == os.path.abspath(target_path):
+                return stub
+            return real_lstat(path, *a, **kw)
+
+        def fstat_side(fd):
+            real = real_fstat(fd)
+            if (real_stat_result is not None
+                    and real.st_ino == real_stat_result.st_ino
+                    and real.st_dev == real_stat_result.st_dev):
+                return stub
+            return real
+        return stat_side, lstat_side, fstat_side
+
     def test_unsafe_directory_permissions_rejected(self):
+        import stat as stat_mod
         with tempfile.TemporaryDirectory() as tmp:
             d = os.path.join(tmp, "shared")
             os.mkdir(d)
-            os.chmod(d, 0o777)
-            self.assertFalse(cache_mod._trusted_directory(d))
-            self.assertFalse(cache_mod._trusted_directory(d, create=True))
+            # unsafe: group/world writable directory is refused
+            st, lst, fst = self._patch_stat(d, stat_mod.S_IFDIR | 0o777)
+            with mock.patch.object(cache_mod, "_IS_POSIX", True), \
+                    mock.patch.object(cache_mod.os, "stat", st), \
+                    mock.patch.object(cache_mod.os, "lstat", lst):
+                self.assertFalse(cache_mod._trusted_directory(d))
+                self.assertFalse(cache_mod._trusted_directory(d,
+                                                             create=True))
+                # same ownership/perm rules accept a private 0700 directory
+                safe = self._stat_stub(stat_mod.S_IFDIR | 0o700)
+                st_safe, _, _ = self._patch_stat(d, stat_mod.S_IFDIR | 0o700)
+                with mock.patch.object(cache_mod.os, "stat", st_safe):
+                    self.assertTrue(cache_mod._trusted_directory(d))
+            if os.name == "posix":
+                # real POSIX permission bits follow the same rule
+                os.chmod(d, 0o777)
+                self.assertFalse(cache_mod._trusted_directory(d))
 
-    @unittest.skipUnless(os.name == "posix", "POSIX symlink semantics")
     def test_symlink_directory_and_file_rejected(self):
+        import stat as stat_mod
         with tempfile.TemporaryDirectory() as tmp:
-            target = os.path.join(tmp, "target")
-            os.mkdir(target, 0o700)
-            link = os.path.join(tmp, "link")
-            os.symlink(target, link)
-            self.assertFalse(cache_mod._trusted_directory(link))
-            real = os.path.join(target, "entry.pkl")
+            d = os.path.join(tmp, "d")
+            os.mkdir(d)
+            # a symlinked cache directory is refused
+            with mock.patch.object(cache_mod.os.path, "islink",
+                                   lambda p: os.path.abspath(p)
+                                   == os.path.abspath(d)):
+                self.assertFalse(cache_mod._trusted_directory(d))
+            # a trusted regular entry is loaded, a symlinked entry is not
+            real = os.path.join(d, "entry.pkl")
             with open(real, "wb") as fh:
                 pickle.dump({"model": "STALE", "spin": "STALE",
                              "schema": cache_mod.CACHE_SCHEMA}, fh)
-            os.chmod(real, 0o600)
-            self.assertTrue(cache_mod._trusted_file(real))
-            self.assertEqual(cache_mod._read_cache(real),
-                             ("STALE", "STALE"))
-            # a symlinked pickle inside a trusted directory is never loaded
-            os.remove(real)
-            outside = os.path.join(tmp, "outside.pkl")
-            with open(outside, "wb") as fh:
-                pickle.dump({"model": "STALE", "spin": "STALE",
-                             "schema": cache_mod.CACHE_SCHEMA}, fh)
-            os.symlink(outside, real)
-            self.assertFalse(cache_mod._trusted_file(real))
-            self.assertIsNone(cache_mod._read_cache(real))
+            st, lst, fst = self._patch_stat(real, stat_mod.S_IFREG | 0o600)
+            with mock.patch.object(cache_mod, "_IS_POSIX", True), \
+                    mock.patch.object(cache_mod.os, "lstat", lst), \
+                    mock.patch.object(cache_mod.os, "fstat", fst):
+                self.assertTrue(cache_mod._trusted_file(real))
+                self.assertEqual(cache_mod._read_cache(real),
+                                 ("STALE", "STALE"))
+            # symlink mode on the path: never trusted, never loaded
+            st_l, lst_l, fst_l = self._patch_stat(
+                real, stat_mod.S_IFLNK | 0o777)
+            with mock.patch.object(cache_mod, "_IS_POSIX", True), \
+                    mock.patch.object(cache_mod.os, "lstat", lst_l):
+                self.assertFalse(cache_mod._trusted_file(real))
+                self.assertIsNone(cache_mod._read_cache(real))
 
-    @unittest.skipUnless(os.name == "posix", "POSIX ownership/permissions")
     def test_untrusted_directory_pickle_not_loaded(self):
+        import stat as stat_mod
         with tempfile.TemporaryDirectory() as tmp:
             d = os.path.join(tmp, "shared")
             os.mkdir(d)
-            os.chmod(d, 0o777)
             cfg = {"kind": "analytic", "name": "x", "model": {}}
             path = os.path.join(d, cache_mod._cache_key(cfg) + ".pkl")
             with open(path, "wb") as fh:
                 pickle.dump({"model": "STALE", "spin": "STALE",
                              "schema": cache_mod.CACHE_SCHEMA}, fh)
-            os.chmod(path, 0o600)
-            with mock.patch.object(cache_mod, "cache_dir", return_value=d), \
+            st, lst, fst = self._patch_stat(d, stat_mod.S_IFDIR | 0o777)
+            with mock.patch.object(cache_mod, "_IS_POSIX", True), \
+                    mock.patch.object(cache_mod.os, "stat", st), \
+                    mock.patch.object(cache_mod.os, "lstat", lst), \
+                    mock.patch.object(cache_mod, "cache_dir", return_value=d), \
                     mock.patch("floquet_soc.core.model_factory.build_model",
                                lambda c: "FRESH"), \
                     mock.patch("floquet_soc.core.spin_operator."
@@ -201,16 +262,19 @@ class TestCacheSecurity(unittest.TestCase):
                 got = cache_mod.load_model_spin_cached(cfg)
             self.assertEqual(got, ("FRESH", "SPIN"))
 
-    @unittest.skipUnless(os.name == "posix", "POSIX file permissions")
     def test_world_writable_cache_entry_rejected(self):
+        import stat as stat_mod
         with tempfile.TemporaryDirectory() as tmp:
             p = os.path.join(tmp, "entry.pkl")
             with open(p, "wb") as fh:
                 pickle.dump({"model": "STALE", "spin": "STALE",
                              "schema": cache_mod.CACHE_SCHEMA}, fh)
-            os.chmod(p, 0o666)
-            self.assertFalse(cache_mod._trusted_file(p))
-            self.assertIsNone(cache_mod._read_cache(p))
+            st, lst, fst = self._patch_stat(p, stat_mod.S_IFREG | 0o666)
+            with mock.patch.object(cache_mod, "_IS_POSIX", True), \
+                    mock.patch.object(cache_mod.os, "lstat", lst), \
+                    mock.patch.object(cache_mod.os, "fstat", fst):
+                self.assertFalse(cache_mod._trusted_file(p))
+                self.assertIsNone(cache_mod._read_cache(p))
 
     def test_concurrent_multiprocess_atomic_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
