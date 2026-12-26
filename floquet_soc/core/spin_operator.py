@@ -247,8 +247,12 @@ def find_transform_files(spn_path: str) -> dict:
 
 
 def seedname_from_spn(spn_path: str) -> str:
-    """wannier90 seedname of an ``.spn`` file (``the reference spinor model.spn`` -> ``the reference spinor model``)."""
-    base = os.path.basename(os.fspath(spn_path))
+    """Wannier90 seedname of an ``.spn`` file, accepting ``/`` and ``\\``.
+
+    Examples: ``wannier90.spn`` -> ``wannier90``; ``C:/data/Si.spn`` -> ``Si``.
+    """
+    raw = os.fspath(spn_path).replace("\\", "/")
+    base = raw.rsplit("/", 1)[-1]
     stem, ext = os.path.splitext(base)
     return stem if ext.lower() == ".spn" else stem
 

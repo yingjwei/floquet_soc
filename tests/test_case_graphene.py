@@ -287,7 +287,18 @@ def test_expected_hr_readback_and_export_reproducibility(tmp_path):
     assert val["exported_hr_file"] == "wannier90_hr.dat"
     new_text = (out / "wannier90_hr.dat").read_text()
     exp_text = (CASE / "expected" / "wannier90_hr.dat").read_text()
-    assert new_text == exp_text
+    assert new_text.splitlines()[0] == exp_text.splitlines()[0]
+    assert len(new_text.splitlines()) == len(exp_text.splitlines())
+    # Compare by value: the last-bit sign of zero can differ between BLAS
+    # builds, which is irrelevant to the exported Hamiltonian.
+    nw_new, nr_new, deg_new, R_new, H_new = _independent_parse_hr(
+        out / "wannier90_hr.dat")
+    nw_exp, nr_exp, deg_exp, R_exp, H_exp = _independent_parse_hr(
+        CASE / "expected" / "wannier90_hr.dat")
+    assert (nw_new, nr_new) == (nw_exp, nr_exp)
+    assert np.array_equal(deg_new, deg_exp)
+    assert np.array_equal(R_new, R_exp)
+    assert np.max(np.abs(H_new - H_exp)) < 1e-12
     # PNG-only figures
     assert list(out.glob("*.png"))
     assert not list(out.glob("*.pdf")) and not list(out.glob("*.svg"))
