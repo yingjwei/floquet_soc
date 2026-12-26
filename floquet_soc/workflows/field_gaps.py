@@ -82,6 +82,18 @@ def _model_key(model) -> str:
     lat = np.asarray(getattr(model, "lattice", np.eye(3)), float)
     h.update(np.round(lat, 6).tobytes())
     h.update(str(int(model.nw)).encode())
+    # Wannier90 use_ws_distance expansion lives in HR_full / Rlist_full, not
+    # in HR / Rlist: without them the wsvec-on and wsvec-off models would
+    # share one cache key and silently reuse the wrong effective HR.
+    Hf = getattr(model, "HR_full", None)
+    if Hf is not None:
+        Rf = np.asarray(model.Rlist_full, int)
+        Hf = np.asarray(Hf, complex)
+        h.update(b"wsvec_full")
+        h.update(np.ascontiguousarray(Rf, dtype=np.int64).tobytes())
+        flat_f = Hf.ravel()
+        step_f = max(1, flat_f.size // 400000)
+        h.update(np.ascontiguousarray(flat_f[::step_f], dtype=np.complex128).tobytes())
     return h.hexdigest()[:16]
 
 

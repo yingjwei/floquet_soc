@@ -355,6 +355,25 @@ class TestFieldGapScan:
         assert e3["cached"] is False
         assert e3["key"] != e1["key"]
 
+    def test_model_key_distinguishes_wsvec_expansion(self):
+        from types import SimpleNamespace
+        from floquet_soc.workflows.field_gaps import _model_key
+        R = np.zeros((1, 3), int)
+        H = np.ones((1, 2, 2), complex)
+        base = dict(Rlist=R, HR=H, ndegen=np.ones(1),
+                    lattice=np.eye(3), nw=2)
+        m_off = SimpleNamespace(**base, Rlist_full=None, HR_full=None)
+        m_on = SimpleNamespace(**base, Rlist_full=R.copy(),
+                               HR_full=H.copy())
+        m_on2 = SimpleNamespace(
+            **base, Rlist_full=np.array([[0, 0, 0], [1, 0, 0]]),
+            HR_full=np.stack([H[0], 0.5 * H[0]]))
+        k_off, k_on, k_on2 = (_model_key(m) for m in (m_off, m_on, m_on2))
+        assert k_off != k_on != k_on2
+        assert k_off != k_on2
+        assert k_on == _model_key(SimpleNamespace(**base, Rlist_full=R.copy(),
+                                                  HR_full=H.copy()))
+
     def test_tiered_grid_scan_structure_and_refinement(self, tmp_path):
         cfg = _write_toy(tmp_path)
         model = build_model(cfg)
