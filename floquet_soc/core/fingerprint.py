@@ -12,8 +12,12 @@ Wannier centres ``tau``.  Sampling a subset of these arrays can collide
 between a wsvec-on / wsvec-off model or between two centre geometries, so
 the fingerprint hashes the complete contents with SHA-256.
 
-The digest is memoised on the model instance: computing it costs one pass
-over the real-space arrays per model (not per k point or per drive).
+The digest is recomputed from the current arrays on every call.  It is
+deliberately **not** memoised on the model instance: in-place edits to
+``HR``/``HR_full``, ``Rlist``/``Rlist_full`` or ``tau`` after a first
+fingerprint would otherwise silently reuse a stale digest and hit a disk
+cache built for the old model.  The arrays are small compared with the
+solver work, so hashing once per cache-key construction is cheap.
 """
 from __future__ import annotations
 
@@ -25,8 +29,6 @@ import numpy as np
 #: (Peierls Fourier components + real-space convolution) changes.
 ALGORITHM_VERSION = "floquet_soc.effective_hr.sha256.v2"
 
-_CACHE_ATTR = "_floquet_content_fingerprint"
-
 
 def _update_array(hasher, label: str, arr, dtype) -> None:
     a = np.ascontiguousarray(np.asarray(arr, dtype=dtype))
@@ -36,10 +38,11 @@ def _update_array(hasher, label: str, arr, dtype) -> None:
 
 
 def model_content_key(model) -> str:
-    """Full-content SHA-256 fingerprint of a tight-binding / Wannier model."""
-    cached = getattr(model, _CACHE_ATTR, None)
-    if isinstance(cached, str) and len(cached) == 64:
-        return cached
+    """Full-content SHA-256 fingerprint of a tight-binding / Wannier model.
+
+    Recomputed on every call so any in-place change of the Hamiltonian
+    matrices, R vectors, lattice or Wannier centres yields a new digest.
+    """
     h = hashlib.sha256()
     h.update(ALGORITHM_VERSION.encode("ascii"))
     h.update(f"kind={getattr(model, 'kind', '')};".encode("utf-8"))
@@ -70,9 +73,4 @@ def model_content_key(model) -> str:
         _update_array(h, "tau", tau, np.float64)
     else:
         h.update(b"tau:absent;")
-    digest = h.hexdigest()
-    try:
-        setattr(model, _CACHE_ATTR, digest)
-    except (AttributeError, TypeError):
-        pass
-    return digest
+    return h.hexdigest()

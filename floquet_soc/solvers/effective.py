@@ -62,7 +62,7 @@ def effective_hamiltonian(model, drive, k, order=None, n_harm=3, n_step=400,
     corr = vv_correction(Hp, drive.hw, n_harm=p_max)
     H_eff = H0 + corr
     handle_high_frequency(H0, corr, check_validity=check_validity,
-                          context="effective_hamiltonian")
+                          context="effective_hamiltonian", hw=drive.hw)
     return H_eff
 
 

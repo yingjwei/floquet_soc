@@ -186,6 +186,134 @@ def test_linear_polarization_keeps_a_gapless_dirac_point():
     assert abs(res.x - shift_ref) / shift_ref < 1e-3
 
 
+def test_high_frequency_validity_at_dirac_point_not_misjudged():
+    """The gapless Dirac point must not fail the 1/omega validity check.
+
+    H_0(k=K) is degenerate (zero level spacing inside the target subspace);
+    the van Vleck correction is what opens the gap there.  The validity
+    diagnostics must treat the near-degenerate subspace separately from
+    higher-order/gap risk, and the default check_validity="warn" path must
+    not emit a bogus HighFrequencyWarning.
+    """
+    import warnings
+    from floquet_soc.solvers.validity import build_validity_report
+    from floquet_soc.solvers.vv import HighFrequencyWarning, high_frequency_check
+
+    model = _model()
+    drive = _drive()
+    kfK = np.array(REF["static"]["dirac_points_frac"][0])
+    Hp = peierls_fourier_components(model, drive, kfK, pmax=4)
+    H0 = 0.5 * (Hp[0] + Hp[0].conj().T)
+    corr = sum((Hp[p] @ Hp[-p] - Hp[-p] @ Hp[p]) / (p * drive.hw)
+               for p in range(1, 5))
+    assert np.ptp(np.linalg.eigvalsh(H0)) < 1e-12
+    info = high_frequency_check(H0, corr, hw=drive.hw)
+    assert info["near_degenerate"] is True
+    assert info["gap_criterion"] == "not_applicable"
+    assert info["ratio"] is None
+    assert info["ratio_hw"] < 1e-3
+    assert info["valid"] is True and info["status"] == "PASS"
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Heff = effective_hamiltonian(model, drive, kfK, pmax=4, n_step=400)
+    assert not [w for w in caught
+                if issubclass(w.category, HighFrequencyWarning)]
+    Heff_off = effective_hamiltonian(model, drive, kfK, pmax=4,
+                                     n_step=400, check_validity=False)
+    # validity diagnostics never alter the effective Hamiltonian
+    assert np.max(np.abs(Heff - Heff_off)) == 0.0
+    assert float(np.ptp(np.linalg.eigvalsh(Heff))) == pytest.approx(
+        REF["high_frequency"]["circular_gap_ev"], rel=2e-3)
+
+    rep = build_validity_report(
+        model=model, drive=drive,
+        kpoints=[kfK, np.zeros(3), np.array([0.5, 0.0, 0.0])],
+        n_occ=1, pmax=4,
+        bessel=dict(truncation_residual=0.0,
+                    truncation_residual_actual=0.0),
+        pmax_eigen_diff_ev=0.0, kgrid_gap_diff_ev=0.0,
+        wannier_diff_ev=0.0)
+    hf = rep["components"]["high_frequency_expansion"]
+    assert hf["status"] == "PASS"
+    assert hf["n_points_near_degenerate_subspace"] >= 1
+    assert all(h["status"] == "PASS" for h in hf["details"])
+    at_k = [h for h in hf["details"]
+            if h["near_degenerate_subspace"]]
+    assert at_k and at_k[0]["gap_criterion"] == "not_applicable"
+    # the Dirac degeneracy is reported as a separate diagnostic, not as a
+    # photon resonance; no genuine resonance channel is present
+    pr = rep["components"]["photon_resonance"]
+    assert pr["n_near_degenerate_pairs"] >= 1
+    assert pr["n_strong_resonance_channels"] == 0
+    assert pr["status"] == "PASS"
+    assert rep["physics_status"] == "VALIDATED_NONRESONANT"
+
+
+def test_high_frequency_validity_at_dirac_point_not_misjudged():
+    """The gapless Dirac point must not fail the 1/omega validity check.
+
+    H_0(k=K) is degenerate (zero level spacing inside the target subspace);
+    the van Vleck correction is what opens the gap there.  The validity
+    diagnostics must treat the near-degenerate subspace separately from
+    higher-order/gap risk, and the default check_validity="warn" path must
+    not emit a bogus HighFrequencyWarning.
+    """
+    import warnings
+    from floquet_soc.solvers.validity import build_validity_report
+    from floquet_soc.solvers.vv import HighFrequencyWarning, high_frequency_check
+
+    model = _model()
+    drive = _drive()
+    kfK = np.array(REF["static"]["dirac_points_frac"][0])
+    Hp = peierls_fourier_components(model, drive, kfK, pmax=4)
+    H0 = 0.5 * (Hp[0] + Hp[0].conj().T)
+    corr = sum((Hp[p] @ Hp[-p] - Hp[-p] @ Hp[p]) / (p * drive.hw)
+               for p in range(1, 5))
+    assert np.ptp(np.linalg.eigvalsh(H0)) < 1e-12
+    info = high_frequency_check(H0, corr, hw=drive.hw)
+    assert info["near_degenerate"] is True
+    assert info["gap_criterion"] == "not_applicable"
+    assert info["ratio"] is None
+    assert info["ratio_hw"] < 1e-3
+    assert info["valid"] is True and info["status"] == "PASS"
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Heff = effective_hamiltonian(model, drive, kfK, pmax=4, n_step=400)
+    assert not [w for w in caught
+                if issubclass(w.category, HighFrequencyWarning)]
+    Heff_off = effective_hamiltonian(model, drive, kfK, pmax=4,
+                                     n_step=400, check_validity=False)
+    # validity diagnostics never alter the effective Hamiltonian
+    assert np.max(np.abs(Heff - Heff_off)) == 0.0
+    assert float(np.ptp(np.linalg.eigvalsh(Heff))) == pytest.approx(
+        REF["high_frequency"]["circular_gap_ev"], rel=2e-3)
+
+    rep = build_validity_report(
+        model=model, drive=drive,
+        kpoints=[kfK, np.zeros(3), np.array([0.5, 0.0, 0.0])],
+        n_occ=1, pmax=4,
+        bessel=dict(truncation_residual=0.0,
+                    truncation_residual_actual=0.0),
+        pmax_eigen_diff_ev=0.0, kgrid_gap_diff_ev=0.0,
+        wannier_diff_ev=0.0)
+    hf = rep["components"]["high_frequency_expansion"]
+    assert hf["status"] == "PASS"
+    assert hf["n_points_near_degenerate_subspace"] >= 1
+    assert all(h["status"] == "PASS" for h in hf["details"])
+    at_k = [h for h in hf["details"]
+            if h["near_degenerate_subspace"]]
+    assert at_k and at_k[0]["gap_criterion"] == "not_applicable"
+    # the Dirac degeneracy is reported as a separate diagnostic, not as a
+    # photon resonance; no genuine resonance channel is present
+    pr = rep["components"]["photon_resonance"]
+    assert pr["n_near_degenerate_pairs"] >= 1
+    assert pr["n_strong_resonance_channels"] == 0
+    assert pr["status"] == "PASS"
+    assert rep["physics_status"] == "VALIDATED_NONRESONANT"
+
+
 def test_sambe_and_evolution_agree_for_graphene():
     model = _model()
     kfK = np.array(REF["static"]["dirac_points_frac"][0])

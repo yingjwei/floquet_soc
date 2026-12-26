@@ -73,9 +73,10 @@ def _model_key(model) -> str:
 
     Covers the folded ``(R, ndegen, HR)`` arrays, the wsvec-expanded
     ``(Rlist_full, HR_full)`` arrays when present, the lattice and the Wannier
-    centres ``tau`` (the Peierls displacement tensor).  The digest is memoised
-    on the model, so repeated calls at every k point are O(1).  Kept as a
-    thin alias for existing callers and cache tests.
+    centres ``tau`` (the Peierls displacement tensor).  The digest is
+    recomputed from the current arrays on every call (no model-instance
+    memoisation), so in-place edits to HR/Rlist/tau invalidate the cache.
+    Kept as a thin alias for existing callers and cache tests.
     """
     return model_content_key(model)
 
@@ -125,8 +126,9 @@ def effective_hr_cached(model, drive, pmax, *, cache_dir=None,
     The cache key is a SHA-256 over: the full model content fingerprint
     (folded and wsvec-expanded hoppings, R vectors, ndegen, lattice, Wannier
     centres), all drive parameters, the solver name, ``pmax`` and the
-    algorithm version.  The model fingerprint is memoised on the model, so a
-    scan over many k points / field variants hashes the hoppings once.
+    algorithm version.  The model fingerprint is recomputed from the current
+    arrays on every call, so edits to the Hamiltonian or Wannier centres
+    cannot reuse a stale effective-HR cache entry.
     """
     key = dict(model=_model_key(model), pmax=int(pmax),
                drive=_drive_key(drive),

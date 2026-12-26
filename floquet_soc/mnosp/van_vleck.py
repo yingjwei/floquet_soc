@@ -93,7 +93,7 @@ def van_vleck_hk(model, drive, k, nq=1, n_step=400, analytic=False,
     if check_validity not in (False, None, "off"):
         H0 = 0.5 * (hp[0] + hp[0].conj().T)
         handle_high_frequency(H0, corr, check_validity=check_validity,
-                              context="van_vleck_hk")
+                              context="van_vleck_hk", hw=drive.hw)
     # No silent Hermiticity averaging: H_q^dag = H_-q makes H_eff Hermitian
     # by construction; a residual above rounding means an upstream defect.
     assert_hermitian(H, rtol=1e-9, what="van Vleck H_eff")

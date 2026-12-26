@@ -103,45 +103,113 @@ def vv_from_components(hp, hw, vv_order=1, n_harm=None):
     return H + vv_correction(hp, hw, n_harm=n_harm)
 
 
+def _grade_ratio(ratio, warn_ratio, valid_ratio, strong_ratio):
+    """Return ``(level, status, valid)`` for one dimensionless ratio."""
+    if ratio <= warn_ratio:
+        return "ok", "PASS", True
+    if ratio <= valid_ratio:
+        return "weak", "WARN", True
+    if ratio <= strong_ratio:
+        return "marginal", "WARN", False
+    return "invalid", "FAIL", False
+
+
+def _worst_level(a, b):
+    order = {"ok": 0, "weak": 1, "marginal": 2, "invalid": 3}
+    return a if order[a] >= order[b] else b
+
+
 def high_frequency_check(H0, corr, warn_ratio=0.1, valid_ratio=0.5,
-                         strong_ratio=2.0):
+                         strong_ratio=2.0, hw=None,
+                         near_degenerate_ev=1.0e-3):
     """Graded validity report for the first-order 1/omega expansion.
 
-    The correction magnitude ``max|corr|`` is compared with the smallest
-    positive level spacing of ``H0`` (the multiphoton-resonance scale):
+    Two independent dimensionless measures are graded with the same
+    ``ok/weak/marginal/invalid`` ladder:
 
-    * ``ratio <= warn_ratio``         -> level ``"ok"``, status ``"PASS"``
-    * ``warn_ratio < ratio <= valid`` -> level ``"weak"``, status ``"WARN"``
-    * ``valid < ratio <= strong``     -> level ``"marginal"``, status ``"WARN"``
-    * ``ratio > strong``              -> level ``"invalid"``, status ``"FAIL"``
+    * ``ratio_hw = max|corr| / (hbar*omega)`` (when ``hw`` is supplied): the
+      expansion parameter of the 1/omega series and a direct higher-order
+      risk indicator;
+    * ``ratio_gap = max|corr| / min(non-degenerate level spacing)``: the size
+      of the correction relative to levels that are actually separated.
 
-    ``valid`` keeps the historical boolean meaning (``ratio <= 0.5``); the
-    keywords ``level`` / ``status`` give the three-level grading used by the
-    callers (the default behaviour is a warning, never a silent hard stop).
+    Level splittings ``<= near_degenerate_ev`` are treated as an
+    **intrinsic near-degenerate subspace** (e.g. a Dirac/Kramers point or the
+    target two-level subspace) and excluded from the gap denominator.  The
+    zero splitting inside such a subspace is not a high-frequency-expansion
+    failure: the van Vleck correction is precisely what splits that subspace,
+    and the degenerate perturbation parameter is ``corr/(hbar*omega)`` while
+    genuine photon resonances are diagnosed separately by
+    :func:`floquet_soc.solvers.validity.photon_resonance_diagnostics`.  If no
+    separated spacing exists, the gap criterion is reported as
+    ``"not_applicable"`` and only the ``hw`` ratio (if given) grades the
+    expansion.
+
+    ``valid`` keeps the historical meaning (no marginal/invalid grade);
+    keywords ``level`` / ``status`` give the graded labels.  Default callers
+    warn, never silently hard-stop.
     """
-    eig = np.linalg.eigvalsh(0.5 * (H0 + H0.conj().T))
+    H0 = 0.5 * (np.asarray(H0, complex) + np.asarray(H0, complex).conj().T)
+    corr = np.asarray(corr, complex)
+    eig = np.linalg.eigvalsh(H0)
     spacings = np.diff(np.sort(eig))
-    positive = spacings[spacings > 1e-9]
-    scale = float(positive.min()) if positive.size else float(
-        max(np.max(np.abs(eig)), 1e-12))
-    size = float(np.max(np.abs(corr)))
-    ratio = size / max(scale, 1e-12)
-    if ratio <= warn_ratio:
-        level, status = "ok", "PASS"
-    elif ratio <= valid_ratio:
-        level, status = "weak", "WARN"
-    elif ratio <= strong_ratio:
-        level, status = "marginal", "WARN"
-    else:
-        level, status = "invalid", "FAIL"
-    valid = ratio <= valid_ratio
-    message = (f"1/omega correction {size:.3g} eV vs level spacing "
-               f"{scale:.3g} eV (ratio {ratio:.2f}, {level})")
+    near = spacings[spacings <= float(near_degenerate_ev)]
+    separated = spacings[spacings > float(near_degenerate_ev)]
+    size = float(np.max(np.abs(corr))) if corr.size else 0.0
+
+    parts = []
+    levels = []
+    statuses = []
+    valids = []
+    gap_scale = None
+    ratio_gap = None
+    ratio_hw = None
+    if separated.size:
+        gap_scale = float(separated.min())
+        ratio_gap = size / max(gap_scale, 1e-12)
+        lvl, st, ok = _grade_ratio(ratio_gap, warn_ratio, valid_ratio,
+                                   strong_ratio)
+        levels.append(lvl); statuses.append(st); valids.append(ok)
+        parts.append(f"vs smallest non-degenerate level spacing "
+                     f"{gap_scale:.3g} eV (ratio {ratio_gap:.2f}, {lvl})")
+    if hw is not None:
+        hw = abs(float(hw))
+        ratio_hw = size / max(hw, 1e-12)
+        lvl, st, ok = _grade_ratio(ratio_hw, warn_ratio, valid_ratio,
+                                   strong_ratio)
+        levels.append(lvl); statuses.append(st); valids.append(ok)
+        parts.append(f"vs hbar*omega {hw:.3g} eV (ratio {ratio_hw:.2g}, "
+                     f"{lvl})")
+    if not levels:
+        # Only near-degenerate splittings and no hw supplied: the gap
+        # criterion is undefined, not a failure.
+        levels.append("ok"); statuses.append("PASS"); valids.append(True)
+    level = levels[0]
+    for lv in levels[1:]:
+        level = _worst_level(level, lv)
+    status = ("FAIL" if "FAIL" in statuses else
+              ("WARN" if "WARN" in statuses else "PASS"))
+    valid = all(valids)
+
+    message = f"1/omega correction {size:.3g} eV " + "; ".join(parts) + f" ({level})"
+    if near.size:
+        message += (f"; {near.size} near-degenerate level splitting(s) "
+                    f"<= {float(near_degenerate_ev):.3g} eV excluded from "
+                    f"the gap criterion (degenerate target subspace: "
+                    f"governed by the 1/omega ratio and photon-resonance "
+                    f"diagnostics)")
     if not valid:
         message += ("; the high-frequency expansion is not reliable here "
                     "(use the Sambe or time-evolution solver)")
     return dict(valid=bool(valid), level=level, status=status,
-                correction=size, spacing_scale=scale, ratio=float(ratio),
+                correction=size, spacing_scale=gap_scale, ratio=ratio_gap,
+                ratio_hw=ratio_hw, hw=(None if hw is None else float(hw)),
+                gap_criterion=("checked" if ratio_gap is not None
+                               else "not_applicable"),
+                near_degenerate=bool(near.size),
+                near_degenerate_splittings=(
+                    [float(x) for x in near] if near.size else []),
+                near_degenerate_ev=float(near_degenerate_ev),
                 warn_ratio=float(warn_ratio), valid_ratio=float(valid_ratio),
                 strong_ratio=float(strong_ratio), message=message)
 
@@ -161,19 +229,23 @@ def parse_check_mode(check_validity) -> str:
         f"(use False/'off', True/'warn', or 'raise')")
 
 
-def handle_high_frequency(H0, corr, check_validity="warn", context="H_eff"):
+def handle_high_frequency(H0, corr, check_validity="warn", context="H_eff",
+                          hw=None, near_degenerate_ev=1.0e-3):
     """Apply the graded high-frequency policy; returns the check dict or None.
 
     ``True``/``"warn"`` emits :class:`HighFrequencyWarning` when the graded
-    check is not ``"ok"``.  ``"raise"``/``"strict"`` raises
-    :class:`HighFrequencyNotValid` when the correction exceeds the historical
-    ``0.5 * spacing`` threshold.  The old behaviour of raising on every
-    marginal point is therefore opt-in.
+    check is not ``"PASS"``.  ``"raise"``/``"strict"`` raises
+    :class:`HighFrequencyNotValid` when the correction is graded
+    marginal/invalid (``valid`` false).  ``hw`` enables the explicit
+    ``corr/(hbar*omega)`` expansion-parameter grading; near-degenerate
+    splittings ``<= near_degenerate_ev`` are excluded from the gap criterion
+    (see :func:`high_frequency_check`).
     """
     mode = parse_check_mode(check_validity)
     if mode == "off":
         return None
-    info = high_frequency_check(H0, corr)
+    info = high_frequency_check(H0, corr, hw=hw,
+                                near_degenerate_ev=near_degenerate_ev)
     if mode == "raise":
         if not info["valid"]:
             raise HighFrequencyNotValid(f"{context}: {info['message']}")

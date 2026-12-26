@@ -1,22 +1,34 @@
 # -*- coding: utf-8 -*-
 """Parsed-model cache (saves ~20 s of parsing per command / worker).
 
-Design constraints learned the hard way:
-
-* the cache must **not** live inside the package tree (``outputs/_cache`` in the
-  repo): any run recreated it after a manual ``rm``, so "delete the cache" was
-  never a durable action.  Location: ``$FLOQUET_SOC_CACHE`` or
-  ``<system temp>/floquet_soc-cache``.
-* the key must carry a **schema version**, otherwise a cache written by an
-  older layout is unpickled into the current classes (``__setstate__`` fills
-  the missing fields silently) and quietly feeds stale objects.
-* writes must be **atomic** and the store **bounded**: worker processes hit the
-  same key concurrently, and each entry of a 156-orbital model is ~180 MB.
+Location and security (Linux/HPC shared hosts)
+----------------------------------------------
+* The cache never lives inside the package tree.  Default location is the
+  per-user cache directory: ``$FLOQUET_SOC_CACHE`` if set,
+  ``$XDG_CACHE_HOME/floquet_soc`` when ``XDG_CACHE_HOME`` is set, otherwise
+  ``~/.cache/floquet_soc``.  A shared ``/tmp`` directory is never the default.
+* Before reading or writing, the directory is verified: it must not be a
+  symlink, must be a directory owned by the current user (POSIX) and must not
+  be group/other writable (POSIX).  It is created with mode ``0700`` when it
+  does not exist.
+* Pickle files are only loaded when they are regular files (never symlinks),
+  owned by the current user, not group/other writable, opened with
+  ``O_NOFOLLOW`` and carrying the current :data:`CACHE_SCHEMA`.  Any cache
+  directory or entry that fails these checks is ignored: the cache is simply
+  disabled and the model is built fresh; normal computation is never blocked
+  or failed because of an unusable cache.
+* Writes are atomic (unique ``mkstemp`` file in the same directory, fsync,
+  ``os.replace``) so concurrent worker processes on Linux never observe a
+  half-written entry; the store is bounded by eviction of the oldest entries.
+* The key carries a schema version, file sizes/mtimes and SHA-256 content
+  hashes of small input files, the config/model fields and the spin source so
+  edited inputs or changed switches invalidate the cache.
 """
 import hashlib
 import json
 import os
 import pickle
+import stat
 import tempfile
 
 # bump when the pickled payload layout changes (new/renamed model attributes,
@@ -26,6 +38,7 @@ DEFAULT_MAX_ENTRIES = 8
 # content-hash files up to this size (key inputs are hr.dat/chk/eig/spn, which
 # are small; the ~180 MB objects are the *value*, never a key input)
 _CONTENT_HASH_MAX = 64 * 1024 * 1024
+_IS_POSIX = os.name == "posix"
 
 
 def _content_hash(path: str) -> str:
@@ -36,12 +49,31 @@ def _content_hash(path: str) -> str:
     return h.hexdigest()
 
 
+def _current_uid():
+    return os.getuid() if hasattr(os, "getuid") else None
+
+
 def cache_dir() -> str:
-    """Cache root: explicit env var wins, otherwise the system temp dir."""
+    """Per-user cache root (never a shared temp directory by default).
+
+    Priority: ``$FLOQUET_SOC_CACHE``, then ``$XDG_CACHE_HOME/floquet_soc``,
+    then ``~/.cache/floquet_soc``.
+    """
     env = os.environ.get("FLOQUET_SOC_CACHE")
     if env:
-        return os.path.abspath(env)
-    return os.path.join(tempfile.gettempdir(), "floquet_soc-cache")
+        return os.path.abspath(os.path.expanduser(env))
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    if xdg:
+        base = os.path.abspath(os.path.expanduser(xdg))
+    else:
+        home = os.path.expanduser("~")
+        if not home or home == "~":
+            uid = _current_uid()
+            tag = str(uid) if uid is not None else "user"
+            return os.path.join(tempfile.gettempdir(),
+                                f"floquet_soc-cache-{tag}")
+        base = os.path.join(home, ".cache")
+    return os.path.join(base, "floquet_soc")
 
 
 def _max_entries() -> int:
@@ -74,10 +106,9 @@ def _cache_key(cfg):
             # directly change how the model is built; they are part of the key.
             # NB: booleans must NOT go through os.path.exists above (TypeError).
             h.update(f"{name}:{type(p).__name__}:{p}".encode())
-    # v0.1.5-rc1: analytic-model configs have no data files, so the file-stat
-    # hash alone gave the SAME key to every analytic config in one directory
-    # (e.g. rashba.json and rashba_dresselhaus.json) and a stale model could
-    # be loaded from the cache.  Include kind/name/model parameters.
+    # analytic-model configs have no data files, so the file-stat hash alone
+    # would give the SAME key to every analytic config in one directory;
+    # include kind/name/model parameters.
     h.update(f"kind:{cfg.get('kind')}".encode())
     h.update(f"name:{cfg.get('name')}".encode())
     h.update(json.dumps(cfg.get("model"), sort_keys=True,
@@ -96,13 +127,104 @@ def _cache_key(cfg):
     return h.hexdigest()[:24]
 
 
-def _evict(directory: str, keep: int) -> None:
-    """Drop the oldest entries beyond ``keep`` (best effort, never raises)."""
+def _trusted_directory(directory: str, create: bool = False) -> bool:
+    """Return True only for a private directory owned by the current user.
+
+    Unsafe existing paths (symlinks, other owners, group/other writable) are
+    refused rather than repaired; the caller then disables the cache.
+    """
     try:
-        entries = [os.path.join(directory, f) for f in os.listdir(directory)
-                   if f.endswith(".pkl")]
-        entries.sort(key=lambda p: os.path.getmtime(p))
-        for path in entries[:-keep] if keep < len(entries) else []:
+        if os.path.lexists(directory):
+            if os.path.islink(directory):
+                return False
+            st = os.stat(directory)
+            if not stat.S_ISDIR(st.st_mode):
+                return False
+            uid = _current_uid()
+            if uid is not None and st.st_uid != uid:
+                return False
+            if _IS_POSIX and (st.st_mode & 0o022):
+                return False
+            return True
+        if not create:
+            return False
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        if _IS_POSIX:
+            # tighten in case the directory already existed as a parent or
+            # was created under a permissive umask
+            os.chmod(directory, 0o700)
+        return _trusted_directory(directory, create=False)
+    except OSError:
+        return False
+
+
+def _trusted_file(path: str) -> bool:
+    """True for a regular, user-owned, non-group/world-writable file."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return False
+    uid = _current_uid()
+    if uid is not None and st.st_uid != uid:
+        return False
+    if _IS_POSIX and (st.st_mode & 0o022):
+        return False
+    return True
+
+
+def _read_cache(path: str):
+    """Load one cache entry only after validating directory entry safety."""
+    if not _trusted_file(path):
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = None
+    try:
+        fd = os.open(path, flags)
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode):
+            return None
+        uid = _current_uid()
+        if uid is not None and fst.st_uid != uid:
+            return None
+        if _IS_POSIX and (fst.st_mode & 0o022):
+            return None
+        with os.fdopen(fd, "rb") as f:
+            fd = None
+            obj = pickle.load(f)
+        if (not isinstance(obj, dict)
+                or obj.get("schema") != CACHE_SCHEMA
+                or "model" not in obj or "spin" not in obj):
+            return None
+        return obj["model"], obj["spin"]
+    except Exception:                                     # noqa: BLE001
+        return None
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def _evict(directory: str, keep: int) -> None:
+    """Drop the oldest trusted entries beyond ``keep`` (best effort)."""
+    try:
+        entries = []
+        for f in os.listdir(directory):
+            if not f.endswith(".pkl"):
+                continue
+            p = os.path.join(directory, f)
+            if not _trusted_file(p):
+                continue
+            try:
+                entries.append((os.lstat(p).st_mtime, p))
+            except OSError:
+                pass
+        entries.sort(key=lambda item: item[0])
+        for _mt, path in (entries[:-keep] if keep < len(entries) else []):
             try:
                 os.remove(path)
             except OSError:
@@ -112,40 +234,61 @@ def _evict(directory: str, keep: int) -> None:
 
 
 def _atomic_write(path: str, obj) -> None:
-    tmp = f"{path}.tmp{os.getpid()}"
-    with open(tmp, "wb") as f:
-        pickle.dump(obj, f, protocol=pickle.HIGHEST_PROTOCOL)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    """Atomically write a private cache entry (multiprocess-safe)."""
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".cache-", suffix=".tmp",
+                               dir=directory)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            fd = None
+            pickle.dump(obj, f, protocol=pickle.HIGHEST_PROTOCOL)
+            f.flush()
+            os.fsync(f.fileno())
+        if _IS_POSIX:
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def load_model_spin_cached(cfg):
-    """Return (model, spin) using an on-disk pickle cache when possible."""
+    """Return ``(model, spin)`` using an on-disk pickle cache when safe.
+
+    If the cache directory is unsafe or unusable, caching is disabled and the
+    model/spin are built normally (never failing the computation).
+    """
     from .model_factory import build_model
     from .spin_operator import load_spin_for_model
 
     directory = cache_dir()
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, _cache_key(cfg) + ".pkl")
-    if os.path.exists(path):
+    trusted = _trusted_directory(directory, create=True)
+    path = None
+    if trusted:
         try:
-            with open(path, "rb") as f:
-                obj = pickle.load(f)
-            return obj["model"], obj["spin"]
+            path = os.path.join(directory, _cache_key(cfg) + ".pkl")
+            cached = _read_cache(path)
         except Exception:                                 # noqa: BLE001
-            # stale/corrupt entry (half-written by an older version, or from
-            # another schema): rebuild instead of failing the command
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+            # any cache misbehaviour disables caching, never the solver
+            trusted = False
+            cached = None
+        if cached is not None:
+            return cached
     model = build_model(cfg)
     spin = load_spin_for_model(cfg, model)
-    try:
-        _atomic_write(path, dict(model=model, spin=spin,
-                                 schema=CACHE_SCHEMA))
-        _evict(directory, _max_entries())
-    except OSError:
-        pass
+    if trusted and path is not None:
+        try:
+            _atomic_write(path, dict(model=model, spin=spin,
+                                     schema=CACHE_SCHEMA))
+            _evict(directory, _max_entries())
+        except Exception:                                 # noqa: BLE001
+            pass
     return model, spin

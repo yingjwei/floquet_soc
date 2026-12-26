@@ -178,9 +178,15 @@ public validation cases live in `tests/cases/`:
 - `soc_material`: real spinor Wannier model (48 Wannier functions, 1T'-MoS2).
   The Wannier90 files are not redistributed with this MIT package; download
   instructions, checksums and provenance are in
-  `tests/cases/soc_material/README.md`.  Tests that need these files are marked
-  `external_data` and are skipped with an explicit reason when the files are
-  absent.
+  `tests/cases/soc_material/README.md`.  The model uses the atomic-position
+  approximation for the Wannier centres; the tests validate reading the real
+  SOC Hamiltonian, numerical evaluation and HR export read-back.  The
+  `num_electrons = 28` setting is a band-selection input index, not evidence
+  of the physical filling of a real material, and this case does not validate
+  light-induced topological phases.  When the files are present their SHA-256
+  digests are verified automatically against `reference.json`; tests that need
+  these files are marked `external_data` and are skipped with an explicit
+  reason when the files are absent.
 
 ## License and citation
 

@@ -90,11 +90,25 @@ and `van_vleck` paths.
 
 ### Validity check
 
-`high_frequency_check` compares `||H_eff - H_0||` with the spacing scale
-`hbar omega` and classifies the result as `ok`, `weak`, `marginal` or
-`invalid` (`||corr||/hbar omega <= 0.1, <= 0.5, <= 2.0, > 2.0`).  By default a
-warning is issued above the validity threshold; `check_validity="raise"`
-turns it into an exception, `"off"` disables it.
+`high_frequency_check` grades the first-order correction `||corr|| =
+max|H_eff - H_0|` with the same `ok / weak / marginal / invalid` ladder
+(`ratio <= 0.1, <= 0.5, <= 2.0, > 2.0`) against two independent measures:
+
+- `ratio_hw = ||corr|| / (hbar omega)`, the expansion parameter of the
+  `1/omega` series and the direct higher-order-risk indicator;
+- `ratio_gap = ||corr|| / min(non-degenerate level spacing)`, using only
+  splittings strictly larger than `near_degenerate_ev` (default `1e-3 eV`).
+
+Level splittings at or below `near_degenerate_ev` are treated as an intrinsic
+near-degenerate subspace (e.g. a Dirac/Kramers point or the target two-level
+subspace) and are excluded from `ratio_gap`.  The zero splitting inside such a
+subspace is not a high-frequency failure: the van Vleck correction is what
+splits it, and in the degenerate subspace the expansion parameter is
+`ratio_hw`, while genuine photon resonances are diagnosed separately by the
+matrix-element based `photon_resonance` check.  Higher-order risk and
+genuine separated-gap warnings are preserved.  By default a warning is issued
+above the validity threshold; `check_validity="raise"` turns it into an
+exception, `"off"` disables it.
 
 ## 4. Time evolution
 
@@ -238,12 +252,15 @@ only when:
 - the Fourier truncation `pmax` and photon window `m_sp` are converged.
 
 `floquet_soc.solvers.validity` evaluates these conditions (Bessel tail,
-`pmax` eigenvalue error, high-frequency ratio, resonance proximity to the
-static gap, near-degeneracy, k-grid/Wannier interpolation quality) and reports
-`VALIDATED_NONRESONANT` only when all checks pass; otherwise the physics
-status is `NOT_VALIDATED` or `WARN` with explicit reasons.  Near a resonance
-or at strong drive the exact time-evolution or Sambe solvers must be used; the
-effective Hamiltonian is then only a qualitative guide.
+`pmax` eigenvalue error, the `ratio_hw` and non-degenerate-gap high-frequency
+ratios, genuine photon-resonance channels in the time-averaged eigenbasis,
+k-grid/Wannier interpolation quality) and reports `VALIDATED_NONRESONANT` only
+when all checks pass; otherwise the physics status is `NOT_VALIDATED` or
+`WARN` with explicit reasons.  Degeneracies intrinsic to `H_0(k)` are
+reported separately as near-degenerate pairs/subspaces and are not counted as
+a high-frequency failure or a photon resonance by themselves.  Near a genuine
+resonance or at strong drive the exact time-evolution or Sambe solvers must be
+used; the effective Hamiltonian is then only a qualitative guide.
 
 ## 12. Applicability of the exported `wannier90_hr.dat`
 

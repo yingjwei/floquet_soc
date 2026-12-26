@@ -115,6 +115,112 @@ def test_van_vleck_commutator_and_handedness():
 
 
 @pytest.mark.parametrize("sign", [1, -1])
+def test_high_frequency_validity_for_rotating_two_level(sign):
+    """The degenerate H_0=0 target subspace must pass the 1/omega check.
+
+    First-order van Vleck gives the mass +-g^2/(hbar*omega); the zero
+    splitting of the time-averaged Hamiltonian is the target subspace being
+    split by the drive, not a high-frequency failure.
+    """
+    import warnings
+    from floquet_soc.solvers.validity import build_validity_report
+    from floquet_soc.solvers.vv import HighFrequencyWarning, high_frequency_check
+
+    model = _model()
+    drive = _drive(sign)
+    k = np.zeros(3)
+    Hp = hkt_components(model, drive, k, pmax=8)
+    H0 = 0.5 * (Hp[0] + Hp[0].conj().T)
+    corr = sum((Hp[p] @ Hp[-p] - Hp[-p] @ Hp[p]) / (p * W)
+               for p in range(1, 9))
+    assert np.ptp(np.linalg.eigvalsh(H0)) < 1e-12
+    info = high_frequency_check(H0, corr, hw=W)
+    assert info["near_degenerate"] is True
+    assert info["gap_criterion"] == "not_applicable"
+    assert info["status"] == "PASS" and info["valid"] is True
+    assert info["ratio_hw"] == pytest.approx(
+        REF["analytic"]["van_vleck_mass_ev"] / W, rel=1e-10)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Heff = effective_hamiltonian(model, drive, k, pmax=4, n_step=400)
+    assert not [w for w in caught
+                if issubclass(w.category, HighFrequencyWarning)]
+    # the effective Hamiltonian itself is unchanged
+    assert np.max(np.abs(Heff - np.asarray(
+        REF["analytic"][
+            "van_vleck_H_drive_sign_plus_ev" if sign > 0
+            else "van_vleck_H_drive_sign_minus_ev"], complex))) < 1e-14
+
+    rep = build_validity_report(
+        model=model, drive=drive, kpoints=[k], n_occ=1, pmax=8,
+        bessel=dict(truncation_residual=0.0,
+                    truncation_residual_actual=0.0),
+        pmax_eigen_diff_ev=0.0, kgrid_gap_diff_ev=0.0,
+        wannier_diff_ev=0.0)
+    comps = rep["components"]
+    assert comps["high_frequency_expansion"]["status"] == "PASS"
+    hf = comps["high_frequency_expansion"]["details"][0]
+    assert hf["near_degenerate_subspace"] is True
+    assert hf["gap_criterion"] == "not_applicable"
+    assert comps["photon_resonance"]["status"] == "PASS"
+    assert rep["physics_status"] == "VALIDATED_NONRESONANT"
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_high_frequency_validity_for_rotating_two_level(sign):
+    """The degenerate H_0=0 target subspace must pass the 1/omega check.
+
+    First-order van Vleck gives the mass +-g^2/(hbar*omega); the zero
+    splitting of the time-averaged Hamiltonian is the target subspace being
+    split by the drive, not a high-frequency failure.
+    """
+    import warnings
+    from floquet_soc.solvers.validity import build_validity_report
+    from floquet_soc.solvers.vv import HighFrequencyWarning, high_frequency_check
+
+    model = _model()
+    drive = _drive(sign)
+    k = np.zeros(3)
+    Hp = hkt_components(model, drive, k, pmax=8)
+    H0 = 0.5 * (Hp[0] + Hp[0].conj().T)
+    corr = sum((Hp[p] @ Hp[-p] - Hp[-p] @ Hp[p]) / (p * W)
+               for p in range(1, 9))
+    assert np.ptp(np.linalg.eigvalsh(H0)) < 1e-12
+    info = high_frequency_check(H0, corr, hw=W)
+    assert info["near_degenerate"] is True
+    assert info["gap_criterion"] == "not_applicable"
+    assert info["status"] == "PASS" and info["valid"] is True
+    assert info["ratio_hw"] == pytest.approx(
+        REF["analytic"]["van_vleck_mass_ev"] / W, rel=1e-10)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Heff = effective_hamiltonian(model, drive, k, pmax=4, n_step=400)
+    assert not [w for w in caught
+                if issubclass(w.category, HighFrequencyWarning)]
+    # the effective Hamiltonian itself is unchanged
+    assert np.max(np.abs(Heff - np.asarray(
+        REF["analytic"][
+            "van_vleck_H_drive_sign_plus_ev" if sign > 0
+            else "van_vleck_H_drive_sign_minus_ev"], complex))) < 1e-14
+
+    rep = build_validity_report(
+        model=model, drive=drive, kpoints=[k], n_occ=1, pmax=8,
+        bessel=dict(truncation_residual=0.0,
+                    truncation_residual_actual=0.0),
+        pmax_eigen_diff_ev=0.0, kgrid_gap_diff_ev=0.0,
+        wannier_diff_ev=0.0)
+    comps = rep["components"]
+    assert comps["high_frequency_expansion"]["status"] == "PASS"
+    hf = comps["high_frequency_expansion"]["details"][0]
+    assert hf["near_degenerate_subspace"] is True
+    assert hf["gap_criterion"] == "not_applicable"
+    assert comps["photon_resonance"]["status"] == "PASS"
+    assert rep["physics_status"] == "VALIDATED_NONRESONANT"
+
+
+@pytest.mark.parametrize("sign", [1, -1])
 def test_exact_evolution_and_sambe_against_analytic_quasienergy(sign):
     model = _model()
     drive = _drive(sign)

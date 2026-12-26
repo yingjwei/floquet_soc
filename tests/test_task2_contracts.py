@@ -38,11 +38,20 @@ def test_full_content_fingerprint_covers_all_arrays():
     ref = _model_key(SimpleNamespace(**base))
     assert len(ref) == 64
     assert model_content_key(SimpleNamespace(**base)) == ref
-    # a memoised fingerprint is attached and reused
+    # the fingerprint is recomputed from the current arrays on every call
+    # (no stale model-instance memoisation after in-place edits)
     obj = SimpleNamespace(**base)
     k1 = _model_key(obj)
-    assert getattr(obj, "_floquet_content_fingerprint") == k1
-    assert _model_key(obj) == k1
+    assert len(k1) == 64
+    assert not hasattr(obj, "_floquet_content_fingerprint")
+    obj.HR[0, 0, 0] += 1e-12
+    k2 = _model_key(obj)
+    assert k2 != k1, "in-place HR edit must invalidate the fingerprint"
+    obj.tau[0, 0] += 0.25
+    k3 = _model_key(obj)
+    assert k3 != k2, "in-place Wannier-centre edit must invalidate it"
+    obj.Rlist[1, 0] += 1
+    assert _model_key(obj) != k3
 
     variants = []
     for name, change in (
@@ -151,6 +160,18 @@ def test_effective_hr_cache_content_key_and_zero_field(tmp_path):
     assert e3["cached"] is False
     assert e3["key"]["model"] != e1["key"]["model"]
     assert e3["meta"]["model_fingerprint"] != e1["meta"]["model_fingerprint"]
+    # in-place edits on the same model instance must miss the old cache too
+    # (fingerprint is not memoised: no stale key for modified HR or centres)
+    model4 = _toy_model(tmp_path)
+    ea = effective_hr_cached(model4, drive, 3, cache_dir=str(cache))
+    model4.HR[0, 0, 0] += 1e-6
+    eb = effective_hr_cached(model4, drive, 3, cache_dir=str(cache))
+    assert eb["cached"] is False
+    assert eb["key"]["model"] != ea["key"]["model"]
+    model4.tau[0, 0] += 0.1
+    ec = effective_hr_cached(model4, drive, 3, cache_dir=str(cache))
+    assert ec["cached"] is False
+    assert ec["key"]["model"] != eb["key"]["model"]
     # zero-field effective HR is the static Wannier HR
     drive0 = Drive.from_config({"hw": 2.0, "gamma": 0.0,
                                 "polarization": "circular", "sign": 1},

@@ -243,6 +243,111 @@ class TestVanVleckKernel:
             handle_high_frequency(H0, big_arr, "raise")
         assert handle_high_frequency(H0, big_arr, False) is None
 
+    def test_degenerate_subspace_and_higher_order_hw_grading(self):
+        H0 = np.zeros((2, 2), complex)
+        corr = np.diag([0.005, -0.005]).astype(complex)
+        ok = high_frequency_check(H0, corr, hw=2.0)
+        assert ok["status"] == "PASS" and ok["valid"] is True
+        assert ok["near_degenerate"] is True
+        assert ok["gap_criterion"] == "not_applicable"
+        assert ok["ratio"] is None
+        assert ok["ratio_hw"] == pytest.approx(0.0025)
+        # near-degenerate splittings are excluded, separated levels are not
+        H0m = np.diag([0.0, 5e-4, 1.0])
+        sep = high_frequency_check(H0m, np.diag([0.05, 0.0, 0.0]), hw=2.0)
+        assert sep["near_degenerate"] is True
+        assert sep["gap_criterion"] == "checked"
+        assert sep["spacing_scale"] == pytest.approx(1.0 - 5e-4, abs=1e-3)
+        assert sep["status"] == "PASS"
+        # higher-order 1/omega risk warnings are retained via corr/hw
+        warn_hw = high_frequency_check(H0, np.diag([0.25, -0.25]), hw=2.0)
+        assert warn_hw["status"] == "WARN"
+        assert warn_hw["level"] == "weak" and warn_hw["valid"] is True
+        marginal = high_frequency_check(H0, np.diag([1.5, -1.5]), hw=2.0)
+        assert marginal["status"] == "WARN"
+        assert marginal["level"] == "marginal" and marginal["valid"] is False
+        invalid = high_frequency_check(H0, np.diag([5.0, -5.0]), hw=2.0)
+        assert invalid["status"] == "FAIL" and invalid["valid"] is False
+        # a genuinely separated tiny gap still warns/fails as before
+        H0s = np.diag([0.0, 0.02, 2.0])
+        bad_gap = high_frequency_check(H0s, np.diag([0.045, 0.0, 0.0]),
+                                       hw=20.0)
+        assert bad_gap["gap_criterion"] == "checked"
+        assert bad_gap["ratio"] == pytest.approx(2.25)
+        assert bad_gap["status"] == "FAIL"
+        # warn mode still warns on genuine risk, raise mode still raises
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            handle_high_frequency(H0, np.diag([5.0, -5.0]), "warn", hw=2.0)
+        assert any(issubclass(w.category, HighFrequencyWarning)
+                   for w in caught)
+        with pytest.raises(HighFrequencyNotValid):
+            handle_high_frequency(H0, np.diag([5.0, -5.0]), "raise", hw=2.0)
+
+    def test_degenerate_subspace_and_higher_order_hw_grading(self):
+        H0 = np.zeros((2, 2), complex)
+        corr = np.diag([0.005, -0.005]).astype(complex)
+        ok = high_frequency_check(H0, corr, hw=2.0)
+        assert ok["status"] == "PASS" and ok["valid"] is True
+        assert ok["near_degenerate"] is True
+        assert ok["gap_criterion"] == "not_applicable"
+        assert ok["ratio"] is None
+        assert ok["ratio_hw"] == pytest.approx(0.0025)
+        # near-degenerate splittings are excluded, separated levels are not
+        H0m = np.diag([0.0, 5e-4, 1.0])
+        sep = high_frequency_check(H0m, np.diag([0.05, 0.0, 0.0]), hw=2.0)
+        assert sep["near_degenerate"] is True
+        assert sep["gap_criterion"] == "checked"
+        assert sep["spacing_scale"] == pytest.approx(1.0 - 5e-4, abs=1e-3)
+        assert sep["status"] == "PASS"
+        # higher-order 1/omega risk warnings are retained via corr/hw
+        warn_hw = high_frequency_check(H0, np.diag([0.25, -0.25]), hw=2.0)
+        assert warn_hw["status"] == "WARN"
+        assert warn_hw["level"] == "weak" and warn_hw["valid"] is True
+        marginal = high_frequency_check(H0, np.diag([1.5, -1.5]), hw=2.0)
+        assert marginal["status"] == "WARN"
+        assert marginal["level"] == "marginal" and marginal["valid"] is False
+        invalid = high_frequency_check(H0, np.diag([5.0, -5.0]), hw=2.0)
+        assert invalid["status"] == "FAIL" and invalid["valid"] is False
+        # a genuinely separated tiny gap still warns/fails as before
+        H0s = np.diag([0.0, 0.02, 2.0])
+        bad_gap = high_frequency_check(H0s, np.diag([0.045, 0.0, 0.0]),
+                                       hw=20.0)
+        assert bad_gap["gap_criterion"] == "checked"
+        assert bad_gap["ratio"] == pytest.approx(2.25)
+        assert bad_gap["status"] == "FAIL"
+        # warn mode still warns on genuine risk, raise mode still raises
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            handle_high_frequency(H0, np.diag([5.0, -5.0]), "warn", hw=2.0)
+        assert any(issubclass(w.category, HighFrequencyWarning)
+                   for w in caught)
+        with pytest.raises(HighFrequencyNotValid):
+            handle_high_frequency(H0, np.diag([5.0, -5.0]), "raise", hw=2.0)
+
+
+    def test_genuine_photon_resonance_still_fails_validity(self):
+        from floquet_soc.solvers.validity import (build_validity_report,
+                                                  photon_resonance_diagnostics)
+        model = _model()
+        drive = _drive(hw=1.5, gamma=0.5)
+        k = np.zeros(3)
+        res = photon_resonance_diagnostics(model, drive, k, n_occ=1,
+                                           pmax=4)
+        assert res["status"] == "STRONG_RESONANCE"
+        assert res["n_strong_resonance_channels"] >= 1
+        assert res["resonance_valid"] is False
+        rep = build_validity_report(
+            model=model, drive=drive, kpoints=[k], n_occ=1, pmax=4,
+            bessel=dict(truncation_residual=0.0,
+                        truncation_residual_actual=0.0),
+            pmax_eigen_diff_ev=0.0, kgrid_gap_diff_ev=0.0,
+            wannier_diff_ev=0.0)
+        assert rep["components"]["photon_resonance"]["status"] == "FAIL"
+        assert rep["physics_status"] == "NOT_VALIDATED"
+
 
 class TestSymmetriesAndGauge:
     def test_orbital_reordering_leaves_spectrum_invariant(self):

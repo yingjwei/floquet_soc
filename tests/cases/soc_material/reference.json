@@ -17,6 +17,15 @@
       }
     }
   },
+  "scope": {
+    "wannier_centres": "atomic positions of the Wannier90 input are used as an approximation for the Wannier centres (no centres/wsvec file is supplied); the Peierls displacement d_ij(R)=R+tau_j-tau_i is approximate",
+    "validated": "reading the real spinor SOC Wannier Hamiltonian, numerical evaluation (Hermiticity, Fourier components, Floquet solvers) and wannier90_hr.dat export read-back",
+    "not_validated": [
+      "physical filling of a real material: num_electrons=28 is a band-selection input index, not evidence of physical occupation",
+      "light-induced topological phase or any topological classification"
+    ],
+    "checksum_policy": "external Wannier90 files are checked automatically against the SHA-256 digests in dataset.files whenever they are present"
+  },
   "model": {
     "num_wann": 48,
     "num_bands": 144,
@@ -32,7 +41,8 @@
       "2": 20,
       "4": 4
     },
-    "num_electrons": 28
+    "num_electrons": 28,
+    "num_electrons_note": "band-selection input index (28), not a claim about the physical filling of a real material"
   },
   "static_reference": {
     "source": "independent tbmodels 1.4.3 Model.from_wannier_files reading the same Wannier90 hr.dat/win (no floquet_soc code)",

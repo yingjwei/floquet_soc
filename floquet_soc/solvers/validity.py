@@ -11,13 +11,20 @@ collapsed into a single "harmonic convergence" flag:
     Brillouin-zone sampling error of band edges / gaps (supplied measurement).
 ``high_frequency_expansion``
     Smallness of the 1/omega correction relative to ``hbar*omega`` and to the
-    local level spacing.  Harmonic convergence alone does **not** imply that
-    the 1/omega expansion is valid; this component is separate.
+    smallest **non-degenerate** level spacing.  Intrinsic near-degenerate
+    subspaces (splittings ``<= near_degenerate_ev``, e.g. a Dirac/Kramers
+    point or the target two-level subspace) are excluded from the gap
+    denominator: the van Vleck correction is what splits such a subspace, so
+    its internal zero/eigen-small splitting is not a failure criterion; the
+    expansion parameter there is ``||corr||/(hbar*omega)``.  Harmonic
+    convergence alone does **not** imply that the 1/omega expansion is
+    valid; this component is separate.
 ``photon_resonance``
-    Near-degenerate pairs and one-/multi-photon resonance channels evaluated
-    with eigenstates of the **time-averaged** Hamiltonian ``H_0(k)``, with
-    detuning ``Delta = E_m + p*hw - E_n`` and coupling
-    ``V = |<m|H_p(k)|n>|``.
+    Genuine one-/multi-photon resonance channels evaluated with eigenstates
+    of the **time-averaged** Hamiltonian ``H_0(k)``, with detuning
+    ``Delta = E_m + p*hw - E_n`` and coupling ``V = |<m|H_p(k)|n>|``.
+    Near-degenerate pairs are recorded for diagnostics but only significant
+    resonant couplings/ratios decide the status.
 ``wannier_interpolation``
     Input-fit/interpolation consistency (missing centres, wsvec convention
     conflict, read-back residual).
@@ -300,7 +307,7 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
             rst = "FAIL"
         elif max_ratio > th.resonance_ratio_fail:
             rst = "FAIL"
-        elif max_ratio > th.resonance_ratio_warn or n_near:
+        elif max_ratio > th.resonance_ratio_warn:
             rst = "WARN"
         else:
             rst = "PASS"
@@ -313,6 +320,10 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
             max_ratio_significant=max_ratio,
             resonance_points_checked=int(len(res_list)),
             reference="eigenbasis of time-averaged H_0(k)",
+            near_degenerate_note=(
+                "near-degenerate pairs are reported separately as a "
+                "degenerate-subspace diagnostic; only strong or "
+                "significant resonant channels affect this status"),
             thresholds=dict(detuning_ev=th.resonance_detuning_ev,
                             coupling_ev=th.resonance_coupling_ev,
                             ratio_warn=th.resonance_ratio_warn,
@@ -328,13 +339,20 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
             status=st, correction_size_ev=float(max(h["correction_ev"]
                                                     for h in hf_list)),
             max_corr_over_hw=hf_ratio, max_corr_over_gap=hf_gap_ratio,
+            n_points_near_degenerate_subspace=int(sum(
+                1 for h in hf_list if h.get("near_degenerate_subspace"))),
             thresholds=dict(ratio_hw_warn=th.hf_ratio_warn,
                             ratio_hw_fail=th.hf_ratio_fail,
                             ratio_gap_warn=th.hf_gap_ratio_warn,
-                            ratio_gap_fail=th.hf_gap_ratio_fail),
+                            ratio_gap_fail=th.hf_gap_ratio_fail,
+                            near_degenerate_ev=th.near_degenerate_ev),
             details=hf_list,
             note=("||H_eff - H_0|| must be small compared with hbar*omega and "
-                  "with the local level spacing; a converged harmonic "
+                  "with the smallest non-degenerate level spacing; zero or "
+                  "near-degenerate splittings inside a target subspace "
+                  "(<= near_degenerate_ev) are excluded from the gap "
+                  "criterion and treated as a degenerate-subspace diagnostic, "
+                  "not as a high-frequency failure; a converged harmonic "
                   "truncation does not test this"))
     else:
         comps["photon_resonance"] = dict(
@@ -425,9 +443,15 @@ def _worst_warn(a, b):
 
 
 def _hf_components(model, drive, k, pmax=None):
-    from ..drives.peierls import peierls_fourier_components
+    """Time-averaged ``H_0`` and first 1/omega correction at one k point.
+
+    Uses the shared Fourier-component route (:func:`hkt_components`) so both
+    Wannier/Peierls models and analytic continuum models (rotating-field
+    two-level benchmark) are supported consistently with the solvers.
+    """
+    from .evolution import hkt_components
     p = 6 if pmax is None else max(int(pmax), 2)
-    Hp = peierls_fourier_components(model, drive, k, pmax=p)
+    Hp = hkt_components(model, drive, k, pmax=p)
     H0 = np.asarray(Hp[0], complex)
     H0 = 0.5 * (H0 + H0.conj().T)
     corr = np.zeros_like(H0)
@@ -438,12 +462,23 @@ def _hf_components(model, drive, k, pmax=None):
 
 
 def _hf_diag(H0, corr, hw, th: ValidityThresholds):
-    size = float(np.max(np.abs(corr)))
+    """Grade the 1/omega correction; separate near-degenerate subspaces.
+
+    The gap denominator uses only splittings strictly greater than
+    ``th.near_degenerate_ev`` (separated levels).  Near-degenerate clusters
+    are recorded separately; their internal splitting is not a high-frequency
+    failure.  Higher-order risk is still graded by ``ratio_hw`` and by
+    ``ratio_gap`` for genuinely separated levels with the unchanged
+    thresholds.
+    """
+    size = float(np.max(np.abs(corr))) if np.asarray(corr).size else 0.0
     ratio_hw = size / max(abs(float(hw)), 1e-12)
-    eig = np.linalg.eigvalsh(H0)
+    eig = np.linalg.eigvalsh(0.5 * (np.asarray(H0, complex)
+                                    + np.asarray(H0, complex).conj().T))
     sp = np.diff(np.sort(eig))
-    sp = sp[sp > 1e-9]
-    scale = float(sp.min()) if sp.size else None
+    near = sp[sp <= float(th.near_degenerate_ev)]
+    sep = sp[sp > float(th.near_degenerate_ev)]
+    scale = float(sep.min()) if sep.size else None
     ratio_gap = size / scale if scale is not None else None
     st_hw = _grade(ratio_hw, th.hf_ratio_warn, th.hf_ratio_fail)
     st_gap = (_grade(ratio_gap, th.hf_gap_ratio_warn, th.hf_gap_ratio_fail)
@@ -452,6 +487,12 @@ def _hf_diag(H0, corr, hw, th: ValidityThresholds):
         "WARN" if "WARN" in (st_hw, st_gap) else "PASS")
     return dict(
         correction_ev=size, correction_norm_over_hw=ratio_hw,
-        ratio_hw=ratio_hw, level_spacing_min_ev=scale,
-        ratio_gap=ratio_gap, hermiticity_residual_ev=_herm_residual(corr),
-        status=status)
+        ratio_hw=ratio_hw, hw_ev=float(hw),
+        hw_ratio_status=st_hw,
+        level_spacing_min_ev=scale, ratio_gap=ratio_gap,
+        gap_ratio_status=st_gap,
+        gap_criterion=("checked" if ratio_gap is not None
+                       else "not_applicable"),
+        near_degenerate_subspace=bool(near.size),
+        near_degenerate_splittings_ev=[float(x) for x in near],
+        hermiticity_residual_ev=_herm_residual(corr), status=status)

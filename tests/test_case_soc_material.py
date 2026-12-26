@@ -4,12 +4,21 @@
 The raw dataset is not redistributed with the MIT package (GPL-3.0 upstream);
 download instructions are in ``tests/cases/soc_material/README.md``.  When
 the two files are absent, this module is skipped with an explicit reason.
+When they are present, an autouse fixture verifies their SHA-256 digests
+against ``reference.json`` automatically.
+
+Scope: the model uses the atomic-position approximation for the Wannier
+centres; the tests validate reading the real SOC Hamiltonian, numerical
+evaluation and HR export read-back.  ``num_electrons = 28`` is a
+band-selection input index, not evidence of the physical filling of a real
+material, and this case does not validate light-induced topological phases.
 
 Reference static eigenvalues in ``reference.json`` were computed with the
 independent ``tbmodels`` package, not with ``floquet_soc``.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,6 +45,31 @@ pytestmark = [
                "(download wannier90.win and wannier90_hr.dat from the pinned "
                "WannierTools commit; see tests/cases/soc_material/README.md)"),
 ]
+
+
+def _sha256_file(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _verify_external_dataset_checksums():
+    """Automatically check downloaded SOC files against reference.json."""
+    if not (WIN.is_file() and HR.is_file()):
+        return
+    for name, path in (("wannier90.win", WIN),
+                       ("wannier90_hr.dat", HR)):
+        expected = REF["dataset"]["files"][name]["sha256"]
+        actual = _sha256_file(path)
+        if actual != expected:
+            pytest.fail(
+                f"SHA-256 mismatch for external dataset file {name}: "
+                f"expected {expected}, got {actual}; re-download the pinned "
+                f"WannierTools copy described in "
+                f"tests/cases/soc_material/README.md")
 
 
 def _model() -> WannierModel:

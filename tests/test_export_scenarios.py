@@ -388,8 +388,22 @@ def test_real_soc_material_export(tmp_path):
     """
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     root = os.path.join(repo, "tests", "cases", "soc_material")
-    if not os.path.isfile(os.path.join(root, "wannier90_hr.dat")):
+    win_path = os.path.join(root, "wannier90.win")
+    hr_path = os.path.join(root, "wannier90_hr.dat")
+    if not (os.path.isfile(win_path) and os.path.isfile(hr_path)):
         pytest.skip("tests/cases/soc_material data not present")
+    # automatic integrity check of the downloaded external dataset
+    import hashlib
+    ref = json.loads(open(os.path.join(root, "reference.json"),
+                          encoding="utf-8").read())
+    for name, path in (("wannier90.win", win_path),
+                       ("wannier90_hr.dat", hr_path)):
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                h.update(block)
+        assert h.hexdigest() == ref["dataset"]["files"][name]["sha256"], (
+            f"SHA-256 mismatch for external dataset file {name}")
     cfg = {
         "name": "MoS2_1Tp", "kind": "wannier90", "root": root,
         "files": {"win": "wannier90.win", "hr": "wannier90_hr.dat"},
