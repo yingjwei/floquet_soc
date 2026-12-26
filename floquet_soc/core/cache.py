@@ -18,8 +18,9 @@ Location and security (Linux/HPC shared hosts)
   disabled and the model is built fresh; normal computation is never blocked
   or failed because of an unusable cache.
 * Writes are atomic (unique ``mkstemp`` file in the same directory, fsync,
-  ``os.replace``) so concurrent worker processes on Linux never observe a
-  half-written entry; the store is bounded by eviction of the oldest entries.
+  ``os.replace``, retrying transient sharing errors on Windows) so concurrent
+  worker processes never observe a half-written entry; the store is bounded by
+  eviction of the oldest entries.
 * The key carries a schema version, file sizes/mtimes and SHA-256 content
   hashes of small input files, the config/model fields and the spin source so
   edited inputs or changed switches invalidate the cache.
@@ -30,6 +31,7 @@ import os
 import pickle
 import stat
 import tempfile
+import time
 
 # bump when the pickled payload layout changes (new/renamed model attributes,
 # different spin-operator container, ...)
@@ -233,6 +235,26 @@ def _evict(directory: str, keep: int) -> None:
         pass
 
 
+def _replace_with_retry(tmp: str, path: str) -> None:
+    """``os.replace`` with a short retry for Windows sharing violations.
+
+    On Windows a concurrent replace of the same target can transiently fail
+    with access/sharing errors (WinError 5/32/33); Linux rename(2) is atomic
+    and does not need this.  The final attempt re-raises.
+    """
+    delay = 0.005
+    for attempt in range(10):
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError as exc:
+            transient = getattr(exc, "winerror", None) in (5, 32, 33)
+            if os.name != "nt" or not transient or attempt == 9:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.2)
+
+
 def _atomic_write(path: str, obj) -> None:
     """Atomically write a private cache entry (multiprocess-safe)."""
     directory = os.path.dirname(os.path.abspath(path)) or "."
@@ -246,7 +268,7 @@ def _atomic_write(path: str, obj) -> None:
             os.fsync(f.fileno())
         if _IS_POSIX:
             os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        _replace_with_retry(tmp, path)
     except Exception:
         if fd is not None:
             try:

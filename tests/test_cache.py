@@ -78,6 +78,41 @@ class TestAtomicWriteAndEviction(unittest.TestCase):
             self.assertEqual(left, ["e2.pkl", "e3.pkl"],
                              "oldest entries must be dropped first")
 
+    def test_transient_windows_replace_error_is_retried(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "entry.pkl")
+            real_replace = os.replace
+            attempts = []
+
+            def flaky(src, dst):
+                attempts.append(1)
+                if len(attempts) == 1:
+                    exc = PermissionError(13, "sharing violation")
+                    exc.winerror = 5
+                    raise exc
+                return real_replace(src, dst)
+
+            with mock.patch.object(cache_mod.os, "name", "nt"), \
+                    mock.patch.object(cache_mod.os, "replace", flaky):
+                cache_mod._atomic_write(path, {"a": 1})
+            self.assertEqual(len(attempts), 2)
+            with open(path, "rb") as fh:
+                self.assertEqual(pickle.load(fh), {"a": 1})
+            self.assertEqual([f for f in os.listdir(tmp) if ".tmp" in f], [])
+
+    def test_permanent_replace_error_cleans_temp_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "entry.pkl")
+
+            def failing(src, dst):
+                raise OSError(28, "no space left on device")
+
+            with mock.patch.object(cache_mod.os, "replace", failing):
+                with self.assertRaises(OSError):
+                    cache_mod._atomic_write(path, {"a": 1})
+            self.assertFalse(os.path.exists(path))
+            self.assertEqual([f for f in os.listdir(tmp) if ".tmp" in f], [])
+
     def test_eviction_survives_missing_dir(self):
         cache_mod._evict(os.path.join(tempfile.gettempdir(),
                                       "definitely-not-here-xyz"), 2)
