@@ -80,7 +80,7 @@ Publication defaults are shared by every plotting entry point: white
 background, black axes of width 1.2, inward ticks on all four sides, no grid,
 band linewidth 1.1, title 14 pt, high-symmetry labels 13 pt, tick labels 12 pt,
 legend 11 pt, light-grey high-symmetry vertical lines, grey dashed Fermi line,
-true Γ label, Times New Roman with a Linux serif fallback, PNG at 600 dpi.
+true Γ label, Arial with a Linux sans-serif fallback, PNG at 600 dpi.
 
 | File | Content |
 | --- | --- |

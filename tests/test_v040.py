@@ -303,3 +303,17 @@ def test_cli_no_args_check_and_missing_input(tmp_path, monkeypatch):
     assert (tmp_path / "model" / "results" / "result.json").is_file()
     monkeypatch.chdir(tmp_path)
     assert main(["check", "nonexistent.in"]) == 2
+
+
+def test_arial_font_baseline():
+    """All plotting entry points inherit one Arial-first sans-serif stack."""
+    from floquet_soc import plotting as P
+    from floquet_soc.core.plot_config import PlotConfig
+
+    assert P.BASE_RC["font.family"] == "sans-serif"
+    assert P.BASE_RC["font.sans-serif"][0] == "Arial"
+    assert P.BASE_RC["mathtext.fontset"] != "stix"
+    for kind in P.PRESETS:
+        rc = P.build_rc(kind, **PlotConfig().rc_overrides())
+        assert rc["font.family"] == "sans-serif"
+        assert rc["font.sans-serif"][0] == "Arial"

@@ -5,8 +5,8 @@ The module is the single in-package source of figure styling.  It has two
 layers:
 
 * ``BASE_RC`` -- white background, black frame, inward ticks, PNG-only output
-  at 600 dpi, Linux-safe serif font stack (Times New Roman when installed,
-  otherwise Liberation Serif / DejaVu Serif);
+  at 600 dpi, Linux-safe sans-serif font stack (Arial when installed,
+  otherwise Liberation Sans / Nimbus Sans / DejaVu Sans);
 * ``PRESETS`` -- per figure-kind overrides (rc parameters *and* layout tokens)
   for ``band`` (bands / spectra), ``scan`` (1D parameter scans), ``map``
   (2D colour maps), ``strip`` (multi-panel strips) and ``compare``.
@@ -40,10 +40,10 @@ import matplotlib.pyplot as plt  # noqa: E402  (after matplotlib import)
 
 #: Base rc parameters shared by every figure kind.
 BASE_RC = {
-    "font.family": "serif",
-    "font.serif": ["Times New Roman", "Liberation Serif", "Nimbus Roman",
-                   "DejaVu Serif"],
-    "mathtext.fontset": "stix",
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Liberation Sans", "Nimbus Sans",
+                        "DejaVu Sans"],
+    "mathtext.fontset": "dejavusans",
     "axes.unicode_minus": False,
     "figure.facecolor": "white",
     "axes.facecolor": "white",
@@ -122,7 +122,7 @@ def tokens(kind: str = "band", **over) -> dict:
     p = _preset(kind)
     t = dict(fig_w=p["tok"]["fig_w"], fig_h=p["tok"]["fig_h"],
              dpi=p["tok"]["dpi"],
-             font_family="serif", font_size=p["rc"]["font_size"],
+             font_family="sans-serif", font_size=p["rc"]["font_size"],
              axes_lw=p["rc"]["axes_lw"], tick_w=p["rc"]["tick_w"],
              tick_s=p["rc"]["tick_s"], tick_minor=p["rc"]["tick_minor"],
              label_fs=p["rc"]["label_fs"], tick_fs=p["rc"]["tick_fs"],

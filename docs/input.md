@@ -157,7 +157,7 @@ actual method and the k mesh are recorded in `result.json` and `run.log`.
 | `plot_legend`, `plot_title` | Legend and verbose title switches (default `true`, `false`) |
 | `band_window` | Legacy energy window `emin emax` in eV |
 
-Publication defaults: Times New Roman with Liberation/DejaVu Serif fallback on
+Publication defaults: Arial with Liberation/DejaVu Sans fallback on
 Linux, white background, black axes, inward ticks on all four sides, no grid,
 light-grey high-symmetry guide lines, grey dashed Fermi line, PNG only.
 

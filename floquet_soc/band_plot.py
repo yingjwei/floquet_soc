@@ -20,6 +20,9 @@ from .core.plot_config import PlotConfig
 PLOT_MODES = ("static", "effective", "overlay", "side_by_side", "zoom",
               "field_compare", "gap_vs_field", "gap_map")
 
+# Superscript via mathtext: Arial has no U+207B glyph.
+INV_ANG = r"Å$^{-1}$"
+
 
 def _gamma_label(label):
     txt = str(label)
@@ -46,8 +49,8 @@ def _style_axis(ax, data: BandData, pc: PlotConfig, *, show_legend=False,
     for spine in ax.spines.values():
         spine.set_linewidth(pc.framewidth)
         spine.set_color("black")
-    ax.set_xlabel("k-path (Å⁻¹)" if data.lattice is not None else "k-path",
-                  fontsize=pc.fontsize)
+    ax.set_xlabel(f"k-path ({INV_ANG})" if data.lattice is not None
+                  else "k-path", fontsize=pc.fontsize)
     ref_label = {
         "fermi": "Energy − E$_F$ (eV)",
         "vbm": "Energy − E$_{\\rm VBM}$ (eV)",
@@ -159,7 +162,7 @@ def render(static: BandData, effective: BandData | None = None, *,
             for i, (xs, ys, label) in enumerate(series):
                 ax.plot(xs, ys, color=palette[i % len(palette)],
                         lw=pc.linewidth, label=label)
-            ax.set_xlabel(xlabel or "Field amplitude kA (Å⁻¹)",
+            ax.set_xlabel(xlabel or f"Field amplitude kA ({INV_ANG})",
                           fontsize=pc.fontsize)
             ax.set_ylabel(ylabel or "Band gap (eV)", fontsize=pc.fontsize)
             ax.grid(False)
@@ -199,7 +202,7 @@ def render(static: BandData, effective: BandData | None = None, *,
             ax.set_yticks(hw_vals)
             ax.set_xlim(ka_vals[0] - dx / 2, ka_vals[-1] + dx / 2)
             ax.set_ylim(hw_vals[0] - dy / 2, hw_vals[-1] + dy / 2)
-            ax.set_xlabel(xlabel or "Field amplitude kA (Å⁻¹)",
+            ax.set_xlabel(xlabel or f"Field amplitude kA ({INV_ANG})",
                           fontsize=pc.fontsize)
             ax.set_ylabel(ylabel or "Photon energy ħω (eV)",
                           fontsize=pc.fontsize)

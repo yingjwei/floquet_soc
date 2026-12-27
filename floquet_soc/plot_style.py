@@ -3,7 +3,7 @@
 
 All figures in the package share the single publication-style baseline in
 :mod:`floquet_soc.plotting` (white background, black axes, inward ticks,
-600 dpi PNG output, Times New Roman with Liberation/DejaVu fallback).  This
+600 dpi PNG output, Arial with Liberation/DejaVu Sans fallback).  This
 module exposes the older helper API used by the CLI and benchmarks
 (``apply_style``, ``enforce_style``, colourbar / k-path / reference-line
 helpers and PNG-only ``save_figure``) without defining a second style.
