@@ -185,6 +185,29 @@ def test_plot_defaults_and_no_panel_fields():
     assert P.BASE_RC["font.sans-serif"][0] == "Arial"
 
 
+def test_band_axis_shows_only_high_symmetry_labels():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from floquet_soc.band_plot import _style_axis
+    from floquet_soc.core.band_data import BandData
+    x = np.linspace(0, 1, 11)
+    e = np.column_stack([-x, x])
+    d = BandData(x=x, energies=e, labels=["A", "K", "B"],
+                 node_indices=[0, 5, 10], lattice=np.eye(3),
+                 energy_reference="fermi", e_ref=0.0,
+                 metadata=dict(num_occupied_bands=1))
+    fig, ax = plt.subplots()
+    _style_axis(ax, d, PlotConfig())
+    assert ax.get_xlabel() == ""
+    texts = [t.get_text() for t in ax.get_xticklabels()]
+    assert texts == ["A", "K", "B"]
+    assert not any(t.replace(".", "").replace("-", "").isdigit()
+                   for t in texts)
+    plt.close(fig)
+
+
 # --------------------------------------------------------------- wanniertools
 def test_wt_example_files_and_inputs():
     required = [

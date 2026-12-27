@@ -62,9 +62,10 @@ def plot_bands(kpts, e, labels, path, window=None, lattice=None,
             ps.add_sym_labels(ax, kd, labels)
         else:
             ax.set_xlim(kd[0], kd[-1])
+            ax.set_xticks([])
+            ax.tick_params(axis="x", which="both", bottom=False, top=False)
         ax.set_ylim(ylo, yhi)
-        _finish_axes(ax, "k-path (1/$\\AA$)" if lattice is not None
-                     else "k-path", ylabel)
+        _finish_axes(ax, "", ylabel)
         fig.tight_layout()
         ps.save_figure(fig, path)
     print(f"figure: {path}")

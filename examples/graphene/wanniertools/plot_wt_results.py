@@ -61,7 +61,10 @@ def _read_bulkek(path):
 
 
 def _finish(ax, xlabel, ylabel):
-    ax.set_xlabel(xlabel, fontsize=PC.fontsize)
+    if xlabel:
+        ax.set_xlabel(xlabel, fontsize=PC.fontsize)
+    else:
+        ax.set_xlabel("")
     ax.set_ylabel(ylabel, fontsize=PC.fontsize)
     ax.tick_params(axis="both", which="major", direction="in", top=True,
                    right=True, labelsize=PC.ticksize, width=PC.framewidth)
@@ -100,7 +103,7 @@ def plot_bands():
     ax.set_ylim(-0.6, 0.6)
     ax.yaxis.set_major_locator(MultipleLocator(0.25))
     ax.axhline(0.0, color=PC.tokens()["ef_color"], ls="--", lw=0.8, zorder=1)
-    _finish(ax, r"k-path (Å$^{-1}$)", r"Energy − $E_F$ (eV)")
+    _finish(ax, "", r"Energy − $E_F$ (eV)")
     ax.legend(frameon=False, fontsize=PC.legend_size, loc="lower center",
               bbox_to_anchor=(0.5, 1.01), ncol=2, columnspacing=1.4,
               handlelength=2.2)

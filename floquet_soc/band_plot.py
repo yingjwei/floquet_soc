@@ -49,8 +49,12 @@ def _gamma_label(label):
 
 
 def _style_axis(ax, data: BandData, pc: PlotConfig, *, show_legend=False,
-                outside_legend=True, show_xlabel=True, tick_left=True):
-    """Apply the shared publication style to one band axis."""
+                outside_legend=True, show_xlabel=False, tick_left=True):
+    """Apply the shared publication style to one band axis.
+
+    The k axis shows only high-symmetry point labels: no numeric k ticks and
+    no axis title.  ``show_xlabel`` is kept for API compatibility but ignored.
+    """
     pos = data.node_positions
     if data.labels and len(data.labels) == len(pos):
         ax.set_xticks(pos)
@@ -59,8 +63,12 @@ def _style_axis(ax, data: BandData, pc: PlotConfig, *, show_legend=False,
         for p in pos:
             ax.axvline(p, color=pc.tokens()["kgrid_color"], ls="-",
                        lw=pc.tokens()["kgrid_lw"], zorder=0)
+        ax.tick_params(axis="x", which="minor", bottom=False, top=False)
     else:
         ax.set_xticks([])
+        ax.tick_params(axis="x", which="both", bottom=False, top=False,
+                       labelbottom=False)
+    ax.set_xlabel("")
     ax.set_xlim(data.x[0], data.x[-1])
     ax.grid(False)
     ax.tick_params(axis="both", direction="in", top=True, right=True,
@@ -68,11 +76,6 @@ def _style_axis(ax, data: BandData, pc: PlotConfig, *, show_legend=False,
     for spine in ax.spines.values():
         spine.set_linewidth(pc.framewidth)
         spine.set_color("black")
-    if show_xlabel:
-        ax.set_xlabel(f"k-path ({INV_ANG})" if data.lattice is not None
-                      else "k-path", fontsize=pc.fontsize)
-    else:
-        ax.set_xlabel("")
     if pc.ytick_step is not None:
         from matplotlib.ticker import MultipleLocator
         ax.yaxis.set_major_locator(MultipleLocator(float(pc.ytick_step)))

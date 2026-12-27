@@ -112,6 +112,7 @@ def add_sym_labels(ax, kd, labels, fontsize=None, node_indices=None):
                   else str(l) for l in (labels or [])]
     ax.set_xticks(pos)
     ax.set_xticklabels(ticklabels, fontsize=fontsize)
+    ax.tick_params(axis="x", which="minor", bottom=False, top=False)
     for p in pos:
         ax.axvline(p, color="#c8c8c8", ls="-", lw=0.6, alpha=0.9, zorder=0)
     ax.set_xlim(kd[0], kd[-1])

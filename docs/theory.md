@@ -295,8 +295,8 @@ Every figure is an independent single-axes PNG produced from the shared
 no title or grid, static bands in black and light-dressed bands in `#C62828`.
 There are no panels, `(a)/(b)` labels, side-by-side layouts or numbered file
 names.  Static and dressed bands always use the same energy reference
-(`e_ref`), and the k-path axis is the Cartesian reciprocal-space distance in
-1/Å.  Allowed modes are `static` (`bands_static.png`), `effective`
+(`e_ref`), and the k axis displays only the high-symmetry point labels: no
+numeric k ticks and no k-path axis title are drawn.  Allowed modes are `static` (`bands_static.png`), `effective`
 (`bands_dressed.png`), `overlay` (`bands_comparison.png`), `zoom`
 (`bands_zoom.png`), `field_compare` (`bands_field_compare.png`),
 `gap_vs_field` and `gap_map`.  Each mode writes exactly one PNG.
