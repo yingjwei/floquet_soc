@@ -9,7 +9,8 @@ loop or edge-state features.
 WannierTools used here: banner version `2.7.1`, `develop` branch `d4b0260`
 (2019-09-05), compiled from `wannier_tools-master.zip` with GNU Fortran 16.2.0
 (MSYS2 UCRT64, `-O2`, OpenBLAS/LAPACK) into `wt.x`. The verified data were
-produced with Floquet-SOC 0.4.2.
+produced with Floquet-SOC 0.4.2; the exported light-dressed Hamiltonian, WT
+inputs and raw WT outputs are unchanged in Floquet-SOC 0.4.3.
 
 ## Inputs and raw outputs
 
@@ -31,14 +32,38 @@ relative path `Hrfile = "../results/wannier90_hr.dat"` (no copy is kept).
 created from the raw WannierTools `Berrycurvature.dat` outputs (18 columns;
 the occupied-band `Omega_z` is column 9).
 
-`wanniercenter3D_Chern.dat` is the Wannier-centre data of the six Wilson-loop
-planes; columns 2-7 are the summed WCC for `k1=0, k1=0.5, k2=0, k2=0.5,
-k3=0, k3=0.5`. The Chern number is the total wrapped change of the summed WCC
-along each column:
+`Berrycurvature.dat` is written by WannierTools with 18 columns; the
+occupied-band total in column 9 is the `zz`-component returned by
+`Berry_curvature_singlek_numoccupied_total`:
 
 ```
-C = sum( wrap( wcc[i+1] - wcc[i] ) )     # wrap into [-0.5, 0.5)
+Omega_z(k) = 2 Im sum_{m occupied, n empty}
+             v_x(n,m) v_y(m,n) / (E_m - E_n)^2        [Angstrom^2]
 ```
+
+i.e. the Kubo formula with velocities
+`v = dH(k)/dk` in the eigenbasis of `H(k)`, summed over occupied-to-empty
+pairs. The full-BZ integral reported below uses the positive orientation
+`C_Berry = (1 / 2 pi) integral_BZ Omega_z(k) dk_x dk_y = mean(Omega_z) *
+A_BZ / (2 pi)`. With this convention the `sign = +1` data give `+0.99695`.
+
+`wanniercenter3D_Chern.dat` is the Wannier-centre data of the six Wilson-loop
+planes (`Chern_3D_calc` in `wannier_tools/src/wanniercenter.f90`): planes are
+`k1=0, k1=0.5, k2=0, k2=0.5, k3=0, k3=0.5`. `get_chern_number_from_wcc`
+first sums the occupied WCC modulo 1 on each k-point of the loop and then adds
+the wrapped differences along the loop:
+
+```
+w_sum(k) = (sum_occ wcc_occ(k)) mod 1
+C_Wilson = sum_k wrap( w_sum(k_{i+1}) - w_sum(k_i) )   # wrap into [-0.5, 0.5)
+```
+
+For the 2D model only the `k3=0` and `k3=0.5` planes are closed and both give
+the same integer. `C_Wilson` has the opposite sign to `C_Berry` here: the two
+numbers are the same topological invariant obtained with opposite loop /
+curvature orientation conventions (`C_Wilson = -sign(C_Berry) * |C|` in this
+data set). Both definitions are internally consistent and both flip sign when
+the light helicity is reversed (`sign = -1`), which is the physical check.
 
 `wanniercenter3D_Chern_reverse_helicity.dat` is the same raw output for the
 opposite light helicity (`sign = -1`), produced by rerunning the example input
@@ -47,22 +72,32 @@ exported Hamiltonian (the extra HR file is not duplicated here).
 
 ## Reproducing the WannierTools runs
 
-The inputs assume they are run from this directory (so that
-`../results/wannier90_hr.dat` resolves). WannierTools always reads the file
-named `wt.in` from the current directory and writes its outputs next to it.
-To keep the shipped raw outputs, copy this directory together with
-`../results/` to a scratch location and rename the wanted input:
+The inputs contain `Hrfile = "../results/wannier90_hr.dat"`, so the scratch
+tree must keep `results/` and `wanniertools/` as siblings. WannierTools always
+reads the file named `wt.in` from the current directory and writes its outputs
+next to it. From the repository root, copy both directories into the scratch
+location, verify that the HR file really exists at the resolved path, then
+back up `wt.in` before selecting another input:
 
 ```bash
-cp -r examples/graphene/wanniertools /tmp/wt_check
-mkdir -p /tmp/results_copy                 # keep the ../results layout
-```
-
-or, in place, back up the raw outputs first, then for example:
-
-```bash
+rm -rf /tmp/wt_check
+mkdir -p /tmp/wt_check
+cp -r examples/graphene/results       /tmp/wt_check/results
+cp -r examples/graphene/wanniertools  /tmp/wt_check/wanniertools
+test -f /tmp/wt_check/results/wannier90_hr.dat || {
+  echo "missing /tmp/wt_check/results/wannier90_hr.dat"; exit 1; }
+cd /tmp/wt_check/wanniertools
+ls -l ../results/wannier90_hr.dat          # must be listed
+cp wt.in wt.in.original                    # never lose the shipped input
 cp wt_slab.in wt.in && wt.x                # slab edge states
+# similarly: cp wt_berry.in wt.in && wt.x ; cp wt.in.original wt.in
 ```
+
+When the package is already installed and the public example was unpacked
+somewhere else, use that example root in place of `examples/graphene`; the
+relative layout (`<example>/results` and `<example>/wanniertools`) is what
+matters. The `<example>/results` directory is created by running the public
+example (`floquet-soc run floquet.in` in the example root).
 
 The runs are fast (seconds for bands, Chern and the slab; about a minute for
 the `801 x 801` Berry curvature). WannierTools writes many auxiliary files
@@ -83,7 +118,10 @@ defaults as the main package (`floquet_soc.plot_style` / `PlotConfig`: Arial,
 - `bands.png` - Floquet-SOC light-dressed bands (red) with WannierTools bulk
   eigenvalues (black open circles) along A-K-B;
 - `berry_curvature.png` - `Omega_z(kx, ky)` on the K patch;
-- `edge_states.png` - slab eigenvalues of the 200-cell slab around `E_F`.
+- `edge_states.png` - slab eigenvalues of the 200-cell slab around `E_F`;
+  bulk-like states are drawn as thin black lines while surface-localized
+  states are coloured by their `BS` (bottom surface, red) and `TS` (top
+  surface, blue) weights from columns 3-4 of `slabek.dat`.
 
 ## Results
 

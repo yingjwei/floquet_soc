@@ -403,7 +403,9 @@ def _apply_transforms(cfg: dict) -> dict:
                 # Without a_ref at parse time, Drive.from_config checks gamma
                 # against amplitude once the model's lattice is available.
             drv["amplitude"] = implied
-        drv.pop("e0_v_nm", None)
+        # Keep drive.e0_v_nm: field scans with scan_hw = [...] and a scalar
+        # E0 need the E0 value per photon energy at scan time (when hw is a
+        # list it cannot be converted to kA during parsing).
     files = cfg.get("files", {})
     if files.get("spn"):
         spin = cfg.setdefault("spin", {})

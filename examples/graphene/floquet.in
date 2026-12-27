@@ -1,5 +1,5 @@
 # =====================================================================
-# Floquet-SOC 0.4.2 公开算例：圆偏振光调控下的石墨烯（Chern 绝缘体验证）
+# Floquet-SOC 0.4.3 公开算例：圆偏振光调控下的石墨烯（Chern 绝缘体验证）
 # 模型：honeycomb 紧束缚，t = 2.7 eV，C-C = 1.42 Angstrom，2 个 Wannier 轨道
 # 参考：Oka & Aoki, Phys. Rev. B 79, 081406 (2009)
 # 参数：gamma = 0.3（kA = 0.1219754 1/Ang），hw = 20 eV
@@ -47,7 +47,7 @@ hw = 20.0 eV                       # 光子能量 ħω（高频区，理论验�
 kA = 0.121975409 1/Ang             # 矢势振幅（= gamma / a_ref = 0.3 / 2.4595），与 gamma、E0 三选一
 sign = 1                           # 圆偏振手性：+1 / -1（left / right）
 # gamma = 0.3                      # 无量纲振幅 gamma = kA * a_ref，与 kA 互斥
-# E0 = 8.13169393 V/nm             # 单轴峰值电场 E0 = 10 * hw * kA，与 kA 互斥
+# E0 = 24.3950818 V/nm             # 单轴峰值电场，与kA、gamma择一使用（E0 = 10 * hw * kA）
 # ellipticity = 1.0                # 椭圆偏振轴比（circular 时固定为 1）
 # phi_deg = 90                     # 两个偏振分量的相位差（度）
 # e1 = 1 0 0                       # 第一偏振方向单位矢量
@@ -76,9 +76,9 @@ nk_seg = 120                       # 每段路径采样点数（每段 120 个�
 
 # scan_mode = fixed_kA            # 扫描模式：fixed_kA | fixed_E0（fixed_E0 时横轴为 E0）
 # scan_hw = 10, 15, 20            # 光子能量扫描列表（eV）
-# scan_kA = 0.00:0.10:0.02        # 矢势振幅扫描：起点:终点:步长（1/Ang）
-# scan_gamma = 0.1, 0.2           # 无量纲振幅扫描列表（与 scan_kA 互斥）
-# scan_E0 = 1, 2, 3               # 电场强度扫描列表（V/nm，与 scan_kA 互斥）
+# scan_kA = 0.00:0.10:0.02        # 矢势振幅扫描：起点:终点:步长（1/Ang；与 scan_gamma、scan_E0 互斥）
+# scan_gamma = 0.1, 0.2           # 无量纲振幅扫描列表（kA = gamma / a_ref；与 scan_kA、scan_E0 互斥）
+# scan_E0 = 1, 2, 3               # 电场强度扫描列表（V/nm；需 scan_mode = fixed_E0，与 scan_kA、scan_gamma 互斥）
 # scan_sign = -1, 1               # 圆偏振手性扫描列表
 # scan_polarization = circular, linear   # 偏振类型扫描列表
 # scan_ellipticity = 0.2, 0.8     # 椭圆率扫描列表

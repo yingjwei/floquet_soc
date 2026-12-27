@@ -41,15 +41,24 @@ class TestScanWorkflow(unittest.TestCase):
         self.assertLess(float(np.nanmax(arr["wsum_err"])), 1e-6)
 
     def test_scan_cli(self):
-        cfg = write_cfg(os.path.join(TMP, "rashba.json"), RASHBA)
-        rc = cli_main(["scan", "--config", cfg,
-                       "--hw", "0.004", "0.008", "--gamma", "0.0", "0.002",
-                       "--n-step", "100", "--m-sp", "8",
-                       "--outdir", os.path.join(TMP, "scan")])
-        self.assertEqual(rc, 0)
-        d = np.load(os.path.join(TMP, "scan", "scan.npz"))
-        self.assertTrue(np.all(np.isfinite(d["mean_pol"])))
-        self.assertTrue(os.path.exists(os.path.join(TMP, "scan", "scan.png")))
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="floquet_scan_cli_") as tmp:
+            cfg = write_cfg(os.path.join(tmp, "rashba.json"), RASHBA)
+            outdir = os.path.join(tmp, "scan")
+            rc = cli_main(["scan", "--config", cfg,
+                           "--hw", "0.004", "0.008", "--gamma", "0.0", "0.002",
+                           "--n-step", "100", "--m-sp", "8",
+                           "--outdir", outdir])
+            self.assertEqual(rc, 0)
+            with np.load(os.path.join(outdir, "scan.npz")) as d:
+                self.assertTrue(np.all(np.isfinite(d["mean_pol"])))
+            # Contract: one standalone PNG per scanned quantity, never the
+            # old combined scan.png or a side-by-side panel figure.
+            for name in ("scan.npz", "scan_mean_pol.png",
+                         "scan_wsum_err.png"):
+                self.assertTrue(os.path.isfile(os.path.join(outdir, name)),
+                                name)
+            self.assertFalse(os.path.exists(os.path.join(outdir, "scan.png")))
 
 
 class TestConvergenceWorkflow(unittest.TestCase):

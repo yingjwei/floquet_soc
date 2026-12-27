@@ -1,4 +1,4 @@
-# Output reference (v0.4.2)
+# Output reference (v0.4.3)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into
@@ -168,8 +168,15 @@ diagnostics; `rigorous` additionally performs the requested uniform-mesh
 convergence check and exact-solver cross-checks. `result.json` records
 `exact_solvers` with `EXECUTED` or `NOT_REQUESTED` for `do_quasi`/`do_exact`,
 and any unexecuted external material-data validation is `NOT_VALIDATED`.
-`wannier_diff_ev` in the validity diagnostics is the `wannier90_hr.dat`
-read-back residual only, not a Wannier interpolation error.
+The exported-HR read-back residual is recorded separately under
+`validity_diagnostics.hr_readback`; `validity_diagnostics.wannier_diff_ev`
+is reserved for a measured DFT-to-Wannier fit error and stays `None` when no
+such measurement is supplied (the `wannier_interpolation` component is then
+`NOT_EVALUATED`, never `PASS`). In `standard` mode a gap difference sampled
+on the 1D k path is reported as `kpath_gap_diff_ev`/`kpath_details` and never
+as full-Brillouin-zone `kgrid_gap_diff_ev`; only `rigorous` mode evaluates a
+uniform-mesh grid comparison. The executed task list is recorded in
+`result.json` under `tasks_executed`.
 
 ## Logs
 

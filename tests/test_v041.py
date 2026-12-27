@@ -89,13 +89,24 @@ def test_uncomputed_validity_never_passes(tmp_path):
 
     std = _run(tmp_path, "std", mode="standard",
                calc="bands export_dressed")
-    assert std["physics_validity"]["status"] == "VALIDATED_NONRESONANT"
+    # The exported-HR read-back residual is a format check, NOT a DFT-to-
+    # Wannier fitting error; without a measured fit error the wannier
+    # component stays NOT_EVALUATED and the overall result is NOT_VALIDATED
+    # (unmeasured components never pass automatically).
+    assert std["physics_validity"]["status"] == "NOT_VALIDATED"
     assert std["validity_diagnostics"]["pmax_eigen_diff_ev"] is not None
-    assert std["validity_diagnostics"]["kgrid_gap_diff_ev"] is not None
-    assert std["validity_diagnostics"]["wannier_diff_ev"] is not None
-    # Without export_dressed the Wannier error is unmeasured, never fake PASS.
+    # standard mode samples only the requested 1D k path: reported as a
+    # k-path proxy, never as full-Brillouin-zone grid convergence.
+    assert std["validity_diagnostics"]["kgrid_gap_diff_ev"] is None
+    assert std["validity_diagnostics"]["kpath_gap_diff_ev"] is not None
+    assert std["validity_diagnostics"]["wannier_diff_ev"] is None
+    assert std["validity_diagnostics"]["hr_readback"]["status"] == "PASS"
+    comps_std = std["physics_validity"]["report"]["components"]
+    assert comps_std["wannier_interpolation"]["status"] == "NOT_EVALUATED"
+    # Without export_dressed the read-back is absent too; never fake PASS.
     std_no_export = _run(tmp_path, "std_noexp", mode="standard")
     assert std_no_export["validity_diagnostics"]["wannier_diff_ev"] is None
+    assert std_no_export["validity_diagnostics"]["hr_readback"] is None
     assert std_no_export["physics_validity"]["status"] == "NOT_VALIDATED"
     rig = _run(tmp_path, "rig", mode="rigorous")
     assert rig["validity_diagnostics"]["rigorous_convergence"] is not None

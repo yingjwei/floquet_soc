@@ -1,4 +1,4 @@
-# Input reference (v0.4.2)
+# Input reference (v0.4.3)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -34,7 +34,7 @@ workflows; see `floquet-soc --help`.
 
 | Keyword | Meaning |
 | --- | --- |
-| `calc` | One or more of `validate`, `bands`, `export_dressed`, `field_scan`, `mnosp` |
+| `calc` | One or more of `validate`, `bands`, `export_dressed`; `field_scan` must be run alone (combining it with other tasks is an explicit error, never silently ignored) |
 | `calc_mode` | `fast` (screen), `standard` (default) or `rigorous`; `fast` always marks physics `NOT_VALIDATED` |
 | `output_level` | `minimal`, `standard` (default) or `debug` |
 | `overwrite` | `true` to write into an existing non-empty results directory (default `false`) |

@@ -24,7 +24,7 @@ from .core.wannier import write_hr
 
 HALDANE_NAME = "haldane_qwz"
 
-#: Minimal v0.4.2 template written by ``floquet-soc init``.
+#: Minimal v0.4.3 template written by ``floquet-soc init``.
 V040_MINIMAL_TEMPLATE = """# Floquet-SOC minimal input (one file: floquet.in)
 # Replace REQUIRED values with your model's real occupation and static Fermi level.
 # Run: floquet-soc check   (fast input/model check)
@@ -74,16 +74,16 @@ plot_effective_color = "#C62828"
 output_level = standard
 """
 
-#: Complete v0.4.2 template with English descriptions for every group.
+#: Complete v0.4.3 template with English descriptions for every group.
 V040_FULL_TEMPLATE = """# =====================================================================
-# Floquet-SOC 0.4.2 complete input reference (all comments in English)
+# Floquet-SOC 0.4.3 complete input reference (all comments in English)
 # =====================================================================
 # Units: energies eV (meV accepted), kA in 1/Angstrom, E0 in V/nm,
 #        gamma dimensionless, lengths Angstrom, plot size inches.
 # Hex colours may be quoted to avoid the '#' comment character.
 
 # 1. Calculation tasks
-#    calc: any of validate, bands, export_dressed, field_scan, mnosp
+#    calc: validate, bands, export_dressed, or field_scan alone
 calc = bands export_dressed
 calc_mode = standard        # fast | standard | rigorous
 output_level = standard     # minimal | standard | debug
@@ -128,8 +128,8 @@ nk_seg = 40
 n_step = 150
 m_sp = 8
 pmax = 4
-do_quasi = false            # folded quasienergy diagnostic (expensive)
-do_exact = false            # Sambe/evolution cross-check (expensive)
+do_quasi = false            # Sambe vs time-evolution quasienergy check (expensive)
+do_exact = false            # time-evolution vs van Vleck cross-check (expensive)
 
 # 7. Plotting (PNG only, 600 dpi)
 energy_reference = fermi    # fermi | vbm | absolute | custom
@@ -153,7 +153,9 @@ plot_title = false
 # 8. Field scan (calc = field_scan)
 # scan_hw = 1.5, 3.0, 5.0
 # scan_kA = 0.00:0.10:0.02
+# scan_gamma = 0.1, 0.2     # dimensionless gamma = kA * a_ref
 # scan_E0 = 1.0, 2.0       # use with scan_mode = fixed_E0 (x-axis is E0)
+# E0 = 1.0 V/nm            # scalar E0 also works with scan_mode = fixed_E0
 # scan_sign = -1, 1
 # scan_polarization = circular, linear
 # scan_ellipticity = 0.2, 0.8

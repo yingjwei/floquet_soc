@@ -876,17 +876,17 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                     "truncation_tail_weight_actual"),
                 gmax=hr.get("gmax")),
             pmax_eigen_diff_ev=float(dp_ev),
-            kgrid_gap_diff_ev=(float(kg_diff) if kg_diff is not None
-                               else None),
-            kgrid_details=(
-                dict(source="k-path nk_seg refinement (1D sampling proxy)",
-                     **{k: kg[k] for k in ("nk_seg", "effective_direct_gap_ev")
-                        if k in kg}) if kg else None),
-            wannier_diff_ev=float(d_band),
+            # A 1D k-path refinement is NOT a full-BZ k-mesh convergence
+            # measurement; leave k_mesh_discretization NOT_EVALUATED here.
+            kgrid_gap_diff_ev=None,
+            kgrid_details=None,
+            # No DFT-to-Wannier fit error is measured by this workflow; the
+            # HR read-back residual is recorded separately below and must
+            # never be reported as the wannier_interpolation component.
+            wannier_diff_ev=None,
             wannier_notes=w_notes + [
-                "wannier_diff_ev is the exported-hr read-back residual "
-                "(bands_effective vs direct k-space H_eff); on its own it is "
-                "not a DFT-to-Wannier interpolation error"],
+                "DFT-to-Wannier fit error not measured by this export "
+                "workflow; exported-HR read-back is a separate format check"],
         )
     except Exception as exc:                              # noqa: BLE001
         physics = dict(
@@ -900,6 +900,20 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
         status=in_audit.get("status"), counts=in_audit.get("counts"),
         files=dict(validation="input_validation.json"),
         warnings=w_notes)
+    physics["export_readback"] = dict(
+        rows_in_bands_file_vs_kspace_ev=d_band,
+        max_matrix_abs_diff_ev=dmat,
+        max_spectral_abs_diff_ev=dspec,
+        note=("wannier90_hr.dat read-back / file consistency check; not a "
+              "DFT-to-Wannier fitting error"))
+    physics["kpath_gap_check"] = dict(
+        diff_ev=(float(kg_diff) if kg_diff is not None else None),
+        details=(dict(source="k-path nk_seg refinement (1D sampling proxy)",
+                      **{k: kg[k] for k in ("nk_seg",
+                                            "effective_direct_gap_ev")
+                         if k in kg}) if kg else None),
+        note=("1D high-symmetry-path sampling proxy only, not full "
+              "Brillouin-zone convergence"))
     _dump_json(os.path.join(outdir, "physics_validity.json"), physics)
 
     pstat = physics.get("physics_status", "NOT_VALIDATED")

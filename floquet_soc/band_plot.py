@@ -256,12 +256,19 @@ def render(static: BandData, effective: BandData | None = None, *,
                         label="Light-dressed")
             _style_axis(ax, s, pc, show_legend=True)
             if mode == "zoom" and pc.window is None:
-                e_ref_val = s.e_ref
+                # Energies are already shifted by the shared e_ref (plotted
+                # relative to 0), so the zoom window must be centred on the
+                # shifted reference 0, never on the raw absolute e_ref.
                 lo = min(float(np.min(s.shifted())), float(np.min(e.shifted())))
                 hi = max(float(np.max(s.shifted())), float(np.max(e.shifted())))
                 span = max(0.25, 0.25 * (hi - lo))
-                ax.set_ylim(max(lo, e_ref_val - span),
-                            min(hi, e_ref_val + span))
+                lo_lim, hi_lim = max(lo, -span), min(hi, span)
+                if lo_lim >= hi_lim:
+                    # Data do not overlap the reference-centred zoom window:
+                    # fall back to the symmetric window around the shifted
+                    # reference (0), never an inverted axis.
+                    lo_lim, hi_lim = -span, span
+                ax.set_ylim(lo_lim, hi_lim)
 
         elif mode == "field_compare":
             items = datasets or [d for d in (static, effective) if d is not None]

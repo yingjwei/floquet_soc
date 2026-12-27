@@ -1,4 +1,4 @@
-# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.2)
+# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.3)
 
 A two-band Wannier90 model of graphene driven by circularly polarized light.
 The first-order van Vleck (high-frequency) effective Hamiltonian acquires a
@@ -70,16 +70,23 @@ same axes with the same energy reference), `bands_static.dat`,
 | analytic high-frequency gap | `49.21 meV` |
 | HR export read-back, max matrix error | `1.9e-15 eV` |
 | HR export read-back, max spectral error | `1.8e-15 eV` |
+| K-point time-evolution cross-check (`n_step=1200`, `pmax=4`) | `48.73415 meV` (vs `48.79369 meV` van Vleck, `0.0595 meV` difference) |
 
 The gaps are evaluated on the calculated k-path only (`scope` column of
 `gap_report.csv`), not on a global Brillouin-zone grid. The K point is the
-gap minimum of this model, so the direct and indirect values coincide.
+gap minimum of this model, so the direct and indirect values coincide. The
+optional K-point time-evolution cross-check (run separately with
+`do_exact = true`; not stored in `results/`) agrees with the van Vleck gap to
+`0.06 meV`; it checks one decisive k point, not the full Brillouin zone.
 
 The `physics_validity` entry of `result.json` is `NOT_VALIDATED`: the
-high-frequency expansion is only borderline here (`1/omega` correction 24 meV
-against the smallest level spacing 0.17–0.24 eV, a weak warning). The example
-is intended as a comparison with the published high-frequency model, not as a
-claim that the expansion is asymptotically controlled.
+high-frequency expansion is borderline here (`1/omega` correction 24 meV
+against the smallest level spacing 0.17–0.24 eV, a weak warning), the DFT-to-
+Wannier fit error is not measured by this tight-binding example (the HR
+export read-back check is a separate format check), and `do_quasi`/`do_exact`
+are off by default. The example is intended as a comparison with the
+published high-frequency model, not as a claim that the expansion is
+asymptotically controlled or validated over the full Brillouin zone.
 
 ## WannierTools verification
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.2 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.3 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -42,7 +42,7 @@ DEFAULT_OUT = "results"
 OUTPUT_LEVELS = ("minimal", "standard", "debug")
 CALC_MODES = ("fast", "standard", "rigorous")
 V040_CALC_NAMES = ("validate", "bands", "export_dressed", "field_scan")
-CACHE_SCHEMA = "floquet_soc.v041.scan/1"
+CACHE_SCHEMA = "floquet_soc.v043.scan/1"
 PLOT_MODES = ("static", "effective", "overlay", "zoom",
               "field_compare", "gap_vs_field", "gap_map")
 
@@ -355,9 +355,121 @@ def _effective_hr_arrays(model, drive, params):
                 R_eff=R_out, H_eff=T_eff)
 
 
+#: Files the v0.4.x workflow itself may write into an output directory.
+#: ``overwrite = true`` removes only these names (and never a symlink or an
+#: input file); unrelated files and subdirectories are preserved.
+_SOFTWARE_OUTPUT_FILES = frozenset({
+    "result.json", "run.log", "wannier90_hr.dat",
+    "bands_static.dat", "bands_effective.dat", "bands_data.npz",
+    "gap_report.csv", "field_scan_cache.json",
+    "physics_validity.json", "convergence.json",
+    "harmonics.npz", "effective_hr.npz",
+    "bands_static.png", "bands_dressed.png", "bands_comparison.png",
+    "bands_zoom.png", "bands_field_compare.png",
+    "gap_vs_field.png", "gap_map.png",
+})
+_SOFTWARE_OUTPUT_PATTERNS = (
+    r"gap_vs_field_[A-Za-z0-9_+.-]+\.png",
+    r"gap_map_[0-9]+\.png",
+)
+
+
+def _is_software_output_name(name):
+    import re
+    if name in _SOFTWARE_OUTPUT_FILES:
+        return True
+    return any(re.fullmatch(pat, name) for pat in _SOFTWARE_OUTPUT_PATTERNS)
+
+
+def _protected_input_paths(cfg):
+    """Every input file/directory that must never be deleted or overwritten."""
+    cfg = cfg or {}
+    out = set()
+    for key in ("_input_path",):
+        val = cfg.get(key)
+        if val:
+            out.add(os.path.realpath(os.path.abspath(str(val))))
+    files = cfg.get("files") or {}
+    if isinstance(files, dict):
+        for val in files.values():
+            if val:
+                out.add(os.path.realpath(os.path.abspath(str(val))))
+    discovery = cfg.get("_discovery") or {}
+    for item in discovery.get("files", []) if isinstance(discovery, dict) else []:
+        if isinstance(item, dict) and item.get("path"):
+            out.add(os.path.realpath(os.path.abspath(item["path"])))
+    for key in ("root", "_root", "_config_dir"):
+        val = cfg.get(key)
+        if val:
+            out.add(os.path.realpath(os.path.abspath(str(val))))
+    return out
+
+
+def _check_output_path_conflicts(cfg, outdir):
+    """Reject symlink/dir/file conflicts before touching any output file."""
+    out_abs = os.path.abspath(outdir)
+    if os.path.islink(out_abs):
+        raise V040Error(
+            f"path conflict: output directory {out_abs} is a symbolic link; "
+            "refusing to write or delete through a symlink")
+    if os.path.exists(out_abs) and not os.path.isdir(out_abs):
+        raise V040Error(
+            f"path conflict: output path {out_abs} exists and is not a "
+            "directory")
+    out_real = os.path.realpath(out_abs)
+    protected = _protected_input_paths(cfg)
+    cfg_dirs = set()
+    for key in ("root", "_root", "_config_dir"):
+        val = (cfg or {}).get(key)
+        if val:
+            cfg_dirs.add(os.path.realpath(os.path.abspath(str(val))))
+    if out_real in cfg_dirs:
+        raise V040Error(
+            f"path conflict: output directory {out_abs} is an input "
+            "directory; choose a separate results directory")
+    for p in protected:
+        if os.path.isdir(p) and out_real == p:
+            raise V040Error(
+                f"path conflict: output directory {out_abs} is an input "
+                "directory; choose a separate results directory")
+        if not os.path.isdir(p) and (out_real == p or
+                                      out_real.startswith(p + os.sep)):
+            raise V040Error(
+                f"path conflict: input file {p} is the output path itself; "
+                "refusing to overwrite an input file")
+        if p.startswith(out_real + os.sep):
+            raise V040Error(
+                f"path conflict: input file {p} lies inside output directory "
+                f"{out_abs}; choose a separate results directory")
+    return out_real
+
+
 def _check_output_dir(outdir, *, overwrite=False, resume=False, cfg=None):
+    out_real = _check_output_path_conflicts(cfg, outdir)
     if overwrite:
-        return
+        if os.path.isdir(outdir):
+            protected = _protected_input_paths(cfg)
+            to_remove = []
+            # Validate every candidate before deleting anything: a single
+            # symlink/input conflict aborts with all files still intact.
+            for fn in sorted(os.listdir(outdir)):
+                p = os.path.join(outdir, fn)
+                if not _is_software_output_name(fn):
+                    continue
+                if os.path.islink(p):
+                    raise V040Error(
+                        f"path conflict: generated output {p} is a symbolic "
+                        "link; refusing to delete it")
+                if not os.path.isfile(p):
+                    continue
+                if os.path.realpath(p) in protected:
+                    raise V040Error(
+                        f"path conflict: {p} is an input file; refusing to "
+                        "delete it")
+                to_remove.append(p)
+            for p in to_remove:
+                os.remove(p)
+        return out_real
     if resume:
         # resume only protects an explicitly compatible scan checkpoint.
         cache_path = os.path.join(outdir, "field_scan_cache.json")
@@ -367,7 +479,7 @@ def _check_output_dir(outdir, *, overwrite=False, resume=False, cfg=None):
                 with open(cache_path, encoding="utf-8") as fh:
                     ck = json.load(fh)
                 if isinstance(ck, dict) and ck.get("schema") == CACHE_SCHEMA:
-                    return
+                    return out_real
             except (OSError, ValueError):
                 pass
         raise V040Error(
@@ -379,6 +491,7 @@ def _check_output_dir(outdir, *, overwrite=False, resume=False, cfg=None):
             f"output directory {outdir} exists and is not empty; refusing "
             "to overwrite existing results (use a new --outdir, "
             "overwrite = true, or a compatible resume checkpoint)")
+    return out_real
 
 
 def _effective_hr_export(cfg, model, drive, params, outdir, debug=False,
@@ -438,6 +551,7 @@ GAP_CSV_COLS = [
     "min_direct_gap_ev", "indirect_gap_ev",
     "min_gap_k_frac", "vbm_k_frac", "cbm_k_frac", "vbm_ev", "cbm_ev",
     "truncation_status", "physics_status", "exact_status",
+    "exact_solver_status", "validity_status", "exact_kpoints",
     "elapsed_s", "cache_key",
 ]
 
@@ -452,7 +566,8 @@ def _gap_report_csv(path, rows):
 
 def _csv_val(v):
     if isinstance(v, (list, tuple, np.ndarray)):
-        return "(" + ",".join(f"{float(x):.6f}" for x in v) + ")"
+        arr = np.asarray(v, float).ravel()
+        return "(" + ",".join(f"{float(x):.6f}" for x in arr) + ")"
     if isinstance(v, (float, np.floating)):
         return f"{float(v):.8e}"
     return v
@@ -509,6 +624,23 @@ def _kgrid_gap_diff(model, drive, params, kpts, occ, cfg=None,
     return abs(float(g1["direct_gap_ev"]) - float(g2["direct_gap_ev"])), details
 
 
+def _spinor_metadata(cfg, model):
+    """Actual spinor status of the model (never assume spinor for a win file)."""
+    try:
+        from ..core.input_validation import inspect_wannier_input
+        audit = inspect_wannier_input(cfg, model)
+        flag = audit.get("spinors")
+        src = audit.get("spinors_source")
+        if flag is not None:
+            return bool(flag), src
+    except Exception:                                      # noqa: BLE001
+        pass
+    raw = (getattr(model, "win", {}) or {}).get("spinors")
+    if raw is None:
+        return False, "not declared in win (assumed scalar)"
+    return bool(raw), "win spinors"
+
+
 # --------------------------------------------------------------------- check
 def check_v040_input(cfg, verbose=True):
     """Validate input and build the model; no expensive Floquet calculation."""
@@ -519,9 +651,15 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.2 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.3 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
+    if "field_scan" in calcs and any(c != "field_scan" for c in calcs):
+        raise V040Error(
+            "calc = field_scan cannot be combined with other calc tasks ("
+            + ", ".join(c for c in calcs if c != "field_scan")
+            + "); run field_scan separately instead of silently ignoring "
+              "requested tasks")
     pc = PlotConfig.from_config(cfg)
     if pc.mode not in PLOT_MODES:
         raise V040Error(f"plot_mode must be one of {PLOT_MODES}, got {pc.mode!r}")
@@ -547,7 +685,13 @@ def check_v040_input(cfg, verbose=True):
         raise V040Error("energy_reference = custom requires custom_ef in floquet.in")
     drive = None
     if cfg.get("drive"):
-        drive = drive_from_cfg(cfg, model)
+        # field_scan inputs may supply hw only through scan_hw and define the
+        # field per scan point (e.g. fixed_E0 with scalar E0); only build the
+        # single-point drive when hw is present.
+        if (cfg["drive"].get("hw") is not None
+                or "field_scan" not in calcs):
+            drive = drive_from_cfg(cfg, model)
+    spinor_model, spinors_source = _spinor_metadata(cfg, model)
     info = dict(
         version=__version__, algorithm_version=ALGORITHM_VERSION,
         input=cfg["_input_path"], name=cfg.get("name"),
@@ -555,7 +699,8 @@ def check_v040_input(cfg, verbose=True):
         model_fingerprint=cfg["_model_fingerprint"],
         num_wann=int(model.nw), num_occupied_bands=occ,
         num_electrons=occ, fermi_ev=fermi,
-        spinor_model=True, spin_degeneracy_factor=1,
+        spinor_model=spinor_model, spinors=spinor_model,
+        spinors_source=spinors_source, spin_degeneracy_factor=1,
         wannier_files=files["files"], warnings=list(files["warnings"]),
         drive=(drive.as_dict() if drive is not None else None),
         lattice_rows_angstrom=np.asarray(model.lattice, float).tolist(),
@@ -598,17 +743,14 @@ def run_v040(cfg, outdir, *, progress_stream=None):
     """Execute ``calc`` from ``floquet.in`` with lean, reproducible outputs."""
     threads = _set_threads(cfg.get("threads"))
     outdir = os.path.abspath(outdir)
+    # Complete input validation MUST happen before any directory is created,
+    # cleaned or overwritten.
+    info, model = check_v040_input(cfg, verbose=False)
     _check_output_dir(outdir, overwrite=bool(cfg.get("overwrite")),
                       resume=bool(cfg.get("resume")), cfg=cfg)
-    if cfg.get("overwrite") and os.path.isdir(outdir):
-        for fn in os.listdir(outdir):
-            p = os.path.join(outdir, fn)
-            if os.path.isfile(p):
-                os.remove(p)
     os.makedirs(outdir, exist_ok=True)
     level = cfg["output_level"]
     log_path = os.path.join(outdir, "run.log")
-    info, model = check_v040_input(cfg, verbose=False)
     if cfg.get("threads") is not None:
         threads = _set_threads(cfg["threads"])
     params = _effective_params(cfg, model)
@@ -647,29 +789,35 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                               tau_source=model.tau_source,
                               orbital_order=("Wannier90 .win/.hr basis order; "
                                              "no reordering applied"),
-                              spinor_model=True,
+                              spinor_model=info["spinor_model"],
+                              spinors=info["spinors"],
+                              spinors_source=info["spinors_source"],
                               spin_degeneracy_factor=1),
                    wannier_files=info["wannier_files"],
                    warnings=info["warnings"],
                    drive=info["drive"], calcs=calcs,
+                   tasks_executed=[],
                    topology_status="NOT_COMPUTED", status="OK")
 
     if "field_scan" in calcs:
         scan_out = run_field_scan_v040(cfg, model, outdir, prog, results)
         results["exact_solvers"] = scan_out.get("exact_solvers")
+        results["tasks_executed"] = ["field_scan"]
         _dump_json(os.path.join(outdir, "result.json"), results)
         return results
 
-    if calcs == ["validate"]:
-        prog.start("validate", "input/model validation only")
+    if "validate" in calcs:
+        prog.start("validate", "input/model validation")
         results["validation"] = dict(
             status="PASS", num_wann=info["num_wann"],
             num_occupied_bands=occ, model_fingerprint=info["model_fingerprint"],
             wannier_files=info["wannier_files"], warnings=info["warnings"])
+        results["tasks_executed"].append("validate")
         prog.update()
-        _dump_json(os.path.join(outdir, "result.json"), results)
-        prog.log(f"done: {outdir} (level={level}, mode={params['mode']})")
-        return results
+        if set(calcs) <= {"validate"}:
+            _dump_json(os.path.join(outdir, "result.json"), results)
+            prog.log(f"done: {outdir} (level={level}, mode={params['mode']})")
+            return results
 
     compute_eff = "export_dressed" in calcs or "bands" in calcs
     drive = drive_from_cfg(cfg, model) if cfg.get("drive") else None
@@ -731,6 +879,8 @@ def run_v040(cfg, outdir, *, progress_stream=None):
            mode=plot_mode, e_ref=e_ref, n_occ=occ)
     prog.update()
     results["figures"] = [fig_name]
+    if "bands" in calcs:
+        results["tasks_executed"].append("bands")
     if level == "debug":
         debug_modes = (("static", "effective", "overlay", "zoom")
                        if eff_data is not None else ("static", "zoom"))
@@ -799,6 +949,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                                    arrays=eff_arrays)
         results["export_validation"] = val
         results["output_files"].append("wannier90_hr.dat")
+        results["tasks_executed"].append("export_dressed")
         if val["status"] != "PASS":
             results["status"] = "FAIL"
         prog.update(detail=f"readback={val['status']}")
@@ -808,14 +959,23 @@ def run_v040(cfg, outdir, *, progress_stream=None):
         prog.start("physics_validity", "independent from format validation")
         kgrid_diff = None
         kgrid_details = None
+        kpath_diff = None
+        kpath_details = None
         if eff_arrays is not None and occ is not None:
             try:
-                kgrid_diff, kgrid_details = _kgrid_gap_diff(
+                diff, details = _kgrid_gap_diff(
                     model, drive, params, kpts, occ, cfg=cfg,
                     eff_arrays=eff_arrays,
                     uniform=(params["mode"] == "rigorous"))
+                if str((details or {}).get("source", "")).startswith(
+                        "uniform Brillouin-zone"):
+                    kgrid_diff, kgrid_details = diff, details
+                else:
+                    # 1D k-path sampling proxy: kept separate and never
+                    # reported as full-Brillouin-zone convergence.
+                    kpath_diff, kpath_details = diff, details
             except Exception as exc:                       # noqa: BLE001
-                kgrid_details = dict(error=str(exc))
+                kpath_details = dict(error=str(exc))
         try:
             from ..core.input_validation import inspect_wannier_input
             in_audit = inspect_wannier_input(cfg, model)
@@ -824,16 +984,30 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                        if i.get("severity") in ("warn", "warning")]
         except Exception:                                  # noqa: BLE001
             w_notes = []
+        # Important candidate k point for the exact-solver cross-check: the
+        # minimum direct-gap point found on the requested path/mesh.
+        exact_kpoints = None
+        for grow in results.get("gaps") or []:
+            if grow.get("kind") == "path_effective" and grow.get("min_gap_k_frac"):
+                exact_kpoints = [grow["min_gap_k_frac"]]
+                break
+        if exact_kpoints is None:
+            for grow in results.get("gaps") or []:
+                if grow.get("min_gap_k_frac"):
+                    exact_kpoints = [grow["min_gap_k_frac"]]
+                    break
         try:
             vres = evaluate_validity(
                 model=model, drive=drive, kpoints=kpts, n_occ=occ,
                 params=params, cfg=cfg, mode=params["mode"],
                 export_validation=results.get("export_validation"),
                 kgrid_gap_diff_ev=kgrid_diff, kgrid_details=kgrid_details,
-                wannier_notes=w_notes)
+                wannier_notes=w_notes, exact_kpoints=exact_kpoints)
             rep = vres["report"]
             pstat = rep["physics_status"]
             diag = vres["diagnostics"]
+            diag["kpath_gap_diff_ev"] = kpath_diff
+            diag["kpath_details"] = kpath_details
             results["validity_diagnostics"] = diag
             results["exact_solvers"] = diag.get("exact_solvers") or dict(
                 do_quasi=False, do_exact=False,
@@ -899,6 +1073,11 @@ def _canonical_scan_payload(model_fp, cfg, params, drive_dict, kmesh, occ,
         drive=drv,
         solver=params,
         validity_thresholds=th,
+        exact_solver_options=dict(
+            do_quasi=bool(fs.get("do_quasi", False)),
+            do_exact=bool(fs.get("do_exact", False)),
+            exact_n_harm=int(fs.get("exact_n_harm",
+                                   params.get("exact_n_harm", 3)))),
         scan_mode=str(fs.get("scan_mode") or "fixed_kA").lower(),
         kmesh=[int(x) for x in kmesh],
         refine_nk=(None if fs.get("refine_nk") is None
@@ -934,7 +1113,8 @@ def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
         d["amplitude"] = float(e0_v_nm) / (10.0 * float(hw))
     elif amplitude is not None:
         d["amplitude"] = float(amplitude)
-    drv = Drive.from_config(d, a_ref=model.a_ref)
+    a_ref = float(d.get("a_ref") or model.a_ref)
+    drv = Drive.from_config(d, a_ref=a_ref)
     out = drv.as_dict()
     out["e0_v_nm"] = float(drv.e_peak)
     out["a_ref"] = float(drv.a_ref)
@@ -959,19 +1139,38 @@ def _scan_combinations(cfg, model):
                     "scan_polarization")
     ellip = _as_list(fs.get("scan_ellipticities"), None, "scan_ellipticity")
     phis = _as_list(fs.get("scan_phis"), None, "scan_phi")
-    if fs.get("scan_kA") and (fs.get("scan_E0") or fs.get("scan_gamma")):
-        raise V040Error("give only one of scan_kA, scan_E0 or scan_gamma")
+    present_axes = [name for name in ("scan_kA", "scan_E0", "scan_gamma")
+                    if fs.get(name) not in (None, [], ())]
+    if len(present_axes) > 1:
+        raise V040Error(
+            "conflicting scan field axes: "
+            + ", ".join(present_axes)
+            + "; give only one of scan_kA, scan_E0 or scan_gamma")
     mode = str(fs.get("scan_mode") or "fixed_kA").lower()
     if mode not in ("fixed_ka", "fixed_e0"):
         raise V040Error("scan_mode must be fixed_kA or fixed_E0")
     if mode == "fixed_e0":
+        if fs.get("scan_kA") is not None or fs.get("scan_gamma") is not None:
+            raise V040Error(
+                "scan_mode = fixed_E0 conflicts with scan_kA/scan_gamma; "
+                "give only scan_E0 (or a scalar E0) and scan_hw")
+        if fs.get("scan_E0") is not None and drv.get("e0_v_nm") is not None:
+            raise V040Error(
+                "conflicting E0 definitions: give either scan_E0 or scalar "
+                "E0, not both")
         e0s = _as_list(fs.get("scan_E0"), drv.get("e0_v_nm"),
                        "scan_E0 / E0")
-        if not e0s:
-            raise V040Error("scan_mode = fixed_E0 needs scan_E0 or E0 in drive")
-    elif fs.get("scan_gamma"):
+        if not e0s or any(v is None for v in e0s):
+            raise V040Error(
+                "scan_mode = fixed_E0 needs scan_E0 or scalar E0 in drive")
+    elif fs.get("scan_E0") is not None:
+        raise V040Error(
+            "scan_E0 requires scan_mode = fixed_E0 (otherwise scan_E0 would "
+            "be silently ignored)")
+    elif fs.get("scan_gamma") is not None:
         gammas = [float(x) for x in fs["scan_gamma"]]
-        aref = float(drv.get("a_ref", model.a_ref))
+        # gamma = kA * a_ref  ->  kA = gamma / a_ref (independent of hw)
+        aref = float(drv.get("a_ref") or model.a_ref)
     else:
         kas = _as_list(fs.get("scan_kA"), drv.get("amplitude"), "scan_kA")
         if not kas or any(v is None for v in kas):
@@ -986,7 +1185,7 @@ def _scan_combinations(cfg, model):
                         if mode == "fixed_e0":
                             field_cases = [(None, float(e0)) for e0 in e0s]
                         elif fs.get("scan_gamma"):
-                            field_cases = [(float(g) * aref / float(hw), None)
+                            field_cases = [(float(g) / aref, None)
                                            for g in gammas]
                         else:
                             field_cases = [(float(kA), None) for kA in kas]
@@ -1036,24 +1235,35 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
     fs = dict(cfg.get("field_scan") or {})
     do_quasi = bool(fs.get("do_quasi", False))
     do_exact = bool(fs.get("do_exact", False))
+    # Exact-solver cross-check: evaluate the decisive minimum-direct-gap k
+    # point (not an arbitrary sample) once, and pass the result into the
+    # validity report so it is never re-executed inside evaluate_validity.
+    cand_k = gm.get("direct_gap_k")
+    if cand_k is not None:
+        exact_ks = np.atleast_2d(np.asarray(cand_k, float))
+    else:
+        exact_ks = np.atleast_2d(np.asarray(kpts, float))
     exact = None
     if do_quasi or do_exact:
         exact = compute_exact_solvers(
-            model, drive, kpts, pmax=params["pmax"],
+            model, drive, exact_ks, pmax=params["pmax"],
             n_step=int(params["n_step"]), m_sp=int(params["m_sp"]),
             do_quasi=do_quasi, do_exact=do_exact,
-            n_harm=int(params["exact_n_harm"]), max_points=2)
+            n_harm=int(params["exact_n_harm"]), max_points=1)
     vres = evaluate_validity(
         model=model, drive=drive, kpoints=kpts, n_occ=occ,
         params=params, cfg=cfg, mode=params["mode"],
         export_validation=None, kgrid_gap_diff_ev=None,
         wannier_notes=["scan points use a uniform Brillouin-zone mesh; "
                        "k-grid convergence is evaluated only when "
-                       "refine_nk / rigorous convergence is requested"])
+                       "refine_nk / rigorous convergence is requested"],
+        exact_solvers=exact, exact_kpoints=exact_ks)
     rep = vres["report"]
     comps = rep.get("components") or {}
     trunc = comps.get("harmonic_truncation", {}).get("status", "NOT_EVALUATED")
     phys = rep.get("physics_status", "NOT_VALIDATED")
+    exact_check_status = comps.get("exact_solver_check", {}).get(
+        "status", "NOT_EVALUATED")
     row = dict(
         hw_ev=float(drive.hw), kA_inv_ang=float(drive.q0),
         gamma=float(drive.gamma), E0_v_nm=float(drive.e_peak),
@@ -1066,6 +1276,9 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
         vbm_ev=gm.get("vbm_ev"), cbm_ev=gm.get("cbm_ev"),
         truncation_status=trunc, physics_status=phys,
         exact_status=(exact.get("exact_status") if exact else "NOT_REQUESTED"),
+        exact_solver_status=exact_check_status,
+        validity_status=phys,
+        exact_kpoints=exact_ks.tolist(),
         elapsed_s=time.perf_counter() - t0)
     if exact:
         row["exact_solvers"] = exact
@@ -1073,7 +1286,7 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
 
 
 def _load_scan_cache(cache_path):
-    """Load only schema-compatible v0.4.2 checkpoints; ignore legacy caches."""
+    """Load only schema-compatible v0.4.3 checkpoints; ignore legacy caches."""
     if not os.path.isfile(cache_path):
         return {}
     try:
@@ -1153,7 +1366,10 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
                 _save_scan_cache(cache_path, cache)
             for field in ("min_direct_gap_ev", "indirect_gap_ev",
                           "min_gap_k_frac", "vbm_k_frac", "cbm_k_frac",
-                          "vbm_ev", "cbm_ev"):
+                          "vbm_ev", "cbm_ev", "truncation_status",
+                          "physics_status", "exact_status",
+                          "exact_solver_status", "validity_status",
+                          "exact_kpoints", "exact_solvers"):
                 row["refined_" + field] = ref.get(field)
             row["refined_mesh"] = ref["mesh"]
             row["refined_cache_key"] = r_key
@@ -1176,6 +1392,11 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
             ref["cbm_k_frac"] = r.get("refined_cbm_k_frac")
             ref["vbm_ev"] = r.get("refined_vbm_ev")
             ref["cbm_ev"] = r.get("refined_cbm_ev")
+            for field in ("truncation_status", "physics_status",
+                          "exact_status", "exact_solver_status",
+                          "validity_status", "exact_kpoints",
+                          "exact_solvers"):
+                ref[field] = r.get("refined_" + field)
             ref["cache_key"] = r.get("refined_cache_key")
             csv_rows.append(ref)
     _gap_report_csv(csv_path, csv_rows)

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Physics-validity diagnostics for the first-order van Vleck Hamiltonian.
 
-Five independent error/validity sources are reported separately and are never
+Independent error/validity sources are reported separately and are never
 collapsed into a single "harmonic convergence" flag:
 
 ``harmonic_truncation``
@@ -26,8 +26,13 @@ collapsed into a single "harmonic convergence" flag:
     Near-degenerate pairs are recorded for diagnostics but only significant
     resonant couplings/ratios decide the status.
 ``wannier_interpolation``
-    Input-fit/interpolation consistency (missing centres, wsvec convention
-    conflict, read-back residual).
+    Measured DFT-to-Wannier fit/interpolation error supplied by the caller.
+    The exported-HR read-back residual is a format check and is reported
+    separately (``export_validation`` / ``validity_diagnostics.hr_readback``);
+    when no fit error is supplied this component stays ``NOT_EVALUATED``.
+``exact_solver_check``
+    Optional time-evolution / Sambe vs van Vleck cross-check at the requested
+    candidate k points (``do_quasi`` / ``do_exact``); absent when not run.
 
 All thresholds live in :class:`ValidityThresholds` and can be overridden from
 the config ``validity`` block.  :func:`build_validity_report` returns an
@@ -70,9 +75,12 @@ class ValidityThresholds:
     # k-mesh sampling
     kgrid_gap_warn_ev: float = 5e-4
     kgrid_gap_fail_ev: float = 2e-3
-    # Wannier interpolation / input consistency
+    # Wannier interpolation / input consistency (DFT-to-Wannier fit error)
     wannier_warn_ev: float = 1e-3
     wannier_fail_ev: float = 1e-2
+    # Exact Floquet solver cross-check (time evolution / Sambe vs van Vleck)
+    exact_solver_warn_ev: float = 5e-4
+    exact_solver_fail_ev: float = 2e-3
     # Floquet tracking
     tracking_min_overlap: float = 0.5
     tracking_margin: float = 0.05
@@ -240,8 +248,9 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
                           kgrid_details: dict | None = None,
                           wannier_diff_ev: float | None = None,
                           wannier_notes: list | None = None,
+                          exact_solvers: dict | None = None,
                           max_resonance_points: int = 8) -> dict:
-    """Assemble the five-component physics-validity report.
+    """Assemble the component-wise physics-validity report.
 
     Parameters that cannot be computed inside this function (k-mesh error,
     Wannier wsvec comparison) are passed in as measured numbers; ``None``
@@ -376,10 +385,11 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
             status="NOT_EVALUATED",
             reason="no coarse/fine grid gap comparison supplied")
 
-    # 5) Wannier interpolation / input fit
-    if wannier_diff_ev is not None or wannier_notes:
-        st = _grade(wannier_diff_ev, th.wannier_warn_ev, th.wannier_fail_ev) \
-            if wannier_diff_ev is not None else "PASS"
+    # 5) Wannier interpolation / input fit (DFT-to-Wannier fit error only;
+    #    the exported-HR read-back residual is a format check and is reported
+    #    separately under export_validation, never as this component)
+    if wannier_diff_ev is not None:
+        st = _grade(wannier_diff_ev, th.wannier_warn_ev, th.wannier_fail_ev)
         if any("unconverged" in str(w).lower()
                or "not converge" in str(w).lower()
                or "no gamma" in str(w).lower()
@@ -393,7 +403,50 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
             notes=list(wannier_notes or []))
     else:
         comps["wannier_interpolation"] = dict(
-            status="NOT_EVALUATED", reason="no Wannier interpolation comparison")
+            status="NOT_EVALUATED",
+            reason=("DFT-to-Wannier fit error was not supplied; the "
+                    "exported-HR read-back residual is a separate format "
+                    "check in export_validation and is not a fit error"),
+            static_or_effective_diff_ev=None,
+            notes=list(wannier_notes or []))
+
+    # 6) exact Floquet solver cross-check (only when requested/executed)
+    if exact_solvers is not None and (exact_solvers.get("do_quasi")
+                                      or exact_solvers.get("do_exact")):
+        metrics = {}
+        if exact_solvers.get("do_quasi"):
+            if "max_sambe_vs_evolution_quasienergy_diff_ev" in exact_solvers:
+                metrics["solver_consistency_ev"] = float(
+                    exact_solvers["max_sambe_vs_evolution_quasienergy_diff_ev"])
+            else:
+                metrics["solver_consistency_ev"] = None
+        if exact_solvers.get("do_exact"):
+            if "max_evolution_vs_van_vleck_diff_ev" in exact_solvers:
+                metrics["van_vleck_error_ev"] = float(
+                    exact_solvers["max_evolution_vs_van_vleck_diff_ev"])
+            else:
+                metrics["van_vleck_error_ev"] = None
+        statuses = []
+        for val in metrics.values():
+            statuses.append(_grade(val, th.exact_solver_warn_ev,
+                                   th.exact_solver_fail_ev))
+        if not statuses or any(x == "NOT_EVALUATED" for x in statuses):
+            st_exact = "NOT_EVALUATED"
+        elif any(x == "FAIL" for x in statuses):
+            st_exact = "FAIL"
+        elif any(x == "WARN" for x in statuses):
+            st_exact = "WARN"
+        else:
+            st_exact = "PASS"
+        comps["exact_solver_check"] = dict(
+            status=st_exact,
+            metrics=metrics,
+            n_kpoints=exact_solvers.get("n_kpoints"),
+            thresholds=dict(warn_ev=th.exact_solver_warn_ev,
+                            fail_ev=th.exact_solver_fail_ev),
+            note=("exact time-evolution/Sambe cross-check at the requested "
+                  "candidate k points; evaluated only when do_quasi/do_exact "
+                  "is enabled"))
 
     bad = [k for k, v in comps.items() if v["status"] in ("FAIL", "WARN")]
     not_eval = [k for k, v in comps.items() if v["status"] == "NOT_EVALUATED"]
@@ -402,7 +455,7 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
                          comps["photon_resonance"].get("resonance_valid", True))
     if physics_valid:
         overall = "VALIDATED_NONRESONANT"
-        description = ("all five error/validity components pass; the "
+        description = ("all evaluated error/validity components pass; the "
                        "first-order van Vleck result is reliable in the "
                        "non-resonant regime for the sampled points")
     elif not_eval:

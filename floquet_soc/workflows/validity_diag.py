@@ -171,7 +171,8 @@ def compute_rigorous_convergence(model, drive, kpoints, *, pmax, n_step,
 def evaluate_validity(*, model, drive, kpoints, n_occ, params, cfg=None,
                       mode="standard", export_validation=None,
                       kgrid_gap_diff_ev=None, kgrid_details=None,
-                      wannier_notes=None) -> dict:
+                      wannier_notes=None, wannier_diff_ev=None,
+                      exact_solvers=None, exact_kpoints=None) -> dict:
     """Assemble an honest ``build_validity_report`` result plus diagnostics.
 
     Unevaluated errors are ``None``; ``fast`` is explicitly a preliminary
@@ -184,7 +185,9 @@ def evaluate_validity(*, model, drive, kpoints, n_occ, params, cfg=None,
     diag = dict(mode=mode, bessel=None, pmax_eigen_diff_ev=None,
                 kgrid_gap_diff_ev=kgrid_gap_diff_ev,
                 kgrid_details=kgrid_details,
-                wannier_diff_ev=None, exact_solvers=None,
+                wannier_diff_ev=(None if wannier_diff_ev is None
+                                 else float(wannier_diff_ev)),
+                hr_readback=None, exact_solvers=None, exact_kpoints=None,
                 rigorous_convergence=None)
     try:
         diag["bessel"] = compute_bessel_diagnostics(model, drive, pmax)
@@ -200,24 +203,35 @@ def evaluate_validity(*, model, drive, kpoints, n_occ, params, cfg=None,
         except Exception as exc:                           # noqa: BLE001
             diag["pmax_error"] = str(exc)
 
-    if export_validation and export_validation.get("status") == "PASS":
-        diag["wannier_diff_ev"] = float(
-            export_validation.get("max_spectral_abs_diff_ev", 0.0))
-        notes = list(wannier_notes or [])
-        notes.append(
-            "wannier_diff_ev is the exported-hr read-back residual; on its "
-            "own it is not a DFT-to-Wannier interpolation error")
-        diag["wannier_notes"] = notes
-    else:
-        # Notes alone must not turn an unmeasured Wannier error into PASS.
-        diag["wannier_notes"] = None
+    if export_validation:
+        # Format/read-back residual of the exported wannier90_hr.dat.  This is
+        # deliberately NOT stored as wannier_diff_ev (DFT-to-Wannier fit error).
+        diag["hr_readback"] = dict(
+            status=export_validation.get("status"),
+            max_matrix_abs_diff_ev=export_validation.get(
+                "max_matrix_abs_diff_ev"),
+            max_spectral_abs_diff_ev=export_validation.get(
+                "max_spectral_abs_diff_ev"),
+            max_hermiticity_ev=export_validation.get("max_hermiticity_ev"),
+            note=("HR export read-back error (file format check); not a "
+                  "DFT-to-Wannier fitting error"))
+    diag["wannier_notes"] = (list(wannier_notes)
+                             if wannier_notes is not None else None)
 
     do_quasi = bool(fs.get("do_quasi", False))
     do_exact = bool(fs.get("do_exact", False))
-    if do_quasi or do_exact:
+    if exact_solvers is not None:
+        diag["exact_solvers"] = exact_solvers
+        if exact_kpoints is not None:
+            diag["exact_kpoints"] = np.atleast_2d(
+                np.asarray(exact_kpoints, float)).tolist()
+    elif do_quasi or do_exact:
+        ks = (np.atleast_2d(np.asarray(exact_kpoints, float))
+              if exact_kpoints is not None else ksample)
+        diag["exact_kpoints"] = np.asarray(ks, float).tolist()
         try:
             diag["exact_solvers"] = compute_exact_solvers(
-                model, drive, ksample, pmax=pmax,
+                model, drive, ks, pmax=pmax,
                 n_step=int(params["n_step"]), m_sp=int(params["m_sp"]),
                 do_quasi=do_quasi, do_exact=do_exact,
                 n_harm=int(fs.get("exact_n_harm", params["m_sp"])))
@@ -242,7 +256,8 @@ def evaluate_validity(*, model, drive, kpoints, n_occ, params, cfg=None,
             kgrid_gap_diff_ev=diag["kgrid_gap_diff_ev"],
             kgrid_details=diag["kgrid_details"],
             wannier_diff_ev=diag["wannier_diff_ev"],
-            wannier_notes=diag["wannier_notes"])
+            wannier_notes=diag["wannier_notes"],
+            exact_solvers=diag["exact_solvers"])
     except Exception as exc:                               # noqa: BLE001
         rep = dict(schema="floquet_soc.physics_validity/1",
                    physics_status="NOT_VALIDATED",

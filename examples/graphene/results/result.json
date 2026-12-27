@@ -1,11 +1,11 @@
 {
-  "version": "0.4.2",
-  "release": "Public release 0.4.2: turnkey Linux workflow built on the frozen v0.3.2 physics core - one floquet.in, strict physical units, seedname auto-discovery, structured BandData, unified single-figure publication-style PNG plotting, lean output levels, calculation modes, resumable field scans, standard wannier90_hr.dat export with independent read-back validation, and a public graphene example with standalone WannierTools verification data.",
+  "version": "0.4.3",
+  "release": "Release 0.4.3: final defect-fix release on the frozen v0.3.2 physics core - safe non-destructive output handling with input-conflict checks, correct gamma = kA * a_ref field scans, scalar E0 fixed-field scans, non-zero energy-reference zoom, honest validity diagnostics (HR read-back separated from DFT-Wannier fit error, 1D k-path separated from full-BZ convergence, no automatic PASS for unmeasured checks), corrected graphene example metadata, and single-figure PNG output throughout.",
   "algorithm_version": "vv1-peierls-ndegen-wsvec-0.3.2",
-  "input": "D:\\Floquet\\floquet_soc\\examples\\graphene\\floquet.in",
-  "input_sha256": "ba82e68b0905146d5d2dcc4bea1c97336f960044ca1e6992e3ac539e2ac615aa",
+  "input": "D:\\Floquet\\floquet_soc\\_v043_tmp\\floquet.in",
+  "input_sha256": "f51f37909b95e199afbe984cb1d727daa89a36ee13d6b17daf14b3171bb304da",
   "name": "graphene",
-  "root": "D:\\Floquet\\floquet_soc\\examples\\graphene",
+  "root": "D:\\Floquet\\floquet_soc\\_v043_tmp",
   "seedname": "wannier90",
   "model_fingerprint": "dada01a9f1300f6fbe50",
   "output_level": "standard",
@@ -68,27 +68,29 @@
     ],
     "tau_source": "wannier90_centres.xyz",
     "orbital_order": "Wannier90 .win/.hr basis order; no reordering applied",
-    "spinor_model": true,
+    "spinor_model": false,
+    "spinors": false,
+    "spinors_source": "win spinors",
     "spin_degeneracy_factor": 1
   },
   "wannier_files": [
     {
       "file": "win",
-      "path": "D:\\Floquet\\floquet_soc\\examples\\graphene\\wannier90.win",
+      "path": "D:\\Floquet\\floquet_soc\\_v043_tmp\\wannier90.win",
       "exists": true,
       "origin": "explicit",
       "expected": "wannier90.win"
     },
     {
       "file": "hr",
-      "path": "D:\\Floquet\\floquet_soc\\examples\\graphene\\wannier90_hr.dat",
+      "path": "D:\\Floquet\\floquet_soc\\_v043_tmp\\wannier90_hr.dat",
       "exists": true,
       "origin": "explicit",
       "expected": "wannier90_hr.dat"
     },
     {
       "file": "centres",
-      "path": "D:\\Floquet\\floquet_soc\\examples\\graphene\\wannier90_centres.xyz",
+      "path": "D:\\Floquet\\floquet_soc\\_v043_tmp\\wannier90_centres.xyz",
       "exists": true,
       "origin": "explicit",
       "expected": "wannier90_centres.xyz"
@@ -169,6 +171,10 @@
     "period": 0.3141592653589793
   },
   "calcs": [
+    "bands",
+    "export_dressed"
+  ],
+  "tasks_executed": [
     "bands",
     "export_dressed"
   ],
@@ -292,21 +298,30 @@
       "pmax": 4
     },
     "pmax_eigen_diff_ev": 0.0,
-    "kgrid_gap_diff_ev": 0.0,
-    "kgrid_details": {
+    "kgrid_gap_diff_ev": null,
+    "kgrid_details": null,
+    "wannier_diff_ev": null,
+    "hr_readback": {
+      "status": "PASS",
+      "max_matrix_abs_diff_ev": 1.9220736935327387e-15,
+      "max_spectral_abs_diff_ev": 1.7763568394002505e-15,
+      "max_hermiticity_ev": 4.440892098500626e-16,
+      "note": "HR export read-back error (file format check); not a DFT-to-Wannier fitting error"
+    },
+    "exact_solvers": null,
+    "exact_kpoints": null,
+    "rigorous_convergence": null,
+    "wannier_notes": [
+      "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked"
+    ],
+    "kpath_gap_diff_ev": 0.0,
+    "kpath_details": {
       "source": "k-path nk_seg refinement (1D sampling proxy)",
       "nk_seg": [
         120,
         240
       ]
-    },
-    "wannier_diff_ev": 1.7763568394002505e-15,
-    "exact_solvers": null,
-    "rigorous_convergence": null,
-    "wannier_notes": [
-      "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked",
-      "wannier_diff_ev is the exported-hr read-back residual; on its own it is not a DFT-to-Wannier interpolation error"
-    ]
+    }
   },
   "exact_solvers": {
     "do_quasi": false,
@@ -321,7 +336,7 @@
       "schema": "floquet_soc.physics_validity/1",
       "physics_status": "NOT_VALIDATED",
       "physics_valid": false,
-      "description": "approximation is borderline (WARN components: high_frequency_expansion); not claimed as validated",
+      "description": "not all error sources were evaluated (k_mesh_discretization, wannier_interpolation); cannot claim validity",
       "components": {
         "harmonic_truncation": {
           "status": "PASS",
@@ -1937,37 +1952,25 @@
           "note": "||H_eff - H_0|| must be small compared with hbar*omega and with the smallest non-degenerate level spacing; zero or near-degenerate splittings inside a target subspace (<= near_degenerate_ev) are excluded from the gap criterion and treated as a degenerate-subspace diagnostic, not as a high-frequency failure; a converged harmonic truncation does not test this"
         },
         "k_mesh_discretization": {
-          "status": "PASS",
-          "gap_diff_ev": 0.0,
-          "thresholds": {
-            "warn_ev": 0.0005,
-            "fail_ev": 0.002
-          },
-          "details": {
-            "source": "k-path nk_seg refinement (1D sampling proxy)",
-            "nk_seg": [
-              120,
-              240
-            ]
-          }
+          "status": "NOT_EVALUATED",
+          "reason": "no coarse/fine grid gap comparison supplied"
         },
         "wannier_interpolation": {
-          "status": "PASS",
-          "static_or_effective_diff_ev": 1.7763568394002505e-15,
-          "thresholds": {
-            "warn_ev": 0.001,
-            "fail_ev": 0.01
-          },
+          "status": "NOT_EVALUATED",
+          "reason": "DFT-to-Wannier fit error was not supplied; the exported-HR read-back residual is a separate format check in export_validation and is not a fit error",
+          "static_or_effective_diff_ev": null,
           "notes": [
-            "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked",
-            "wannier_diff_ev is the exported-hr read-back residual; on its own it is not a DFT-to-Wannier interpolation error"
+            "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked"
           ]
         }
       },
       "failed_or_warning": [
         "high_frequency_expansion"
       ],
-      "not_evaluated": [],
+      "not_evaluated": [
+        "k_mesh_discretization",
+        "wannier_interpolation"
+      ],
       "thresholds": {
         "bessel_tail_warn": 0.001,
         "bessel_tail_fail": 0.01,
@@ -1987,6 +1990,8 @@
         "kgrid_gap_fail_ev": 0.002,
         "wannier_warn_ev": 0.001,
         "wannier_fail_ev": 0.01,
+        "exact_solver_warn_ev": 0.0005,
+        "exact_solver_fail_ev": 0.002,
         "tracking_min_overlap": 0.5,
         "tracking_margin": 0.05
       },

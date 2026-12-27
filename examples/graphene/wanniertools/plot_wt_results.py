@@ -123,7 +123,13 @@ def plot_berry_curvature():
                        rasterized=True)
     ax.set_xlim(float(kx.min()), float(kx.max()))
     ax.set_ylim(float(ky.min()), float(ky.max()))
-    cbar = fig.colorbar(im, ax=ax)
+    # Equal-scale reciprocal-space axes (kx and ky are both in 1/Angstrom):
+    # both axes share one length scale.  The colour bar is attached to the
+    # actual axes box so it matches the aspect-constrained plot height.
+    ax.set_aspect("equal", adjustable="box")
+    from mpl_toolkits.axes_grid1 import make_axes_locatable
+    cax = make_axes_locatable(ax).append_axes("right", size="5%", pad=0.06)
+    cbar = fig.colorbar(im, cax=cax)
     cbar.set_label(r"$\Omega_z$ (Å$^2$)", fontsize=PC.ticksize)
     cbar.ax.tick_params(labelsize=PC.ticksize)
     cbar.outline.set_linewidth(PC.framewidth)
@@ -134,22 +140,51 @@ def plot_berry_curvature():
 
 
 def plot_edge_states():
-    """Slab bands (200 cells) around the bulk gap."""
+    """Slab bands (200 cells) around the bulk gap.
+
+    States with zero surface weight are drawn as thin black bulk bands.
+    Surface-localized states are coloured separately by their bottom-surface
+    (BS) vs top-surface (TS) weight columns of ``slabek.dat``.
+    """
     raw = np.loadtxt(os.path.join(HERE, "slabek.dat"), comments="#")
     n_k = int(np.unique(raw[:, 0]).size)
     arr = raw.reshape(-1, n_k, 4)
     k = arr[0, :, 0]
     e = arr[:, :, 1]
+    w_bs = arr[:, :, 2]
+    w_ts = arr[:, :, 3]
 
     fig, ax = plt.subplots(figsize=(PC.width, PC.height))
+    c_bs, c_ts = "#C62828", "#0d3b9f"
+    labelled = set()
     for b in range(e.shape[0]):
-        ax.plot(k, e[b], color="black", lw=0.55, alpha=0.85, zorder=1)
+        bs, ts = w_bs[b], w_ts[b]
+        if float(np.max(bs + ts)) < 0.05:
+            ax.plot(k, e[b], color="black", lw=0.55, alpha=0.85, zorder=1)
+            continue
+        # Colour each surface branch by its dominant BS/TS weight.
+        for idx, (weight, color, name) in enumerate((
+                (bs, c_bs, "bottom surface (BS)"),
+                (ts, c_ts, "top surface (TS)"))):
+            mask = weight >= 0.5
+            if not np.any(mask):
+                continue
+            label = name if name not in labelled else "_nolegend_"
+            ax.plot(k[mask], e[b][mask], ls="none", marker="o", ms=1.6,
+                    mew=0.0, color=color, zorder=3, label=label)
+            labelled.add(name)
     ax.axhline(0.0, color=PC.tokens()["ef_color"], ls="--", lw=0.8, zorder=2)
     ax.set_xlim(float(k[0]), float(k[-1]))
     ax.set_ylim(-0.05, 0.05)
     ax.yaxis.set_major_locator(MultipleLocator(0.02))
     _finish(ax, r"k (Å$^{-1}$)", r"Energy − $E_F$ (eV)")
-    fig.tight_layout()
+    if labelled:
+        ax.legend(frameon=False, fontsize=PC.legend_size, loc="lower center",
+                  bbox_to_anchor=(0.5, 1.01), ncol=2, columnspacing=1.2,
+                  handletextpad=0.3)
+        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.90))
+    else:
+        fig.tight_layout()
     return P.save_png(fig, os.path.join(HERE, "edge_states.png"), dpi=PC.dpi)
 
 
