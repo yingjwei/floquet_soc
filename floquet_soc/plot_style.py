@@ -2,11 +2,13 @@
 """Compatibility helpers on top of :mod:`floquet_soc.plotting`.
 
 All figures in the package share the single publication-style baseline in
-:mod:`floquet_soc.plotting` (white background, black axes, inward ticks,
-600 dpi PNG output, Arial with Liberation/DejaVu Sans fallback).  This
-module exposes the older helper API used by the CLI and benchmarks
-(``apply_style``, ``enforce_style``, colourbar / k-path / reference-line
-helpers and PNG-only ``save_figure``) without defining a second style.
+:mod:`floquet_soc.plotting` and the default tokens of
+:class:`floquet_soc.core.plot_config.PlotConfig` (3.5 x 3.5 inch, 600 dpi,
+Arial with Liberation Sans fallback, inward ticks, white background,
+14/12/13/11 pt type sizes, 1.1 pt bands, 1.2 pt frame).  This module exposes
+the older helper API used by the legacy CLI and benchmarks (``apply_style``,
+``enforce_style``, colourbar / k-path / reference-line helpers and PNG-only
+``save_figure``) without defining a second style.
 
 ``save_figure`` only writes PNG; any other suffix raises ``ValueError``.
 """
@@ -20,29 +22,39 @@ import matplotlib.pyplot as plt                     # noqa: E402
 import numpy as np                                  # noqa: E402
 
 from . import plotting as _plotting                 # noqa: E402
+from .core.plot_config import PlotConfig            # noqa: E402
 
-#: Unified rc baseline (single source of truth: plotting.BASE_RC).
+_PC = PlotConfig()
+
+#: Unified rc baseline (single source of truth: plotting.BASE_RC + defaults).
 STYLE = dict(_plotting.BASE_RC)
 STYLE.update({
-    "axes.titlesize": 10,
-    "figure.titlesize": 10,
+    "axes.titlesize": _PC.fontsize,
+    "figure.titlesize": _PC.fontsize,
+    "axes.labelsize": _PC.fontsize,
+    "xtick.labelsize": _PC.ticksize,
+    "ytick.labelsize": _PC.ticksize,
+    "legend.fontsize": _PC.legend_size,
+    "axes.linewidth": _PC.framewidth,
+    "savefig.dpi": _PC.dpi,
 })
 
-#: Type scale for callers that set font sizes explicitly.
-FONTS = dict(label=11, tick=10, title=10, suptitle=10, legend=9, sym=10,
-             cbar=11, cbar_tick=10, cbar_spin=11, cbar_spin_tick=11)
+#: Type scale mirroring ``PlotConfig`` defaults.
+FONTS = dict(label=_PC.fontsize, tick=_PC.ticksize, title=_PC.fontsize,
+             suptitle=_PC.fontsize, legend=_PC.legend_size,
+             sym=_PC.symsize, cbar=_PC.ticksize, cbar_tick=_PC.ticksize,
+             cbar_spin=_PC.legend_size, cbar_spin_tick=_PC.ticksize)
 
-# Wong (2011) colour-blind-safe palette.
-COLOR_SINGLE = "#333333"
+# Wong (2011) colour-blind-safe palette; band colours come from PlotConfig.
+COLOR_SINGLE = _PC.static_color
 COLOR_REF = "#0072B2"
-COLOR_CMP = "#D55E00"
+COLOR_CMP = _PC.effective_color
 COLOR_FERMI = "#333333"
 PALETTE = ["#0072B2", "#D55E00", "#009E73", "#CC79A7",
            "#E69F00", "#56B4E9", "#F0E442", "#000000"]
 
-FIG_SINGLE = (8.0 / 2.54, 8.0 / 2.54)
-FIG_2PANEL = (13.0 / 2.54, 5.2 / 2.54)
-FIG_3PANEL = (16.0 / 2.54, 5.0 / 2.54)
+#: The only canvas used for single figures.
+FIG_SINGLE = (_PC.width, _PC.height)
 
 
 @contextmanager
@@ -112,3 +124,10 @@ def add_reference_line(ax, y=0.0, lw=0.5, alpha=0.5):
 def save_figure(fig, path, dpi=None):
     """Save PNG at 600 dpi by default (delegates to plotting.save_png)."""
     return _plotting.save_png(fig, path, dpi=dpi)
+
+
+__all__ = ["STYLE", "FONTS", "COLOR_SINGLE", "COLOR_REF", "COLOR_CMP",
+           "COLOR_FERMI", "PALETTE", "FIG_SINGLE", "apply_style",
+           "enforce_style", "add_colorbar", "kpath_distance",
+           "sym_positions", "add_sym_labels", "add_reference_line",
+           "save_figure"]

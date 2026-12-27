@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.1 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.2 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -32,7 +32,7 @@ from ..drives.peierls import Drive, drive_from_cfg, peierls_hr_components
 from ..solvers.effective import effective_hamiltonian
 from ..solvers.effective_hr import effective_real_space
 from ..solvers.validity import ValidityThresholds
-from ..band_plot import render
+from ..band_plot import render, mode_filename
 from ..version import __version__, __release__, ALGORITHM_VERSION
 from .dressed_export import _bands_from_hr, _gap_metrics, DEFAULT_FALLBACK_KPATH
 from .validity_diag import (DiagnosticsError, evaluate_validity,
@@ -43,7 +43,7 @@ OUTPUT_LEVELS = ("minimal", "standard", "debug")
 CALC_MODES = ("fast", "standard", "rigorous")
 V040_CALC_NAMES = ("validate", "bands", "export_dressed", "field_scan")
 CACHE_SCHEMA = "floquet_soc.v041.scan/1"
-PLOT_MODES = ("static", "effective", "overlay", "side_by_side", "zoom",
+PLOT_MODES = ("static", "effective", "overlay", "zoom",
               "field_compare", "gap_vs_field", "gap_map")
 
 
@@ -519,7 +519,7 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.1 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.2 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
     pc = PlotConfig.from_config(cfg)
@@ -718,28 +718,32 @@ def run_v040(cfg, outdir, *, progress_stream=None):
         cfg, model, e_static, e_eff, params, e_ref, energy_reference, occ=occ)
     pc = PlotConfig.from_config(cfg)
 
-    # ---- figures (one default PNG, no duplicates) ------------------------
+    # ---- figures: independent single PNGs, only what the task asked for ---
     prog.start("plots", f"mode={pc.mode}, level={level}")
-    fig_comparison = os.path.join(outdir, "bands_comparison.png")
     plot_mode = pc.mode
     if plot_mode != "static" and eff_data is None:
         plot_mode = "static"
         info["warnings"].append(
             f"plot_mode={pc.mode} requires light-dressed bands; "
             "falling back to static")
-    render(static_data, eff_data, path=fig_comparison, pc=pc,
+    fig_name = mode_filename(plot_mode)
+    render(static_data, eff_data, path=os.path.join(outdir, fig_name), pc=pc,
            mode=plot_mode, e_ref=e_ref, n_occ=occ)
     prog.update()
-    results["figures"] = ["bands_comparison.png"]
-    if level == "debug" and eff_data is not None:
-        for mode in ("static", "effective", "side_by_side", "zoom"):
-            fn = os.path.join(outdir, f"bands_{mode}.png")
-            render(static_data, eff_data, path=fn, pc=pc, mode=mode,
-                   e_ref=e_ref, n_occ=occ)
-            results["figures"].append(f"bands_{mode}.png")
+    results["figures"] = [fig_name]
+    if level == "debug":
+        debug_modes = (("static", "effective", "overlay", "zoom")
+                       if eff_data is not None else ("static", "zoom"))
+        for mode in debug_modes:
+            name = mode_filename(mode)
+            if name in results["figures"]:
+                continue
+            render(static_data, eff_data, path=os.path.join(outdir, name),
+                   pc=pc, mode=mode, e_ref=e_ref, n_occ=occ)
+            results["figures"].append(name)
 
     # ---- data for independent replot ------------------------------------
-    results["output_files"] = ["bands_comparison.png", "result.json", "run.log"]
+    results["output_files"] = [fig_name, "result.json", "run.log"]
     if level in ("standard", "debug"):
         static_data.save_dat(os.path.join(outdir, "bands_static.dat"))
         results["output_files"].append("bands_static.dat")
@@ -1069,7 +1073,7 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
 
 
 def _load_scan_cache(cache_path):
-    """Load only schema-compatible v0.4.1 checkpoints; ignore legacy caches."""
+    """Load only schema-compatible v0.4.2 checkpoints; ignore legacy caches."""
     if not os.path.isfile(cache_path):
         return {}
     try:

@@ -1,5 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Single source of truth for v0.4.0 publication-style plotting settings."""
+"""Single source of truth for publication-style plotting settings.
+
+All figures (bands, gap scans, topology plots) share these defaults: 3.5 x 3.5
+inch canvas, 600 dpi, Arial with Liberation Sans fallback, inward ticks, white
+background, no title, no grid, black static bands and #C62828 dressed bands.
+Every figure is a single axes -- there are no panels, (a)/(b) labels or
+concatenated images.
+"""
 from __future__ import annotations
 
 import re
@@ -44,8 +51,6 @@ class PlotConfig:
     energy_reference: str = "fermi"
     ytick_step: float | None = None
     fontfamily: str = "Arial"
-    panel_labels: bool = False
-    shared_xlabel: bool = True
 
     @classmethod
     def from_config(cls, cfg=None, **overrides):
@@ -78,8 +83,6 @@ class PlotConfig:
             energy_reference=str((cfg or {}).get("energy_reference", "fermi")),
             ytick_step=(float(step) if step is not None else None),
             fontfamily=family,
-            panel_labels=bool(block.get("panel_labels", False)),
-            shared_xlabel=bool(block.get("shared_xlabel", True)),
         )
         if vals["ytick_step"] is not None and vals["ytick_step"] <= 0:
             raise ValueError("plot_ytick_step must be positive")

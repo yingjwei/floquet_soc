@@ -132,7 +132,7 @@ using FFT convolution in the `R` lattice box, pair by pair in `q` (temporary
 arrays of a single pair are released before the next pair).  The result is
 written in Wannier90 `_hr.dat` format with `ndegen = 1` and LF line endings,
 and is read back by an independent parser to check matrix/spectrum/Hermiticity
-agreement (`validation.json`).
+agreement (`result.json` -> `export_validation`).
 
 ## 6. Real-space effective Hamiltonian export (file format)
 
@@ -143,14 +143,14 @@ followed by one line per block with columns
 `R1 R2 R3 m n Re Im` (indices `m, n = 1..num_wann`, 15 decimals, LF line
 endings).  The orbital count and ordering are identical to the input model.
 The file is static: it represents `H_eff(k)`, not the time-dependent
-Hamiltonian or the Floquet quasi-spectrum.  `model_info.json` records the
-lattice, Wannier centres, orbital order, SOC flag, energy reference, drive
-parameters with units, solver and truncation settings.
+Hamiltonian or the Floquet quasi-spectrum.  The `result.json` metadata block
+records the lattice, Wannier centres, orbital order, SOC flag, energy
+reference, drive parameters with units, solver and truncation settings.
 
 ## 7. Validation of the export
 
-`validation.json` reports an independent read-back of the written file:
-Hermiticity of `H_eff(R)` under `R -> -R`, full-matrix difference
+`result.json` -> `export_validation` reports an independent read-back of the
+written file: Hermiticity of `H_eff(R)` under `R -> -R`, full-matrix difference
 `max |H_read(k) - H_eff(k)|`, eigenvalue difference of the read-back
 Hermitian matrices, and zero-field regression against the undriven Wannier
 model (`max |H_read(k) - H_0(k)|` when `gamma = 0`).
@@ -276,13 +276,27 @@ section 11:
 - it describes the averaged dynamics (stroboscopic) Hamiltonian, not
   micromotion within a period;
 - the Floquet quasienergies are defined modulo `hbar*omega`; the folded
-  quasienergy bands are reported separately (`bands_quasi.dat`) and are never
-  written as a static `wannier90_hr.dat`;
+  quasienergy bands are exported separately as `bands_effective.dat` and are
+  never written as a static `wannier90_hr.dat`;
 - it is not a topological invariant or classification: no Chern number, Berry
   curvature, edge state or Wannier charge centre is computed or implied by the
   export.
 
-`validation.json` certifies format correctness, Hermiticity, agreement with
+`export_validation` certifies format correctness, Hermiticity, agreement with
 the direct momentum-space `H_eff(k)` and the zero-field regression; it does not
 certify the physics regime, which is reported separately in
-`physics_validity.json`.
+`physics_validity`.
+
+## 13. Figures
+
+Every figure is an independent single-axes PNG produced from the shared
+`:class:`floquet_soc.core.plot_config.PlotConfig` defaults: 3.5 x 3.5 inch,
+600 dpi, Arial with Liberation Sans fallback, white background, inward ticks,
+no title or grid, static bands in black and light-dressed bands in `#C62828`.
+There are no panels, `(a)/(b)` labels, side-by-side layouts or numbered file
+names.  Static and dressed bands always use the same energy reference
+(`e_ref`), and the k-path axis is the Cartesian reciprocal-space distance in
+1/Å.  Allowed modes are `static` (`bands_static.png`), `effective`
+(`bands_dressed.png`), `overlay` (`bands_comparison.png`), `zoom`
+(`bands_zoom.png`), `field_compare` (`bands_field_compare.png`),
+`gap_vs_field` and `gap_map`.  Each mode writes exactly one PNG.

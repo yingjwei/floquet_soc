@@ -7,8 +7,8 @@ light-dressed bands, band gaps, first-order van Vleck effective Hamiltonians,
 and a standard `wannier90_hr.dat` export with independent read-back validation.
 
 The package is designed for Linux workstations and HPC clusters: one
-`floquet.in` file, one command, deterministic outputs, PNG-only figures, no
-topology classification and no calls to external codes.
+`floquet.in` file, one command, deterministic outputs, single-panel PNG-only
+figures, no topology classification and no calls to external codes.
 
 ## Installation
 
@@ -92,16 +92,45 @@ With `output_level = standard` (default), `floquet-soc run` writes:
 | --- | --- |
 | `wannier90_hr.dat` | light-dressed effective Hamiltonian (Wannier90 format) |
 | `result.json` | lattice, Wannier centres, orbital order, occupancy, drive, solver settings, export read-back validation and physics validity status |
-| `bands_comparison.png`, `bands.png` | static vs light-dressed bands (shared energy reference) |
+| `bands_comparison.png` | static and light-dressed bands overlaid in one axes (shared energy reference) |
 | `bands_static.dat`, `bands_effective.dat`, `bands_data.npz` | self-describing data for independent replot |
 | `gap_report.csv` | minimum direct gap, indirect gap, VBM/CBM positions |
 | `run.log` | progress, timing and cache status |
 
-`minimal` keeps only `wannier90_hr.dat`, `bands_comparison.png`, `result.json`
+Depending on `plot_mode` the run writes one of `bands_static.png`,
+`bands_dressed.png`, `bands_comparison.png`, `bands_zoom.png`,
+`bands_field_compare.png`, `gap_vs_field.png` or `gap_map.png`;
+`floquet-soc plot results --mode static|effective|overlay|zoom` adds the other
+band views without recomputing the physics. All figures are independent
+single-panel images drawn with one shared style (Arial, 3.5 x 3.5 inch,
+600 dpi, white background, inward ticks, static bands black, light-dressed
+bands `#C62828`, titles and grids off); there are no panel letters, numeric
+file prefixes or stitched multi-panel images.
+
+`minimal` keeps only `wannier90_hr.dat`, the requested figure, `result.json`
 and `run.log` (all essential metadata remains in `result.json`); `debug`
 additionally keeps `harmonics.npz`, `effective_hr.npz`, convergence records and
 extra figure modes. Existing result directories are never overwritten without
 `overwrite = true`. See [docs/output.md](docs/output.md).
+
+## Public example
+
+`examples/graphene/` is a complete, runnable case: a two-band graphene
+Wannier90 model under circularly polarized light (`hw = 20 eV`,
+`gamma = 0.3`, `num_occupied = 1`), the published high-frequency Chern-
+insulator model of Oka and Aoki, Phys. Rev. B **79**, 081406 (2009). It
+contains a fully commented `floquet.in`, the Wannier90 input files, the
+results of the reference run (`bands_static.png`, `bands_dressed.png`,
+`bands_comparison.png`, `gap_report.csv`, `result.json`, exported HR) and an
+independent third-party verification with WannierTools in
+`examples/graphene/wanniertools/` (band comparison, Wilson-loop Chern number,
+Berry curvature, edge states, raw outputs and figures).
+
+WannierTools is used there only as an external cross-check: it is not a
+dependency, its source and binary are not part of the repository or
+installation packages, Floquet-SOC never generates `wt.in`, and no Chern
+number, Berry curvature, Wilson loop or edge-state calculation is implemented
+in the package.
 
 ## Physics methods and scope
 
@@ -118,11 +147,18 @@ extra figure modes. Existing result directories are never overwritten without
   No Chern number, Berry curvature, Wilson loop or WannierTools input is
   produced. Derivations and limits are in [docs/theory.md](docs/theory.md).
 
-## Testing
+## Testing and building
 
 ```bash
 pytest
+python -m build            # wheel + sdist in dist/
 ```
+
+The test suite covers the physics regression references, input validation,
+output contracts, field scans and cache behaviour, the single-figure plotting
+style, the public example and the absence of any WannierTools integration.
+The source distribution includes `examples/`; the wheel contains only the
+`floquet_soc` package.
 
 ## Citation and license
 

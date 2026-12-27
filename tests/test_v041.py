@@ -319,15 +319,14 @@ def test_effective_hr_matches_direct_hamiltonian(tmp_path):
     assert worst <= 1e-8
 
 
-# 12. Arial font baseline and new side-by-side options
-def test_arial_font_and_side_by_side_options(tmp_path):
+# 12. Arial font baseline (v0.4.2: no panel/group figures any more)
+def test_arial_font_and_no_panel_modes(tmp_path):
     assert P.BASE_RC["font.family"] == "sans-serif"
     assert P.BASE_RC["font.sans-serif"][0] == "Arial"
-    pc = PlotConfig.from_config(None, ytick_step=1.0, fontfamily="Arial",
-                                panel_labels=True, shared_xlabel=False)
+    pc = PlotConfig.from_config(None, ytick_step=1.0, fontfamily="Arial")
     assert pc.ytick_step == 1.0
-    assert pc.panel_labels is True
-    assert pc.shared_xlabel is False
+    assert not hasattr(pc, "panel_labels")
+    assert not hasattr(pc, "shared_xlabel")
     assert pc.rc_overrides()["font.sans-serif"][0] == "Arial"
     k = np.linspace(0, 1, 20)
     e = np.column_stack([-2 - k, -1 + 0.5 * k, 1 - 0.5 * k, 2 + k])
@@ -339,9 +338,12 @@ def test_arial_font_and_side_by_side_options(tmp_path):
                   labels=["G", "X", "G"], node_indices=[0, 9, 19],
                   lattice=np.eye(3), energy_reference="fermi", e_ref=0.0,
                   metadata=dict(num_occupied_bands=2))
-    out = tmp_path / "side.png"
-    render(s, ef, path=str(out), pc=pc, mode="side_by_side", n_occ=2)
+    out = tmp_path / "cmp.png"
+    render(s, ef, path=str(out), pc=pc, mode="overlay", n_occ=2)
     assert out.is_file()
+    with pytest.raises(ValueError, match="side_by_side"):
+        render(s, ef, path=str(tmp_path / "x.png"), pc=pc,
+               mode="side_by_side", n_occ=2)
 
 
 # 13. unsupported calc task and invalid occupied count are rejected

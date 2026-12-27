@@ -1,0 +1,78 @@
+&TB_FILE
+Hrfile = "../results/wannier90_hr.dat"
+/
+
+!> Berry curvature of the occupied band on a small patch around K
+!> (201 x 201 points, cartesian-aligned axes).  Used only for the
+!> berry_curvature.png map; see wt_berry.in for the full-BZ integral.
+&CONTROL
+BulkBand_calc         = F
+BulkBand_plane_calc   = F
+SlabBand_calc         = F
+SlabSS_calc           = F
+Wanniercenter_calc    = F
+Chern_3D_calc         = F
+BerryCurvature_calc   = T
+/
+
+&SYSTEM
+NSLAB = 20
+NumOccupied = 1
+SOC = 0
+E_FERMI = 0.0
+/
+
+&PARAMETERS
+Eta_Arc = 0.01
+E_arc = 0.0
+OmegaNum = 1000
+OmegaMin = -5.0
+OmegaMax = 5.0
+Nk1 = 201
+Nk2 = 201
+NP = 1
+/
+
+LATTICE
+Angstrom
+1.2297560734   2.1300000000   0.0000000000
+-1.2297560734   2.1300000000   0.0000000000
+0.0000000000   0.0000000000   20.0000000000
+
+ATOM_POSITIONS
+2
+Direct
+C 0.000000 0.000000 0.000000
+C 0.333333 0.333333 0.000000
+
+PROJECTORS
+1 1
+C pz
+C pz
+
+SURFACE
+ 0  0  1
+ 1  0  0
+ 0  1  0
+
+KPATH_BULK
+2
+  A   0.3133333333 -0.3133333333   0.00000   K   0.3333333333 -0.3333333333   0.00000
+  K   0.3333333333 -0.3333333333   0.00000   B   0.3533333333 -0.3533333333   0.00000
+
+KPATH_SLAB
+1
+0 0.0 0.0 1 0. 1.0
+
+KPLANE_SLAB
+-0.5 -0.5
+ 1.0  0.0
+ 0.0  1.0
+
+!> Berry curvature on a small cartesian-aligned patch around K
+!> (fractional vectors chosen so the two patch axes are x and y in the
+!> Cartesian Brillouin zone); used only for the berry_curvature.png map.
+KPLANE_BULK
+ 0.3333333333 -0.3333333333 0.0000000000
+ 0.0200000000 -0.0200000000 0.0000000000
+ 0.0200000000  0.0200000000 0.0000000000

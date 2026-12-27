@@ -312,7 +312,7 @@ def cmd_bands(args):
     ne = cfg.get("num_electrons")
     e_zero = float(e[:, int(ne) - 1].max()) if ne else 0.0
     ylabel = ("Energy $-$ $E_{\\rm VBM}$ (eV)" if ne else "Energy (eV)")
-    plot_bands(kpts, e, labels, os.path.join(outdir, "bands.png"),
+    plot_bands(kpts, e, labels, os.path.join(outdir, "bands_static.png"),
                 window=cfg.get("band_window"), lattice=_model_lattice(model),
                 e_zero=e_zero, ylabel=ylabel, ne=ne)
     return 0
@@ -2307,7 +2307,7 @@ def build_parser():
     pl.add_argument("--effective-color", default=None)
     pl.add_argument("--dpi", type=int, default=None)
     pl.add_argument("--mode", default=None,
-                    choices=["static", "effective", "overlay", "side_by_side",
+                    choices=["static", "effective", "overlay",
                              "zoom", "field_compare"])
     pl.add_argument("--energy-reference", default=None,
                     choices=["fermi", "vbm", "absolute", "custom"])
@@ -2318,10 +2318,6 @@ def build_parser():
                     help="vertical tick spacing in eV")
     pl.add_argument("--fontfamily", default=None,
                     help="plot font family (default: Arial)")
-    pl.add_argument("--panel-labels", action="store_true",
-                    help="add (a)/(b) labels to side_by_side panels")
-    pl.add_argument("--no-shared-xlabel", action="store_true",
-                    help="hide the repeated x-axis title on the left panel")
     pl.add_argument("--n-occ", type=int, default=None,
                     help="occupied band count used for VBM referencing")
     pl.set_defaults(func=cmd_plot)
@@ -2477,17 +2473,14 @@ def cmd_plot(args):
     """Independent band replot from saved BandData/NPZ/DAT (no physics)."""
     from .core.band_data import BandData, BandDataError
     from .core.plot_config import PlotConfig
-    from .band_plot import render
+    from .band_plot import render, mode_filename
 
     overrides = {k: getattr(args, k, None) for k in (
         "emin", "emax", "width", "height", "fontsize", "ticksize",
         "linewidth", "dpi", "ytick_step", "fontfamily")}
     overrides.update(static_color=getattr(args, "static_color", None),
                      effective_color=getattr(args, "effective_color", None),
-                     title=bool(getattr(args, "title", False)),
-                     panel_labels=bool(getattr(args, "panel_labels", False)),
-                     shared_xlabel=not bool(getattr(
-                         args, "no_shared_xlabel", False)))
+                     title=bool(getattr(args, "title", False)))
     pc = PlotConfig.from_config(None, **overrides)
     n_occ = getattr(args, "n_occ", None)
     mode = getattr(args, "mode", None)
@@ -2520,7 +2513,8 @@ def cmd_plot(args):
                            "bands_static.band", "bands_static",
                            "static_bands")
             e_name = _pick(list(found.values()),
-                           "bands_effective.band", "bands_effective")
+                           "bands_effective.band", "bands_effective",
+                           "bands_dressed.band", "bands_dressed")
             # Prefer the NPZ full-metadata files when available.
             for cand in ("bands_static.band.npz", "bands_static.npz",
                          "static_bands.dat", "bands_static.dat"):
@@ -2528,7 +2522,8 @@ def cmd_plot(args):
                     s_name = found[cand]
                     break
             for cand in ("bands_effective.band.npz", "bands_effective.npz",
-                         "bands_effective.dat"):
+                         "bands_effective.dat", "bands_dressed.dat",
+                         "bands_dressed.npz"):
                 if cand in found:
                     e_name = found[cand]
                     break
@@ -2545,7 +2540,9 @@ def cmd_plot(args):
                                 or (static.energy_reference if static else
                                     eff.energy_reference))
             os.makedirs(outdir, exist_ok=True)
-            out = os.path.join(outdir, "bands_comparison.png")
+            out = os.path.join(outdir, mode_filename(
+                mode if mode in ("static", "effective", "overlay", "zoom")
+                else "overlay"))
             try:
                 render(static, eff, path=out, pc=pc, mode=mode,
                        energy_reference=energy_reference, e_ref=e_ref,
@@ -2563,10 +2560,17 @@ def cmd_plot(args):
             energy_reference = (getattr(args, "energy_reference", None)
                                 or data.energy_reference)
             m = mode if mode in ("static", "effective") else (
-                "effective" if "effective" in os.path.basename(path).lower()
+                "effective" if ("effective" in os.path.basename(path).lower()
+                                or "dressed" in os.path.basename(path).lower())
                 else "static")
-            out = os.path.join(outdir, os.path.splitext(
-                os.path.basename(path))[0] + ".png")
+            stem = os.path.splitext(os.path.basename(path))[0]
+            canonical = {
+                "static": ("bands_static", "static_bands"),
+                "effective": ("bands_effective", "bands_dressed"),
+            }[m]
+            out_name = (mode_filename(m) if stem in canonical
+                        else stem + ".png")
+            out = os.path.join(outdir, out_name)
             try:
                 render(data, None, path=out, pc=pc, mode=m,
                        energy_reference=energy_reference, e_ref=e_ref,

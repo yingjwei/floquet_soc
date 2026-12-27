@@ -1,4 +1,4 @@
-# Output reference (v0.4.1)
+# Output reference (v0.4.2)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into
@@ -11,15 +11,16 @@ input files are produced.
 
 | Level | Files |
 | --- | --- |
-| `minimal` | `bands_comparison.png`, `result.json`, `run.log`; `wannier90_hr.dat` when `export_dressed` is requested |
+| `minimal` | the single figure selected by `plot_mode`, `result.json`, `run.log`; `wannier90_hr.dat` when `export_dressed` is requested |
 | `standard` (default) | all of `minimal`, plus `bands_static.dat`, `bands_data.npz`, `gap_report.csv`; `bands_effective.dat` when light-dressed bands exist; `wannier90_hr.dat` when `export_dressed` is requested |
-| `debug` | all of `standard`, plus `bands_static.png`, `bands_effective.png`, `bands_side_by_side.png`, `bands_zoom.png`, `physics_validity.json`, `convergence.json`; `harmonics.npz` and `effective_hr.npz` when `export_dressed` is requested |
+| `debug` | all of `standard`, plus `bands_static.png`, `bands_dressed.png`, `bands_comparison.png`, `bands_zoom.png`, `physics_validity.json`, `convergence.json`; `harmonics.npz` and `effective_hr.npz` when `export_dressed` is requested |
 
-Exactly one comparison PNG is produced by default; `bands.png` and other
-duplicate views are not written. `plot_mode` selects the rendering of
-`bands_comparison.png` (`overlay`, `static`, `effective`, `side_by_side`,
-`zoom`, ...), and `floquet-soc plot --mode` regenerates only the figure the
-user selects, without rerunning any Floquet calculation.
+Exactly one PNG is written per requested view. `plot_mode` chooses it:
+`static` -> `bands_static.png`, `effective` -> `bands_dressed.png`,
+`overlay` -> `bands_comparison.png`, `zoom` -> `bands_zoom.png`. No duplicate
+view, no composite figure and no numbered file name is produced.
+`floquet-soc plot --mode` regenerates only the figure the user selects, without
+rerunning any Floquet calculation.
 
 `result.json` always retains the essential reproducible metadata even at
 `minimal`: version and algorithm version, lattice rows in Å, Wannier centres
@@ -65,7 +66,11 @@ maximum Hermiticity deviation) is recorded under `export_validation` in
 `T_p`, `ndegen`) and `effective_hr.npz` (`H_eff(R)`, `R`, `ndegen`, units eV).
 
 No `wt.in` file is generated, no external program is invoked, and no Chern
-number, Berry curvature or Wilson loop is computed.
+number, Berry curvature or Wilson loop is computed. WannierTools appears only
+in the independent public verification example under
+`examples/graphene/wanniertools/` (hand-written `wt.in` plus raw outputs); it
+is not a dependency of the package and none of its source or binaries are
+shipped.
 
 ## Gap report
 
@@ -90,18 +95,53 @@ only; it is not evidence of a topological phase transition.
 
 ## Figures
 
-Publication defaults are shared by every plotting entry point: white
-background, black axes of width 1.2, inward ticks on all four sides, no grid,
-band linewidth 1.1, title 14 pt, high-symmetry labels 13 pt, tick labels 12 pt,
-legend 11 pt, light-grey high-symmetry vertical lines, grey dashed Fermi line,
-true Γ label, Arial with a Linux sans-serif fallback, PNG at 600 dpi.
+Every figure is one independent single-axes PNG. There are no multi-panel or
+side-by-side figures, no `(a)`/`(b)`/`(c)` panel labels, no numeric file-name
+prefixes and no stitched images; static and light-dressed bands are compared by
+overlaying them in one coordinate system.
+
+All plotting entry points share one configuration (`PlotConfig`, defaults in
+the table below) -- no module defines its own font, canvas, colour or line
+width:
+
+| Parameter | Default | Keyword |
+| --- | --- | --- |
+| font | Arial (fallback Liberation Sans) | `plot_fontfamily` |
+| canvas | 3.5 x 3.5 inch | `plot_width`, `plot_height` |
+| resolution | 600 dpi | `plot_dpi` |
+| background | white | -- |
+| axis-title size | 14 pt | `plot_fontsize` |
+| tick-label size | 12 pt | `plot_ticksize` |
+| high-symmetry label size | 13 pt | `plot_symsize` |
+| legend size | 11 pt | `plot_legend_size` |
+| band linewidth | 1.1 pt | `plot_linewidth` |
+| frame linewidth | 1.2 pt | `plot_framewidth` |
+| static band colour | black | `plot_static_color` |
+| light-dressed band colour | `#C62828` | `plot_effective_color` |
+| tick direction | inward (all four sides) | -- |
+| title | off | `plot_title` |
+| grid | off | -- |
+| output format | PNG only | -- |
+
+Static and light-dressed bands always share one energy reference (the Fermi
+level is never shifted separately). High-symmetry tick positions come from the
+actual reciprocal-space path length (`B = 2*pi*inv(A).T`). Legends are placed
+outside the data area and `bbox_inches="tight"` prevents clipped labels.
 
 | File | Content |
 | --- | --- |
-| `bands_comparison.png` | static + light-dressed bands on the shared energy reference, rendered in the requested `plot_mode` |
-| `bands_{static,effective,side_by_side,zoom}.png` | `debug` extra views |
-| `gap_report.csv` | gap table with `kind`/`scope`/`mesh` (standard and debug) |
-| `gap_vs_field.png`, `gap_map.png` | field-scan direct gap vs amplitude (`fixed_E0` uses `E0` on the x-axis) and photon-energy × amplitude map; distinct polarization/handedness combinations are separate curves |
+| `bands_static.png` | static bands on the shared energy reference |
+| `bands_dressed.png` | light-dressed (first-order van Vleck) bands |
+| `bands_comparison.png` | static and light-dressed bands overlaid in one axes |
+| `bands_zoom.png` | zoomed view around the energy reference |
+| `gap_vs_field.png`, `gap_map.png` | field-scan direct gap vs amplitude (`fixed_E0` uses `E0` on the x-axis) and photon-energy x amplitude map; distinct polarization/handedness combinations are separate curves |
+
+The independent WannierTools verification figures (`bands.png`,
+`berry_curvature.png`, `edge_states.png`) are not produced by the program.
+They live only in the public example directory
+`examples/graphene/wanniertools/`, are drawn with the same style defaults, and
+are generated by an example-local script from the raw WannierTools output
+files kept next to them.
 
 ## Status vocabulary
 

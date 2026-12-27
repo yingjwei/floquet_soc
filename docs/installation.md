@@ -186,3 +186,23 @@ floquet-soc run
 The example generates its own two-band Wannier90 model and finishes in a few
 seconds. A `PASS` under `export_validation` in `results/result.json` confirms
 that the installation and the effective-Hamiltonian read-back work correctly.
+
+## Public graphene example
+
+The source distribution includes `examples/graphene/`, a complete public
+calculation (circularly polarized light on graphene, `t = 2.7 eV`,
+`hbar omega = 20 eV`, `gamma = 0.3`) with a Chinese-annotated `floquet.in`,
+its Wannier90 input files, the expected results and the independent
+WannierTools verification data. From `examples/graphene/` run:
+
+```bash
+floquet-soc run
+```
+
+It writes `results/bands_comparison.png` plus the numerical band data,
+`result.json`, `gap_report.csv` and the exported `wannier90_hr.dat`.
+WannierTools is **not** required to install or run Floquet-SOC; it is not
+bundled, not linked and never generates `wt.in`. The files under
+`examples/graphene/wanniertools/` document an external verification that was
+run separately with WannierTools 2.7.1, and their `wt.in` is a hand-written
+input kept only with the example.

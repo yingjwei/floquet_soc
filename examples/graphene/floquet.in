@@ -1,0 +1,110 @@
+# =====================================================================
+# Floquet-SOC 0.4.2 公开算例：圆偏振光调控下的石墨烯（Chern 绝缘体验证）
+# 模型：honeycomb 紧束缚，t = 2.7 eV，C-C = 1.42 Angstrom，2 个 Wannier 轨道
+# 参考：Oka & Aoki, Phys. Rev. B 79, 081406 (2009)
+# 参数：gamma = 0.3（kA = 0.1219754 1/Ang），hw = 20 eV
+# 解析高频结果：带隙 = 2 (v_F A0)^2 / hw = 49.21 meV（本算例数值 48.79 meV）
+# k 路径：以 K 点为中心的短线 A-K-B（A/B 为 K 两侧各偏移 0.02 分数坐标，约 0.102 1/Ang），
+#         高密度采样用于分辨 49 meV 的 Floquet 带隙；能带窗口取 +/-0.6 eV
+# 用法：在本目录执行 `floquet-soc run`（结果写入 results/）
+# 说明：所有路径均为相对路径；带 "#" 的行尾文字为中文说明，解析器会忽略
+# =====================================================================
+
+# -------------------- 1. 基本计算设置 --------------------
+
+calc = bands export_dressed        # 计算任务：能带 + 有效 HR 导出（可选 validate bands export_dressed field_scan）
+name = graphene                    # 体系名称（写入 result.json / 日志）
+kind = wannier90                   # 输入模型类型：wannier90（解析模型用 analytic）
+root = .                           # Wannier 输入文件所在目录（相对本文件）
+seedname = wannier90               # Wannier 文件前缀，自动探测同名 .win / _hr.dat / _centres.xyz
+calc_mode = standard               # 计算精度模式：fast | standard | rigorous
+output_level = standard            # 输出文件级别：minimal | standard | debug
+overwrite = false                  # 是否允许覆盖已存在的 results 目录
+resume = false                     # 是否启用断点续算（仅对 field_scan 检查点有效）
+
+# -------------------- 2. Wannier 模型 --------------------
+
+win = wannier90.win                # 晶格与投影配置文件（相对 root）
+hr = wannier90_hr.dat              # 实空间哈密顿量文件（相对 root）
+centres = wannier90_centres.xyz    # Wannier 中心坐标文件（相对 root）
+# chk = wannier90.chk              # 可选：Wannier90 检查点文件，仅在需要自旋算符时使用
+# eig = wannier90.eig              # 可选：Wannier90 本征值文件
+# spn = wannier90.spn              # 可选：自旋算符文件
+# wsvec = wannier90_wsvec.dat      # 可选：Wannier90 wsvec 文件
+# wout = wannier90.wout            # 可选：Wannier90 输出文件（用于收敛审计）
+# use_ws_distance = false          # 可选：是否使用 ws_distance 约定（默认 false）
+num_occupied = 1                   # 占据能带数（半填充：每个原胞 1 个电子）
+# num_electrons = 1                # 兼容旧别名，与 num_occupied 等价，勿同时启用
+fermi_ev = 0.0                     # 静态费米能级，单位 eV
+energy_reference = fermi           # 能量参考：fermi | vbm | absolute | custom
+# custom_ef = 0.0 eV               # 当 energy_reference = custom 时的自定义参考能量
+# band_window = -10.0, 10.0 eV     # 可选：能带绘图的纵轴窗口（等价于 plot_emin / plot_emax）
+
+# -------------------- 3. 光场参数 --------------------
+
+polarization = circular            # 偏振：circular | linear | elliptical
+hw = 20.0 eV                       # 光子能量 ħω（高频区，理论验证用值）
+kA = 0.121975409 1/Ang             # 矢势振幅（= gamma / a_ref = 0.3 / 2.4595），与 gamma、E0 三选一
+sign = 1                           # 圆偏振手性：+1 / -1（left / right）
+# gamma = 0.3                      # 无量纲振幅 gamma = kA * a_ref，与 kA 互斥
+# E0 = 8.13169393 V/nm             # 单轴峰值电场 E0 = 10 * hw * kA，与 kA 互斥
+# ellipticity = 1.0                # 椭圆偏振轴比（circular 时固定为 1）
+# phi_deg = 90                     # 两个偏振分量的相位差（度）
+# e1 = 1 0 0                       # 第一偏振方向单位矢量
+# e2 = 0 1 0                       # 第二偏振方向单位矢量
+# a_ref = 2.4595121467478056 Ang   # gamma 的参考长度；默认取 |a1| = sqrt(3) * 1.42 Ang
+# incidence = 0 0 1                # 光入射方向（仅斜入射分析使用）
+
+# -------------------- 4. 数值求解 --------------------
+
+pmax = 4                           # 傅里叶谐波截断阶数
+n_step = 300                       # 单周期时间离散步数
+m_sp = 8                           # Sambe / 光子空间截断
+do_quasi = false                   # 是否额外执行 Sambe 准能谱检查（耗时）
+do_exact = false                   # 是否额外执行时间演化准能谱检查（耗时）
+threads = 4                        # 数值库线程数
+# jobs = 1                         # 并行任务数（多进程，高级用法）
+# track_fields = 4                 # 态跟踪的场强采样点数（高级用法）
+
+# -------------------- 5. 能带路径 --------------------
+
+kpath = A 0.3133333333 -0.3133333333 0 ; K 0.3333333333 -0.3333333333 0 ; B 0.3533333333 -0.3533333333 0   # 高对称路径 A-K-B（K 两侧各偏移 0.02 分数坐标）
+nk_seg = 120                       # 每段路径采样点数（每段 120 个间隔，匹配 WannierTools Nk1=121）
+# kmesh = 1 1 1                    # 可选：均匀 k 网格（field_scan 使用）
+
+# -------------------- 6. 光场扫描（calc = field_scan 时启用） --------------------
+
+# scan_mode = fixed_kA            # 扫描模式：fixed_kA | fixed_E0（fixed_E0 时横轴为 E0）
+# scan_hw = 10, 15, 20            # 光子能量扫描列表（eV）
+# scan_kA = 0.00:0.10:0.02        # 矢势振幅扫描：起点:终点:步长（1/Ang）
+# scan_gamma = 0.1, 0.2           # 无量纲振幅扫描列表（与 scan_kA 互斥）
+# scan_E0 = 1, 2, 3               # 电场强度扫描列表（V/nm，与 scan_kA 互斥）
+# scan_sign = -1, 1               # 圆偏振手性扫描列表
+# scan_polarization = circular, linear   # 偏振类型扫描列表
+# scan_ellipticity = 0.2, 0.8     # 椭圆率扫描列表
+# scan_phi_deg = 0, 90            # 相位差扫描列表（度）
+# grids = 4, 5                    # j 依赖的网格对（高级用法）
+# scan_nk = 24 24 1               # 粗扫描 k 网格
+# refine_nk = 48 48 1             # 候选点加密 k 网格
+# candidate_gap = 0.02 eV         # 触发加密的带隙阈值
+
+# -------------------- 7. 绘图参数（全部为统一出版风格默认值） --------------------
+
+plot_mode = overlay                # 本次任务生成的图：static | effective | overlay | zoom | field_compare
+plot_fontfamily = Arial            # 字体（Arial 优先，回退 Liberation Sans / DejaVu Sans）
+plot_width = 3.5                   # 画布宽度，单位 inch
+plot_height = 3.5                  # 画布高度，单位 inch
+plot_fontsize = 14                 # 坐标轴标题字号，单位 pt
+plot_ticksize = 12                 # 刻度字号，单位 pt
+plot_symsize = 13                  # 高对称点字号，单位 pt
+plot_legend_size = 11              # 图例字号，单位 pt
+plot_linewidth = 1.1               # 能带线宽，单位 pt
+plot_framewidth = 1.2              # 坐标轴边框线宽，单位 pt
+plot_static_color = black          # 静态能带颜色
+plot_effective_color = "#C62828"   # 光场调控后能带颜色（十六进制需加引号）
+plot_emin = -0.6 eV                # 绘图能量下限（相对能量参考）
+plot_emax = 0.6 eV                 # 绘图能量上限（相对能量参考）
+plot_dpi = 600                     # 输出分辨率，单位 dpi
+plot_legend = true                 # 是否显示图例
+plot_title = false                 # 是否显示图标题（默认关闭）
+# plot_ytick_step = 1.0            # 可选：纵轴主刻度间隔（eV）

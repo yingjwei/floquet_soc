@@ -1,4 +1,4 @@
-# Input reference (v0.4.1)
+# Input reference (v0.4.2)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -147,7 +147,7 @@ actual method and the k mesh are recorded in `result.json` and `run.log`.
 
 | Keyword | Meaning |
 | --- | --- |
-| `plot_mode` | `static`, `effective`, `overlay` (default), `side_by_side`, `zoom`, `field_compare`, `gap_vs_field`, `gap_map` |
+| `plot_mode` | `static` -> `bands_static.png`, `effective` -> `bands_dressed.png`, `overlay` (default) -> `bands_comparison.png`, `zoom` -> `bands_zoom.png`, `field_compare`, `gap_vs_field`, `gap_map` |
 | `plot_emin`, `plot_emax` | Energy window in eV (or meV) |
 | `plot_width`, `plot_height` | Figure size in inches (default 3.5 × 3.5) |
 | `plot_fontsize`, `plot_ticksize`, `plot_symsize`, `plot_legend_size` | Text sizes in points (14, 12, 13, 11) |
@@ -157,20 +157,27 @@ actual method and the k mesh are recorded in `result.json` and `run.log`.
 | `plot_legend`, `plot_title` | Legend and verbose title switches (default `true`, `false`) |
 | `plot_ytick_step` | Vertical tick spacing in eV (optional) |
 | `plot_fontfamily` | Font family (default `Arial`, with Liberation Sans / DejaVu Sans fallback) |
-| `plot_panel_labels` | Add `(a)`, `(b)` labels to `side_by_side` panels (default `false`) |
-| `plot_shared_xlabel` | Show the x-axis title on both panels (default `true`; set `false` to hide the left one) |
 | `band_window` | Legacy energy window `emin emax` in eV |
 
-Publication defaults: Arial with Liberation/DejaVu Sans fallback on
-Linux, white background, black axes, inward ticks on all four sides, no grid,
-light-grey high-symmetry guide lines, grey dashed Fermi line, PNG only.
+Publication defaults (identical for every figure of the package): Arial with
+Liberation Sans fallback, 3.5 x 3.5 inch canvas, 600 dpi, white background,
+black axes of width 1.2 pt, inward ticks on all four sides, no grid, no title,
+band linewidth 1.1 pt, axis title 14 pt, ticks 12 pt, high-symmetry labels
+13 pt, legend 11 pt, static bands black, light-dressed bands `#C62828`,
+light-grey high-symmetry guides, grey dashed Fermi line, PNG only. Every
+figure is a single independent axes: there are no panels, `(a)`/`(b)` labels,
+side-by-side composites or numbered file names.
 
 Independent replotting does not recompute any Hamiltonian:
 
 ```bash
-floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode side_by_side \
+floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode overlay \
     --width 4.0 --height 3.6 --effective-color "#C62828" --outdir replot/
 ```
+
+`plot` writes only the figure of the requested mode (`--mode static` ->
+`bands_static.png`, `--mode effective` -> `bands_dressed.png`,
+`--mode overlay` -> `bands_comparison.png`, `--mode zoom` -> `bands_zoom.png`).
 
 ### 8. Field scan (`calc = field_scan`)
 
@@ -194,7 +201,8 @@ normalized drive (including `hw`, `kA`, `gamma`, `a_ref`, polarization, sign,
 ellipticity, phase, `e1`/`e2`), solver settings, validity thresholds, coarse
 or refined mesh, and candidate criteria. Legacy checkpoints are never reused;
 writes are atomic. `fixed_E0` scans use `E0` on the plot x-axis, and distinct
-polarization or handedness combinations produce separate curves or panels.
+polarization or handedness combinations produce separate curves in the same
+single-axes figure.
 Each scan row reports photon energy, amplitude, `E0`, handedness, polarization,
 ellipticity and phase, minimum direct gap and its k position, indirect gap,
 VBM/CBM, measured truncation/physics status, elapsed time and cache key. Only
@@ -242,4 +250,18 @@ scan_nk = 24 24 1
 refine_nk = 48 48 1
 candidate_gap = 0.02 eV
 resume = true
+```
+
+## Public example
+
+`examples/graphene/floquet.in` is the complete, runnable public example: it
+lists every applicable keyword (active values plus the unused optional ones as
+commented lines) with a Chinese trailing comment on each line, uses relative
+paths only, and is verified by an actual run. It is also checked by the test
+suite (`tests/test_v042.py`), which parses the file and asserts that every
+active keyword is a real parser keyword. Run it with:
+
+```bash
+cd examples/graphene
+floquet-soc run
 ```

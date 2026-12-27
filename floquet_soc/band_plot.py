@@ -17,11 +17,30 @@ from . import plotting as P
 from .core.band_data import BandData
 from .core.plot_config import PlotConfig
 
-PLOT_MODES = ("static", "effective", "overlay", "side_by_side", "zoom",
+#: Every figure is a single, independent axes (no panels, no (a)/(b) labels,
+#: no numeric file prefixes).
+PLOT_MODES = ("static", "effective", "overlay", "zoom",
               "field_compare", "gap_vs_field", "gap_map")
 
-# Superscript via mathtext: Arial has no U+207B glyph.
+#: Canonical PNG file name for each mode.
+MODE_FILENAMES = {
+    "static": "bands_static.png",
+    "effective": "bands_dressed.png",
+    "overlay": "bands_comparison.png",
+    "zoom": "bands_zoom.png",
+    "field_compare": "bands_field_compare.png",
+}
+
+#: Superscript via mathtext: Arial has no U+207B glyph.
 INV_ANG = r"Å$^{-1}$"
+
+
+def mode_filename(mode: str) -> str:
+    """Canonical PNG name for ``mode`` (single figure, no numbering)."""
+    mode = (mode or "").lower()
+    if mode not in PLOT_MODES:
+        raise ValueError(f"unknown plot mode {mode!r}; known: {PLOT_MODES}")
+    return MODE_FILENAMES.get(mode, f"{mode}.png")
 
 
 def _gamma_label(label):
@@ -91,10 +110,11 @@ def _draw_bands(ax, data: BandData, pc: PlotConfig, *, color,
                 label=label if (label and ib == 0) else None)
 
 
-def _new_figure(pc: PlotConfig, n_panels=1):
+def _new_figure(pc: PlotConfig):
+    """Single-axes figure sized by the shared ``PlotConfig`` tokens."""
     T = pc.tokens()
     with P.apply("band", **pc.rc_overrides()):
-        return P.plt.subplots(figsize=(T["fig_w"] * n_panels, T["fig_h"]))
+        return P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
 
 
 def _align_static_effective(static: BandData, effective: BandData,
@@ -126,7 +146,7 @@ def render(static: BandData, effective: BandData | None = None, *,
            x_curve=None, y_curve=None, z_curve=None, curves=None,
            xlabel="", ylabel="", energy_reference=None, e_ref=None,
            fermi_ev=None, custom_ev=None, title=None, n_occ=None) -> str:
-    """Create one PNG figure in any of the eight supported modes."""
+    """Create one single-axes PNG figure in one of the supported modes."""
     pc = pc or PlotConfig.from_config()
     mode = (mode or pc.mode).lower()
     if mode not in PLOT_MODES:
@@ -138,66 +158,6 @@ def render(static: BandData, effective: BandData | None = None, *,
     base = (static or effective or (datasets[0] if datasets else None))
     with P.apply("band", **pc.rc_overrides()):
         T = pc.tokens()
-
-        if mode == "side_by_side":
-            if static is None or effective is None:
-                raise ValueError("side_by_side needs both static and effective")
-            s, e = _align_static_effective(
-                static, effective, energy_reference, e_ref, fermi_ev,
-                custom_ev, n_occ=n_occ)
-            fig, axes = P.plt.subplots(1, 2, figsize=(T["fig_w"] * 2,
-                                                      T["fig_h"]),
-                                       sharey=True)
-            # Identical energy window and high-symmetry positions on both panels.
-            if pc.window is not None:
-                ylim = pc.window
-            else:
-                lo = min(float(np.min(s.shifted())),
-                         float(np.min(e.shifted())))
-                hi = max(float(np.max(s.shifted())),
-                         float(np.max(e.shifted())))
-                ylim = (lo, hi)
-            _draw_bands(axes[0], s, pc, color=pc.static_color)
-            _draw_bands(axes[1], e, pc, color=pc.effective_color)
-            if not np.allclose(s.x, e.x):
-                raise ValueError("side_by_side requires aligned k paths")
-            _style_axis(axes[0], s, pc,
-                        show_xlabel=bool(pc.shared_xlabel), tick_left=True)
-            _style_axis(axes[1], e, pc,
-                        show_xlabel=True, tick_left=False)
-            axes[0].set_ylim(*ylim)
-            axes[1].set_ylim(*ylim)
-            if pc.ytick_step is not None:
-                from matplotlib.ticker import MultipleLocator
-                for ax in axes:
-                    ax.yaxis.set_major_locator(
-                        MultipleLocator(float(pc.ytick_step)))
-            # One shared vertical axis title, centred across both panels.
-            for ax in axes:
-                ax.set_ylabel("")
-            ref_label = {
-                "fermi": "Energy − E$_F$ (eV)",
-                "vbm": "Energy − E$_{\\rm VBM}$ (eV)",
-                "custom": "Energy − E$_{\\rm ref}$ (eV)",
-                "absolute": "Energy (eV)",
-            }.get(s.energy_reference, "Energy (eV)")
-            fig.supylabel(ref_label, fontsize=pc.fontsize, x=0.02)
-            if pc.legend:
-                for ax, color, name in (
-                        (axes[0], pc.static_color, "Static"),
-                        (axes[1], pc.effective_color, "Light-dressed")):
-                    ax.legend([P.plt.Line2D([], [], color=color,
-                                            lw=pc.linewidth)],
-                              [name], frameon=False,
-                              loc="lower center", bbox_to_anchor=(0.5, 1.01),
-                              fontsize=pc.legend_size)
-            if pc.panel_labels:
-                for ax, tag in zip(axes, ("(a)", "(b)")):
-                    ax.text(0.03, 0.96, tag, transform=ax.transAxes,
-                            fontsize=pc.legend_size, va="top", ha="left")
-            fig.subplots_adjust(left=0.14, right=0.98, bottom=0.18,
-                                top=0.84, wspace=0.06)
-            return P.save_png(fig, path, dpi=pc.dpi)
 
         if mode == "gap_vs_field":
             if curves is None and (x_curve is None or y_curve is None):
@@ -334,20 +294,27 @@ def render(static: BandData, effective: BandData | None = None, *,
 
 def render_many(static: BandData, effective: BandData | None,
                 outdir: str, pc: PlotConfig | None = None, *,
-                modes=("static", "effective", "overlay", "side_by_side", "zoom"),
+                modes=("static", "effective", "overlay", "zoom"),
                 energy_reference=None, e_ref=None, fermi_ev=None,
-                custom_ev=None, prefix="bands", n_occ=None) -> list[str]:
-    """Produce the standard set of figures for one calculation."""
+                custom_ev=None, prefix=None, n_occ=None) -> list[str]:
+    """Write one independent PNG per requested mode into ``outdir``.
+
+    Only the modes asked for are produced: a two-band model with no drive
+    yields ``bands_static.png`` alone; a driven calculation yields
+    ``bands_static.png``, ``bands_dressed.png``, ``bands_comparison.png`` and
+    (optionally) ``bands_zoom.png``.  No composite or numbered figures.
+    """
     pc = pc or PlotConfig.from_config()
     os.makedirs(outdir, exist_ok=True)
     made = []
     for mode in modes:
-        if mode in ("effective", "overlay", "side_by_side", "zoom") and (
-                effective is None):
+        if mode in ("effective", "overlay", "zoom") and effective is None:
             continue
-        stem = (prefix if mode == "overlay" else f"{prefix}_{mode}")
+        name = mode_filename(mode)
+        if prefix and prefix != "bands":
+            name = prefix + name[len("bands"):]
         made.append(render(
-            static, effective, path=os.path.join(outdir, stem + ".png"),
+            static, effective, path=os.path.join(outdir, name),
             pc=pc, mode=mode, energy_reference=energy_reference,
             n_occ=n_occ,
             e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev))

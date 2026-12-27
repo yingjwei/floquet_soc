@@ -103,7 +103,7 @@ _KNOWN_SUBKEYS = {
         "mode", "emin", "emax", "width", "height", "fontsize", "ticksize",
         "symsize", "legend_size", "linewidth", "framewidth",
         "static_color", "effective_color", "dpi", "legend", "title",
-        "ytick_step", "fontfamily", "panel_labels", "shared_xlabel",
+        "ytick_step", "fontfamily",
     }),
     "numerics": frozenset({"n_step", "m_sp", "pmax", "track_fields"}),
     "kmesh": frozenset({"n", "kmax", "dk", "kind"}),

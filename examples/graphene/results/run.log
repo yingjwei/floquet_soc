@@ -1,0 +1,25 @@
+[    0.0s] floquet-soc 0.4.2 | algorithm vv1-peierls-ndegen-wsvec-0.3.2
+[    0.0s] phase: model | num_wann=2, fingerprint=dada01a9f1300f6fbe50
+[    0.0s] phase: static_bands | 241 k-points x 2 bands
+[    0.0s] static_bands | 1/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS
+[    0.0s] phase: effective_bands | hw=20 eV, kA=0.122 1/Ang, pmax=4
+[    0.0s] effective_bands | 2/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.0s] effective_bands | 3/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.0s] effective_bands | 4/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.0s] effective_bands | 5/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.0s] effective_bands | 6/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.0s] effective_bands | 7/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.0s] effective_bands | 8/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] effective_bands | 9/10 stages | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] effective_bands | 10/10 stages | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] effective_bands | 11/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] effective_bands | 12/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] effective_bands | 13/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] effective_bands | 14/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.1s] phase: plots | mode=overlay, level=standard
+[    0.4s] plots | 15/10 stages | elapsed=0.4s | eta=-0.1s | cache=MISS
+[    0.4s] phase: effective_hr_export | wannier90_hr.dat + read-back
+[    0.4s] effective_hr_export | 16/10 stages | elapsed=0.4s | eta=-0.2s | cache=MISS | readback=PASS
+[    0.4s] phase: physics_validity | independent from format validation
+[    0.5s] physics_validity | 17/10 stages | elapsed=0.5s | eta=-0.2s | cache=MISS | physics=NOT_VALIDATED
+[    0.5s] done: D:\Floquet\floquet_soc\examples\graphene\results (level=standard, mode=standard)

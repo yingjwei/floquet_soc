@@ -105,7 +105,7 @@ class TestRunInput(unittest.TestCase):
             for fn in ("wannier90_hr.dat", "model_info.json",
                        "harmonics.npz", "validation.json",
                        "convergence.json", "gap_report.json",
-                       "static_bands.png", "bands_effective.png",
+                       "bands_static.png", "bands_dressed.png",
                        "bands_comparison.png", "input.json"):
                 self.assertTrue(os.path.isfile(os.path.join(expdir, fn)),
                                 f"missing export product {fn}")

@@ -1,0 +1,76 @@
+&TB_FILE
+Hrfile = "../results/wannier90_hr.dat"
+/
+
+!> WannierTools independent verification of the Floquet-SOC graphene example.
+!> Reads the light-dressed effective Wannier Hamiltonian exported by
+!> Floquet-SOC and computes (1) the bulk band structure along the same
+!> A-K-B path, and (2) the Wilson-loop Chern number via Chern_3D_calc.
+&CONTROL
+BulkBand_calc         = T
+BulkBand_plane_calc   = F
+SlabBand_calc         = F
+SlabSS_calc           = F
+Wanniercenter_calc    = F
+Chern_3D_calc         = T
+BerryCurvature_calc   = F
+/
+
+&SYSTEM
+NSLAB = 20
+NumOccupied = 1
+SOC = 0
+E_FERMI = 0.0
+/
+
+&PARAMETERS
+Eta_Arc = 0.01
+E_arc = 0.0
+OmegaNum = 1000
+OmegaMin = -5.0
+OmegaMax = 5.0
+Nk1 = 121
+Nk2 = 201
+NP = 1
+/
+
+LATTICE
+Angstrom
+1.2297560734   2.1300000000   0.0000000000
+-1.2297560734   2.1300000000   0.0000000000
+0.0000000000   0.0000000000   20.0000000000
+
+ATOM_POSITIONS
+2
+Direct
+C 0.000000 0.000000 0.000000
+C 0.333333 0.333333 0.000000
+
+PROJECTORS
+1 1
+C pz
+C pz
+
+SURFACE
+ 0  0  1
+ 1  0  0
+ 0  1  0
+
+KPATH_BULK
+2
+  A   0.3133333333 -0.3133333333   0.00000   K   0.3333333333 -0.3333333333   0.00000
+  K   0.3333333333 -0.3333333333   0.00000   B   0.3533333333 -0.3533333333   0.00000
+
+KPATH_SLAB
+1
+0 0.0 0.0 1 0. 1.0
+
+KPLANE_SLAB
+-0.5 -0.5
+ 1.0  0.0
+ 0.0  1.0
+
+KPLANE_BULK
+ 0.00  0.00  0.00
+ 1.00  0.00  0.00
+ 0.00  1.00  0.00

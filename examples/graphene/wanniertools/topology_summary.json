@@ -1,0 +1,131 @@
+{
+  "model": "graphene two-band Wannier model under circularly polarized light (Floquet Chern insulator)",
+  "reference": "Oka & Aoki, Phys. Rev. B 79, 081406 (2009)",
+  "parameters": {
+    "t_eV": 2.7,
+    "a_cc_angstrom": 1.42,
+    "num_wann": 2,
+    "num_occupied_bands": 1,
+    "fermi_ev": 0.0,
+    "polarization": "circular",
+    "hw_eV": 20.0,
+    "gamma": 0.3,
+    "kA_inv_ang": 0.121975409,
+    "sign": 1,
+    "vF_eV_angstrom": 5.751,
+    "analytic_high_frequency_gap_eV": 0.04920750001313238
+  },
+  "floquet_soc": {
+    "version": "0.4.2",
+    "algorithm_version": "vv1-peierls-ndegen-wsvec-0.3.2",
+    "static_direct_gap_eV": 1.9589059263580566e-09,
+    "static_indirect_gap_eV": 1.9589059263580566e-09,
+    "dressed_direct_gap_eV": 0.04879369318267864,
+    "dressed_indirect_gap_eV": 0.04879369318267864,
+    "gap_k_point_frac": [
+      0.3333333333,
+      -0.3333333333,
+      0.0
+    ],
+    "analytic_vs_numeric_relative_deviation": 0.00840942600911041,
+    "hr_export_readback": {
+      "status": "PASS",
+      "method": "independent read-back of wannier90_hr.dat vs k-space H_eff",
+      "max_matrix_abs_diff_ev": 1.9220736935327387e-15,
+      "max_spectral_abs_diff_ev": 1.7763568394002505e-15,
+      "max_hermiticity_ev": 4.440892098500626e-16,
+      "n_kpoints": 13,
+      "n_rpoints": 25,
+      "num_wann": 2,
+      "ndegen_all_one": true
+    }
+  },
+  "wanniertools": {
+    "package": "WannierTools",
+    "banner_version": "2.7.1",
+    "source": "wannier_tools-master.zip, develop branch d4b0260 (2019-09-05)",
+    "compiler": "GNU Fortran 16.2.0 (MSYS2 UCRT64), -O2, OpenBLAS",
+    "num_occupied": 1,
+    "bands": {
+      "file": "bulkek.dat",
+      "path": "A-K-B",
+      "n_kpoints": 241,
+      "max_abs_d_energy_eV": 4.985000190416145e-10,
+      "max_abs_d_k_inv_ang": 4.986999979639251e-10,
+      "note": "WT bulkek.dat (Nk1=121 per segment) compared point-by-point with Floquet-SOC bands_effective.dat (nk_seg=120); the residual is the 9-digit text-output precision."
+    },
+    "chern_wilson_loop": {
+      "method": "Chern_3D_calc (Wilson loop, Nk1=121, Nk2=201)",
+      "input": "wt.in",
+      "raw_file": "wanniercenter3D_Chern.dat",
+      "planes_sign_plus_1": {
+        "k1=0": 0,
+        "k1=0.5": 0,
+        "k2=0": 0,
+        "k2=0.5": 0,
+        "k3=0": -1,
+        "k3=0.5": -1
+      },
+      "planes_sign_minus_1": {
+        "k1=0": 0,
+        "k1=0.5": 0,
+        "k2=0": 0,
+        "k2=0.5": 0,
+        "k3=0": 1,
+        "k3=0.5": 1
+      },
+      "chern_sign_plus_1": -1,
+      "chern_sign_minus_1": 1,
+      "note": "For the 2D model stacked along z only the k3=0 and k3=0.5 planes are closed; both give the same integer. Reverse helicity obtained by rerunning the same floquet.in with sign=-1 (HR not duplicated)."
+    },
+    "berry_curvature": {
+      "input_full_bz": "wt_berry.in",
+      "input_k_patch": "wt_berry_kpatch.in",
+      "data_file": "berry_curvature.npz",
+      "grid_full_bz": [
+        801,
+        801
+      ],
+      "integral_full_bz_over_2pi_sign_plus_1": 0.9969452700847781,
+      "integral_full_bz_over_2pi_sign_minus_1": -0.9969452700847781,
+      "peak_patch_omega_z_angstrom2": 27370.0,
+      "peak_full_bz_grid_omega_z_angstrom2": 19640.0,
+      "note": "Berry curvature is computed by WT in A^2. The full-BZ 801x801 integral gives |C|=0.997; the sharp peak at K (analytic lower-band value 2.737e4 A^2, width ~4.5e-3 A^-1) is under-sampled on coarser grids. WT's Berry-curvature output and WT's Wilson-loop Chern_3D differ by an overall sign convention; both give |C|=1 and both flip sign with helicity."
+    },
+    "edge_states": {
+      "input": "wt_slab.in",
+      "raw_file": "slabek.dat",
+      "nslab": 200,
+      "n_kpoints": 121,
+      "n_bands": 400,
+      "bulk_gap_eV": 0.04879369318267864,
+      "in_gap_states": 78,
+      "in_gap_k_points": 39,
+      "in_gap_energy_min_eV": -0.0236258,
+      "in_gap_energy_max_eV": 0.0236258,
+      "surface_weight_min": 0.0893817,
+      "surface_weight_max": 1.0,
+      "crossing_k_inv_ang": 1.2773235,
+      "crossing_energy_eV": 0.0,
+      "note": "Two chiral edge branches cross the bulk gap and E_F, localized on opposite surfaces (BS/TS weights in slabek.dat), consistent with |C|=1.",
+      "states_at_crossing": [
+        {
+          "band_1based": 200,
+          "energy_eV": 0.0,
+          "BS_weight": 1.0,
+          "TS_weight": 0.0
+        },
+        {
+          "band_1based": 201,
+          "energy_eV": 0.0,
+          "BS_weight": 0.0,
+          "TS_weight": 1.0
+        }
+      ]
+    }
+  },
+  "tests_not_passed_or_not_done": [
+    "Floquet-SOC reports physics_validity = NOT_VALIDATED because the high-frequency expansion is only borderline (weak); the calculation is used as a published-model comparison, not as a validated high-frequency expansion.",
+    "The 801x801 Berry-curvature integral (0.997) is not converged to machine precision because of the sharp peak at K; convergence would need a much finer full-BZ grid. The exact integer Chern number is established by the Wilson-loop calculation."
+  ]
+}

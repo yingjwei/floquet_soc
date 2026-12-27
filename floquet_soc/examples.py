@@ -24,7 +24,7 @@ from .core.wannier import write_hr
 
 HALDANE_NAME = "haldane_qwz"
 
-#: Minimal v0.4.1 template written by ``floquet-soc init``.
+#: Minimal v0.4.2 template written by ``floquet-soc init``.
 V040_MINIMAL_TEMPLATE = """# Floquet-SOC minimal input (one file: floquet.in)
 # Replace REQUIRED values with your model's real occupation and static Fermi level.
 # Run: floquet-soc check   (fast input/model check)
@@ -74,9 +74,9 @@ plot_effective_color = "#C62828"
 output_level = standard
 """
 
-#: Complete v0.4.1 template with English descriptions for every group.
+#: Complete v0.4.2 template with English descriptions for every group.
 V040_FULL_TEMPLATE = """# =====================================================================
-# Floquet-SOC 0.4.1 complete input reference (all comments in English)
+# Floquet-SOC 0.4.2 complete input reference (all comments in English)
 # =====================================================================
 # Units: energies eV (meV accepted), kA in 1/Angstrom, E0 in V/nm,
 #        gamma dimensionless, lengths Angstrom, plot size inches.
@@ -146,11 +146,9 @@ plot_effective_color = "#C62828"
 plot_dpi = 600
 plot_legend = true
 plot_title = false
-# plot_mode = overlay       # static | effective | overlay | side_by_side | zoom
+# plot_mode = overlay       # static | effective | overlay | zoom | field_compare
 # plot_ytick_step = 0.5     # vertical tick spacing in eV
 # plot_fontfamily = Arial   # Arial with Liberation Sans / DejaVu Sans fallback
-# plot_panel_labels = true  # (a), (b) labels on side_by_side panels
-# plot_shared_xlabel = false # hide the duplicated left x-axis title
 
 # 8. Field scan (calc = field_scan)
 # scan_hw = 1.5, 3.0, 5.0

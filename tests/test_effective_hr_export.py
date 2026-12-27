@@ -183,8 +183,8 @@ class TestDressedExportEndToEnd:
                          pmax=3, nk_seg=3, n_step=24, seed=7)
         expected = {
             "wannier90_hr.dat", "model_info.json", "harmonics.npz",
-            "static_bands.dat", "static_bands.png",
-            "bands_effective.dat", "bands_effective.png",
+            "static_bands.dat", "bands_static.png",
+            "bands_effective.dat", "bands_dressed.png",
             "bands_quasi.dat", "bands_quasi.png",
             "bands_comparison.png", "gap_report.json",
             "convergence.json", "validation.json", "provenance.json",
@@ -192,7 +192,7 @@ class TestDressedExportEndToEnd:
         have = set(os.listdir(outdir))
         # figures may be absent when the style baseline is unavailable
         if res["plot_status"].get("plot_style", {}).get("status") != "PASS":
-            expected -= {"static_bands.png", "bands_effective.png",
+            expected -= {"bands_static.png", "bands_dressed.png",
                          "bands_quasi.png", "bands_comparison.png"}
         assert expected <= have
         assert not any(f.lower().endswith((".pdf", ".svg")) for f in have)
@@ -321,7 +321,7 @@ class TestDressedExportEndToEnd:
         # ---- figures are PNG or explicitly blocked ---------------------
         st = res["plot_status"].get("plot_style", {})
         if st.get("status") == "PASS":
-            for name in ("static_bands.png", "bands_effective.png",
+            for name in ("bands_static.png", "bands_dressed.png",
                          "bands_quasi.png", "bands_comparison.png"):
                 with open(outdir / name, "rb") as f:
                     assert f.read(8) == b"\x89PNG\r\n\x1a\n"

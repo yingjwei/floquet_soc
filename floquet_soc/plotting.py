@@ -19,7 +19,7 @@ Usage::
         T = P.tokens("band")
         fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
         ...
-        P.save_png(fig, "bands.png")
+        P.save_png(fig, "bands_static.png")
     P.save_data("bands.npz", x=x, e=e)       # data for independent replot
 
 ``apply`` is a :func:`matplotlib.pyplot.rc_context` wrapper, so the global

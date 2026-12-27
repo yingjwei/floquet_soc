@@ -1,11 +1,11 @@
 # Source distribution: package code, public documentation, runnable
-# minimal test cases and the test suite.  Large datasets, third-party data,
-# generated outputs and CI files are not shipped.
+# minimal test cases, the public example and the test suite.
 include LICENSE README.md CITATION.cff pyproject.toml
 recursive-include floquet_soc *.py
 recursive-include docs *.md
 recursive-include tests *.py
 recursive-include tests/cases *.in *.json *.md *.dat *.win *.xyz *.png
+recursive-include examples *.in *.win *.dat *.xyz *.json *.md *.py *.png *.npz *.csv *.log
 prune outputs
 prune .github
 global-exclude *.py[cod] __pycache__ *.pkl

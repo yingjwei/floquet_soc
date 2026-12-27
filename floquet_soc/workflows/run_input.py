@@ -206,14 +206,14 @@ def run_calc_bands(cfg, model, outdir):
     try:
         render(static_data, None, path=os.path.join(outdir, "bands_static.png"),
                pc=pc, mode="static", e_ref=e_ref)
-        render(static_data, eff_data,
-               path=os.path.join(outdir, "bands_comparison.png"),
-               pc=pc, mode=(pc.mode if pc.mode in ("overlay", "side_by_side",
-                                                   "zoom") else "overlay"),
-               e_ref=e_ref, n_occ=occ)
         if eff_data is not None:
             render(static_data, eff_data,
-                   path=os.path.join(outdir, "bands_effective.png"),
+                   path=os.path.join(outdir, "bands_comparison.png"),
+                   pc=pc, mode=(pc.mode if pc.mode in ("overlay", "zoom")
+                                else "overlay"),
+                   e_ref=e_ref, n_occ=occ)
+            render(static_data, eff_data,
+                   path=os.path.join(outdir, "bands_dressed.png"),
                    pc=pc, mode="effective", e_ref=e_ref)
         rep.add("plots", PASS,
                 f"PNG bands written via shared BandData/PlotConfig "
