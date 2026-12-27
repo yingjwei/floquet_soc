@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.3 final-defect regression tests.
+"""v0.4.3 final-defect regression tests (kept for v0.4.4).
 
 Covers the ten requested fixes that are not already locked by v0.4.1/v0.4.2:
 safe output handling, gamma -> kA conversion and cache invalidation, scalar
@@ -394,7 +394,7 @@ def test_example_e0_comment_and_template_keywords(tmp_path):
     out = write_init_template(str(tmp_path / "tpl"), full=True)
     ftxt = open(out["path"], encoding="utf-8").read()
     assert "mnosp" not in ftxt
-    assert "Floquet-SOC 0.4.3" in ftxt
+    assert "Floquet-SOC 0.4.4" in ftxt
     for line in ftxt.splitlines():
         s = line.strip()
         if not s or s.startswith("#"):

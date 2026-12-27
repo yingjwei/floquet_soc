@@ -41,7 +41,8 @@ from .core.provenance import collect as prov_collect, write as prov_write
 from .core.spin_operator import (read_wannier_spn, validate_spin_matrices,
                                  load_spin_for_model, MissingTransformError,
                                  SpinInputError)
-from .drives.peierls import Drive, drive_from_cfg, peierls_hr_components
+from .drives.peierls import (Drive, drive_from_cfg, peierls_hr_components,
+                             resolve_a_ref)
 from .solvers.evolution import floquet_modes
 from .version import __version__, ALGORITHM_VERSION
 from .cli_plotting import (plot_bands, plot_spin_texture, plot_spectrum,
@@ -263,7 +264,8 @@ def cmd_validate(args):
         _spin_status_wannier(cfg, model, rep)
         if cfg.get("drive"):
             try:
-                Drive.from_config(cfg["drive"], a_ref=model.a_ref)
+                Drive.from_config(cfg["drive"],
+                                      a_ref=resolve_a_ref(cfg["drive"], model))
                 rep.add("drive_config", PASS, "drive parameters parsed")
             except Exception as exc:                      # noqa: BLE001
                 rep.add("drive_config", FAIL, str(exc))

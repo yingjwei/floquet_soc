@@ -26,13 +26,53 @@ class DiagnosticsError(RuntimeError):
     """A requested convergence or exact-solver check could not be completed."""
 
 
-def _wrap_diff(a, b, hw):
-    """Maximum circular distance modulo ``hw`` between two spectra."""
+def _match_spectrum(a, b, hw):
+    """One-to-one periodic matching of two physical quasienergy spectra.
+
+    Equal-size finite spectra are matched with an optimal bijection
+    (``linear_sum_assignment``) under the circular distance modulo ``hw``.
+    Repeatedly matching several eigenvalues of one spectrum to the same
+    eigenvalue of the other is impossible by construction.  If the two
+    spectra have different dimensions or contain non-finite values, no
+    reliable matching exists: ``max_diff_ev`` is ``None`` and the status says
+    ``UNAVAILABLE`` instead of returning a misleading number.
+    """
     a = np.asarray(a, float).ravel()
     b = np.asarray(b, float).ravel()
+    if a.size != b.size:
+        return dict(status="UNAVAILABLE", max_diff_ev=None,
+                    reason=(f"spectrum dimensions differ ({a.size} vs "
+                            f"{b.size}); cannot form a one-to-one match"))
+    if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
+        return dict(status="UNAVAILABLE", max_diff_ev=None,
+                    reason="non-finite quasienergy in spectrum")
+    if a.size == 0:
+        return dict(status="MATCHED", max_diff_ev=0.0, reason=None)
+    hw = float(hw)
     d = np.abs(a[:, None] - b[None, :])
-    d = np.minimum(d % hw, hw - (d % hw))
-    return float(np.max(np.min(d, axis=1))) if a.size else 0.0
+    d = d % hw
+    d = np.minimum(d, hw - d)
+    from scipy.optimize import linear_sum_assignment
+    rows, cols = linear_sum_assignment(d)
+    return dict(status="MATCHED",
+                max_diff_ev=float(np.max(d[rows, cols])), reason=None)
+
+
+def _wrap_diff(a, b, hw):
+    """Maximum one-to-one periodic distance between two physical spectra.
+
+    Returns ``None`` when the spectra cannot be matched reliably (different
+    dimension or non-finite values).  Never use this raw comparison for a
+    Sambe extended space: select the physical branches with
+    :func:`_match_sambe_branches` first.
+    """
+    return _match_spectrum(a, b, hw)["max_diff_ev"]
+
+
+def _match_sambe_branches(evo_eps, sam, hw, n_phys):
+    """Match physical Sambe branches (not photon replicas) one-to-one."""
+    from ..solvers.sambe import match_sambe_quasienergies
+    return match_sambe_quasienergies(evo_eps, sam, hw, n_phys=int(n_phys))
 
 
 def _sample_kpoints(kpoints, limit=2):
@@ -79,7 +119,11 @@ def compute_exact_solvers(model, drive, kpoints, *, pmax, n_step,
 
     Returns a structured record with explicit ``EXECUTED`` / ``NOT_REQUESTED``
     flags.  Any failure raises :class:`DiagnosticsError` instead of silently
-    marking a requested solver as done.
+    marking a requested solver as done.  The comparison itself uses one-to-one
+    periodic matching for equal-dimension physical spectra and physical-branch
+    (photon-replica-aware) matching for the Sambe extended space; when no
+    reliable matching is possible the corresponding metric is omitted and the
+    match status is ``UNVERIFIED``.
     """
     out = dict(
         do_quasi=bool(do_quasi), do_exact=bool(do_exact),
@@ -91,7 +135,11 @@ def compute_exact_solvers(model, drive, kpoints, *, pmax, n_step,
         return out
     ks = _sample_kpoints(kpoints, max_points)
     sambe_vs_evo = []
+    sambe_statuses = []
+    sambe_unverified = []
     exact_vs_vv = []
+    exact_statuses = []
+    exact_unverified = []
     for k in ks:
         evo = None
         if do_exact:
@@ -104,8 +152,12 @@ def compute_exact_solvers(model, drive, kpoints, *, pmax, n_step,
                     f"{exc}") from exc
             e_vv = _heff_eigs(model, drive, k, pmax, m_sp, n_step)
             eps = np.asarray(evo["eps"], float)
-            if eps.size == e_vv.size:
-                exact_vs_vv.append(_wrap_diff(eps, e_vv, drive.hw))
+            match = _match_spectrum(eps, e_vv, drive.hw)
+            if match["max_diff_ev"] is None:
+                exact_unverified.append(match["reason"])
+            else:
+                exact_vs_vv.append(float(match["max_diff_ev"]))
+                exact_statuses.append("MATCHED")
         if do_quasi:
             try:
                 sam = sambe_modes(model, drive, k, n_harm=int(n_harm),
@@ -122,22 +174,48 @@ def compute_exact_solvers(model, drive, kpoints, *, pmax, n_step,
                     raise DiagnosticsError(
                         "do_quasi: reference time-evolution solver failed: "
                         f"{exc}") from exc
-            sambe_vs_evo.append(_wrap_diff(
-                np.asarray(evo["eps"], float),
-                np.asarray(sam["eigenvalues"], float), drive.hw))
+            evo_eps = np.asarray(evo.get("eps_u", evo["eps"]), float)
+            match = _match_sambe_branches(evo_eps, sam, drive.hw,
+                                          int(model.nw))
+            st = str(match.get("status", "AMBIGUOUS_MODES"))
+            sambe_statuses.append(st)
+            if st in ("MATCHED", "MISMATCH"):
+                sambe_vs_evo.append(float(match["max_mismatch_ev"]))
+            else:
+                reason = "; ".join(match.get("reasons") or []) or st
+                sambe_unverified.append(reason)
     out["n_kpoints"] = int(len(ks))
-    if sambe_vs_evo:
-        out["max_sambe_vs_evolution_quasienergy_diff_ev"] = max(sambe_vs_evo)
-    if exact_vs_vv:
-        out["max_evolution_vs_van_vleck_diff_ev"] = max(exact_vs_vv)
+    if sambe_statuses:
+        if sambe_unverified:
+            out["sambe_match_status"] = "UNVERIFIED"
+            out["sambe_unverified_reasons"] = sambe_unverified
+        else:
+            out["sambe_match_status"] = (
+                "MISMATCH" if "MISMATCH" in sambe_statuses else "MATCHED")
+            out["max_sambe_vs_evolution_quasienergy_diff_ev"] = max(
+                sambe_vs_evo)
+    if exact_statuses or exact_unverified:
+        if exact_unverified:
+            out["exact_match_status"] = "UNVERIFIED"
+            out["exact_unverified_reasons"] = exact_unverified
+        else:
+            out["exact_match_status"] = "MATCHED"
+            out["max_evolution_vs_van_vleck_diff_ev"] = max(exact_vs_vv)
     return out
 
 
 def compute_rigorous_convergence(model, drive, kpoints, *, pmax, n_step,
                                  m_sp, n_harm=3):
-    """Measured time-step and photon-sector convergence (v0.3.2 checks)."""
+    """Measured time-step and photon-sector convergence (v0.3.2 checks).
+
+    Every spectrum comparison is one-to-one; Sambe extended-space spectra are
+    first reduced to their physical photon branches.  Unreliable matches are
+    reported as ``UNVERIFIED`` with no numeric value instead of guessing.
+    """
     ks = _sample_kpoints(kpoints, 2)
     dt_worst = 0.0
+    dt_unverified = []
+    photon_unverified = []
     sambe_worst = {}
     evo_cache = []
     for k in ks:
@@ -145,27 +223,53 @@ def compute_rigorous_convergence(model, drive, kpoints, *, pmax, n_step,
                            pmax=int(pmax))["eps"]
         e2 = floquet_modes(model, drive, k, n_step=2 * int(n_step),
                            pmax=int(pmax))["eps"]
-        dt_worst = max(dt_worst, _wrap_diff(e1, e2, drive.hw))
+        match = _match_spectrum(e1, e2, drive.hw)
+        if match["max_diff_ev"] is None:
+            dt_unverified.append(match["reason"])
+        else:
+            dt_worst = max(dt_worst, float(match["max_diff_ev"]))
         evo_cache.append(e1)
     for M in (int(n_harm), int(n_harm) + 1):
         worst = 0.0
+        unverified_M = False
         for k, evo in zip(ks, evo_cache):
             sam = sambe_modes(model, drive, k, n_harm=M,
                               pmax=max(int(pmax), 2 * M))
-            worst = max(worst, _wrap_diff(
-                evo, np.asarray(sam["eigenvalues"], float), drive.hw))
-        sambe_worst[str(M)] = worst
-    change = abs(sambe_worst[str(int(n_harm) + 1)]
-                 - sambe_worst[str(int(n_harm))])
+            match = _match_sambe_branches(np.asarray(evo, float), sam,
+                                          drive.hw, int(model.nw))
+            st = str(match.get("status", "AMBIGUOUS_MODES"))
+            if st in ("MATCHED", "MISMATCH"):
+                worst = max(worst, float(match["max_mismatch_ev"]))
+            else:
+                unverified_M = True
+                reason = "; ".join(match.get("reasons") or []) or st
+                photon_unverified.append(f"M={M}: {reason}")
+        sambe_worst[str(M)] = None if unverified_M else worst
+    if dt_unverified:
+        dt_value, dt_status = None, "UNVERIFIED"
+    else:
+        dt_value = dt_worst
+        dt_status = "PASS" if dt_worst <= 1e-4 else "UNCONVERGED"
+    if photon_unverified:
+        change, ph_status = None, "UNVERIFIED"
+    else:
+        change = abs(sambe_worst[str(int(n_harm) + 1)]
+                     - sambe_worst[str(int(n_harm))])
+        ph_status = "PASS" if change <= 1e-4 else "UNCONVERGED"
     return dict(
         time_step=dict(n_step=[int(n_step), 2 * int(n_step)],
-                       max_quasienergy_diff_ev=dt_worst,
-                       status="PASS" if dt_worst <= 1e-4 else "UNCONVERGED"),
+                       max_quasienergy_diff_ev=dt_value,
+                       match_status=("UNVERIFIED" if dt_unverified
+                                     else "MATCHED"),
+                       unverified_reasons=dt_unverified or None,
+                       status=dt_status),
         photon_sectors=dict(
             n_harm=[int(n_harm), int(n_harm) + 1],
             max_mismatch_vs_evolution_ev=sambe_worst,
             change_ev=change,
-            status="PASS" if change <= 1e-4 else "UNCONVERGED"))
+            match_status=("UNVERIFIED" if photon_unverified else "MATCHED"),
+            unverified_reasons=photon_unverified or None,
+            status=ph_status))
 
 
 def evaluate_validity(*, model, drive, kpoints, n_occ, params, cfg=None,

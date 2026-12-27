@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..drives.peierls import Drive
+from ..drives.peierls import Drive, resolve_a_ref
 from ..observables.floquet_spin import floquet_spin_observables
 from ..solvers.continuity import match_modes, select_window_states
 
@@ -33,7 +33,7 @@ def run_scan(model, drive_cfg, hw_values, gamma_values, kpts, spin_ops,
         for gamma in gamma_values:
             cfg = dict(drive_cfg)
             cfg.update(dict(hw=float(hw), gamma=float(gamma)))
-            drive = Drive.from_config(cfg, a_ref=getattr(model, "a_ref", 1.0))
+            drive = Drive.from_config(cfg, a_ref=resolve_a_ref(cfg, model))
             for ik, k in enumerate(kpts):
                 ops_k = spin_ops(k) if callable(spin_ops) else spin_ops
                 obs = floquet_spin_observables(
@@ -103,7 +103,7 @@ def run_scan_tracked(model, drive_cfg, hw_values, gamma_values, kpts, spin_ops,
             for gamma in gammas:
                 cfg = dict(drive_cfg)
                 cfg.update(dict(hw=float(hw), gamma=float(gamma)))
-                drive = Drive.from_config(cfg, a_ref=getattr(model, "a_ref", 1.0))
+                drive = Drive.from_config(cfg, a_ref=resolve_a_ref(cfg, model))
                 obs = floquet_spin_observables(
                     model, drive, k, ops_k, n_step=n_step, m_sp=m_sp,
                     pmax=pmax)

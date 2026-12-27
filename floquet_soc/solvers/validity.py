@@ -414,18 +414,29 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
     if exact_solvers is not None and (exact_solvers.get("do_quasi")
                                       or exact_solvers.get("do_exact")):
         metrics = {}
+        match_status = {}
+        unverified_reasons = {}
         if exact_solvers.get("do_quasi"):
-            if "max_sambe_vs_evolution_quasienergy_diff_ev" in exact_solvers:
-                metrics["solver_consistency_ev"] = float(
-                    exact_solvers["max_sambe_vs_evolution_quasienergy_diff_ev"])
-            else:
-                metrics["solver_consistency_ev"] = None
+            val = exact_solvers.get(
+                "max_sambe_vs_evolution_quasienergy_diff_ev")
+            metrics["solver_consistency_ev"] = (
+                None if val is None else float(val))
+            match_status["sambe_vs_evolution"] = exact_solvers.get(
+                "sambe_match_status", "MATCHED" if val is not None
+                else "UNVERIFIED")
+            if exact_solvers.get("sambe_unverified_reasons"):
+                unverified_reasons["sambe_vs_evolution"] = list(
+                    exact_solvers["sambe_unverified_reasons"])
         if exact_solvers.get("do_exact"):
-            if "max_evolution_vs_van_vleck_diff_ev" in exact_solvers:
-                metrics["van_vleck_error_ev"] = float(
-                    exact_solvers["max_evolution_vs_van_vleck_diff_ev"])
-            else:
-                metrics["van_vleck_error_ev"] = None
+            val = exact_solvers.get("max_evolution_vs_van_vleck_diff_ev")
+            metrics["van_vleck_error_ev"] = (
+                None if val is None else float(val))
+            match_status["evolution_vs_van_vleck"] = exact_solvers.get(
+                "exact_match_status", "MATCHED" if val is not None
+                else "UNVERIFIED")
+            if exact_solvers.get("exact_unverified_reasons"):
+                unverified_reasons["evolution_vs_van_vleck"] = list(
+                    exact_solvers["exact_unverified_reasons"])
         statuses = []
         for val in metrics.values():
             statuses.append(_grade(val, th.exact_solver_warn_ev,
@@ -441,12 +452,15 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
         comps["exact_solver_check"] = dict(
             status=st_exact,
             metrics=metrics,
+            match_status=match_status,
+            unverified_reasons=unverified_reasons,
             n_kpoints=exact_solvers.get("n_kpoints"),
             thresholds=dict(warn_ev=th.exact_solver_warn_ev,
                             fail_ev=th.exact_solver_fail_ev),
             note=("exact time-evolution/Sambe cross-check at the requested "
                   "candidate k points; evaluated only when do_quasi/do_exact "
-                  "is enabled"))
+                  "is enabled; unreliable spectrum matches stay "
+                  "NOT_EVALUATED/UNVERIFIED"))
 
     bad = [k for k, v in comps.items() if v["status"] in ("FAIL", "WARN")]
     not_eval = [k for k, v in comps.items() if v["status"] == "NOT_EVALUATED"]

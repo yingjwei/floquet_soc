@@ -10,7 +10,7 @@ WannierTools used here: banner version `2.7.1`, `develop` branch `d4b0260`
 (2019-09-05), compiled from `wannier_tools-master.zip` with GNU Fortran 16.2.0
 (MSYS2 UCRT64, `-O2`, OpenBLAS/LAPACK) into `wt.x`. The verified data were
 produced with Floquet-SOC 0.4.2; the exported light-dressed Hamiltonian, WT
-inputs and raw WT outputs are unchanged in Floquet-SOC 0.4.3.
+inputs and raw WT outputs are unchanged in Floquet-SOC 0.4.4.
 
 ## Inputs and raw outputs
 

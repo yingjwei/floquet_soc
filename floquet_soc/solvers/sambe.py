@@ -169,42 +169,40 @@ def _circular_dist(a, b, hw):
     return np.minimum(d, hw - d)
 
 
-def compare_sambe_to_evolution(model, drive, k, *, n_harm=3,
-                               n_step_sambe=400, n_step_evo=300,
-                               pmax=None, pmax_components=None,
-                               tol=1.0e-3, cluster_tol=1.0e-3,
-                               edge_weight_tol=0.05,
-                               weight_tol=0.05) -> dict:
-    """Compare Sambe and time-evolution quasienergies modulo ``hbar*omega``.
+def match_sambe_quasienergies(ev_eps, sam, hw, *, n_phys=None,
+                              tol=1.0e-3, cluster_tol=1.0e-3,
+                              edge_weight_tol=0.05, weight_tol=0.05) -> dict:
+    """Select physical Sambe branches and match them one-to-one to evolution.
 
-    A naive one-sided nearest-quasienergy match ignores photon replicas,
-    degeneracies and periodic wrapping, so it cannot certify that the same
-    physical Floquet modes were found.  This routine instead:
+    ``ev_eps`` are physical evolution quasienergies (``num_wann`` values) and
+    ``sam`` is the result dict of :func:`sambe_modes` (extended space with
+    photon replicas).  This helper reuses an already computed Sambe result --
+    no extra diagonalization -- and:
 
-    1. folds every eigenvalue into ``[-hw/2, hw/2)`` and clusters values on
-       the circle at ``cluster_tol``;
-    2. weights Sambe eigenstates by their ``m = 0`` photon-sector weight (the
-       sum of the replica weights of one physical mode is 1) and requires
-       every cluster weight to be a near-integer with the right total;
+    1. folds every Sambe eigenvalue into ``[-hw/2, hw/2)`` and clusters the
+       values on the circle at ``cluster_tol`` (photon replicas of the same
+       physical mode merge into one cluster);
+    2. weights the Sambe clusters by the sum of their ``m = 0`` photon-sector
+       weights, discarding dark clusters below ``1e-6`` and requiring each
+       physical cluster weight to be an integer and the total weight to equal
+       ``n_phys``;
     3. rejects the identification when physical weight sits on the outermost
-       Sambe photon blocks (truncation ambiguity);
-    4. matches the resulting physical-mode multisets with an optimal
-       circular assignment and reports the maximum mismatch.
+       photon blocks (truncation ambiguity) or when distinct clusters are
+       closer than ``cluster_tol``;
+    4. matches the resulting physical-mode multisets to the evolution modes
+       with a one-to-one optimal circular assignment (linear sum assignment,
+       never a repeated nearest-neighbour lookup).
 
-    ``status`` is ``"MATCHED"``, ``"MISMATCH"`` or ``"AMBIGUOUS_MODES"``.
-    Even ``"MATCHED"`` only says that two independent solvers agree on the
-    quasienergy spectrum; it is never taken as proof that a many-body gap is
-    physically valid.
+    ``status`` is ``MATCHED`` (reliable match, max mismatch <= ``tol``),
+    ``MISMATCH`` (reliable one-to-one match, mismatch > ``tol``) or
+    ``AMBIGUOUS_MODES`` (the physical-branch identification or mode count is
+    unreliable; callers must treat the comparison as unverified).
     """
-    from .evolution import floquet_modes
-
-    hw = float(drive.hw)
-    evo = floquet_modes(model, drive, k, n_step=n_step_evo, pmax=pmax)
-    ev_eps = np.asarray(evo["eps_u"], float)
-    if pmax_components is None:
-        pmax_components = max(int(pmax or 0), 2 * int(n_harm)) or None
-    sam = sambe_modes(model, drive, k, n_harm=n_harm, n_step=n_step_sambe,
-                      pmax=pmax_components)
+    ev_eps = np.asarray(ev_eps, float).ravel()
+    hw = float(hw)
+    if n_phys is None:
+        n_phys = int(ev_eps.size)
+    n_phys = int(n_phys)
     lam = np.asarray(sam["eigenvalues"], float)
     m0 = np.asarray(sam["m0_weights"], float)
     edge = np.asarray(sam.get("edge_weights", np.zeros_like(m0)), float)
@@ -244,7 +242,6 @@ def compare_sambe_to_evolution(model, drive, k, *, n_harm=3,
                 "physical Sambe weight reaches the outermost photon block "
                 f"(edge weight {cl['edge_weight']:.3f} > {edge_weight_tol})")
     total_weight = float(np.sum([c["weight"] for c in sam_clusters]))
-    n_phys = int(model.nw)
     if abs(total_weight - n_phys) > max(weight_tol * max(n_phys, 1), 1e-6):
         ambiguous = True
         reasons.append(f"Sambe physical weight sum {total_weight:.4f} does "
@@ -308,11 +305,56 @@ def compare_sambe_to_evolution(model, drive, k, *, n_harm=3,
         dark_cluster_weight=float(sum(c["weight"] for c in dark_clusters)),
         assignment=assignment,
         reasons=reasons,
-        n_harm=int(n_harm), pmax=int(sam.get("pmax", 0)),
-        pmax_sufficient=bool(sam.get("pmax_sufficient", True)),
-        sambe=sam, evolution_eps=ev_eps,
         note=("quasienergy-spectrum agreement of two solvers is a numerical "
               "consistency check, not a validation of a physical gap"))
+
+
+def compare_sambe_to_evolution(model, drive, k, *, n_harm=3,
+                               n_step_sambe=400, n_step_evo=300,
+                               pmax=None, pmax_components=None,
+                               tol=1.0e-3, cluster_tol=1.0e-3,
+                               edge_weight_tol=0.05,
+                               weight_tol=0.05) -> dict:
+    """Compare Sambe and time-evolution quasienergies modulo ``hbar*omega``.
+
+    A naive one-sided nearest-quasienergy match ignores photon replicas,
+    degeneracies and periodic wrapping, so it cannot certify that the same
+    physical Floquet modes were found.  This routine runs both solvers and
+    delegates to :func:`match_sambe_quasienergies`, which:
+
+    1. folds every eigenvalue into ``[-hw/2, hw/2)`` and clusters values on
+       the circle at ``cluster_tol``;
+    2. weights Sambe eigenstates by their ``m = 0`` photon-sector weight (the
+       sum of the replica weights of one physical mode is 1) and requires
+       every cluster weight to be a near-integer with the right total;
+    3. rejects the identification when physical weight sits on the outermost
+       Sambe photon blocks (truncation ambiguity);
+    4. matches the resulting physical-mode multisets with an optimal
+       circular assignment and reports the maximum mismatch.
+
+    ``status`` is ``"MATCHED"``, ``"MISMATCH"`` or ``"AMBIGUOUS_MODES"``.
+    Even ``"MATCHED"`` only says that two independent solvers agree on the
+    quasienergy spectrum; it is never taken as proof that a many-body gap is
+    physically valid.
+    """
+    from .evolution import floquet_modes
+
+    hw = float(drive.hw)
+    evo = floquet_modes(model, drive, k, n_step=n_step_evo, pmax=pmax)
+    ev_eps = np.asarray(evo["eps_u"], float)
+    if pmax_components is None:
+        pmax_components = max(int(pmax or 0), 2 * int(n_harm)) or None
+    sam = sambe_modes(model, drive, k, n_harm=n_harm, n_step=n_step_sambe,
+                      pmax=pmax_components)
+    res = match_sambe_quasienergies(
+        ev_eps, sam, hw, n_phys=int(model.nw), tol=tol,
+        cluster_tol=cluster_tol, edge_weight_tol=edge_weight_tol,
+        weight_tol=weight_tol)
+    res.update(
+        n_harm=int(n_harm), pmax=int(sam.get("pmax", 0)),
+        pmax_sufficient=bool(sam.get("pmax_sufficient", True)),
+        sambe=sam, evolution_eps=ev_eps)
+    return res
 
 
 def sambe_vs_evolution(model, drive, k, n_harm=3, n_step_sambe=400,

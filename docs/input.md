@@ -1,4 +1,4 @@
-# Input reference (v0.4.3)
+# Input reference (v0.4.4)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -37,8 +37,8 @@ workflows; see `floquet-soc --help`.
 | `calc` | One or more of `validate`, `bands`, `export_dressed`; `field_scan` must be run alone (combining it with other tasks is an explicit error, never silently ignored) |
 | `calc_mode` | `fast` (screen), `standard` (default) or `rigorous`; `fast` always marks physics `NOT_VALIDATED` |
 | `output_level` | `minimal`, `standard` (default) or `debug` |
-| `overwrite` | `true` to write into an existing non-empty results directory (default `false`) |
-| `resume` | `true` to reuse matching `field_scan` cache checkpoints |
+| `overwrite` | `true` to write into an existing non-empty results directory (default `false`); only software-generated outputs are removed, and all input/scan/path checks plus symlink-conflict checks finish before anything is deleted |
+| `resume` | `true` to reuse matching `field_scan` cache checkpoints (symlinked software outputs or checkpoints are rejected before use) |
 | `threads` | BLAS/OpenMP thread cap applied at process start |
 
 ### 2. Wannier files and model
@@ -102,7 +102,7 @@ Hamiltonian.
 | `theta_deg` | Legacy ellipticity parametrisation (`tan(theta_deg)`) |
 | `e1`, `e2` | Three-component polarization basis vectors (default `1 0 0`, `0 1 0`) |
 | `incidence` | Three-component incidence direction |
-| `a_ref` | Reference length in Å (default `|a1|` of the lattice) |
+| `a_ref` | Reference length in Å; an explicit user value has priority over the lattice reference `|a1|` with the same `kA = gamma / a_ref` rule in single-point and scan drives |
 
 Specify **one** amplitude keyword (`kA`, `gamma` or `E0`). When two or more are
 given, their consistency is checked and inconsistent values are rejected. The

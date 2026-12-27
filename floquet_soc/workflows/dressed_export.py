@@ -670,7 +670,7 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
     # photon-averaged hopping, NOT the static H(R), so T_0 of this run must
     # not be compared with the zero-field bands.)
     drive0 = Drive(hw=drive.hw, gamma=0.0,
-                   a_ref=getattr(model, "a_ref", 1.0),
+                   a_ref=drive.a_ref,
                    polarization=drive.polarization, sign=drive.sign)
     hr0 = peierls_hr_components(model, drive0, pmax=1)
     R0 = np.asarray(hr0["Rlist"], int)

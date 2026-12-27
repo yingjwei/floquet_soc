@@ -241,17 +241,36 @@ class Drive:
                    amplitude=drv.get("amplitude"))
 
 
-def drive_from_cfg(cfg, model=None):
-    """Build a :class:`Drive` from ``cfg['drive']`` (a_ref from the lattice).
+def resolve_a_ref(drv, model=None):
+    """Reference length for ``gamma = q0 * a_ref``.
 
-    Kept in the drive layer (not ``cli``) so ``workflows`` / ``benchmarks``
-    do not have to import the command-line module.
+    An explicit user ``drive.a_ref`` always takes priority; otherwise the
+    lattice reference length ``model.a_ref`` (``|a1|``) is used.  Both the
+    single-point and the parameter-scan code paths call this helper so the
+    same ``(gamma, a_ref)`` pair always yields the same ``kA = gamma/a_ref``.
+    """
+    if isinstance(drv, dict):
+        user_ref = drv.get("a_ref")
+        if user_ref is not None:
+            return float(user_ref)
+    lattice_ref = getattr(model, "a_ref", None)
+    if lattice_ref is not None:
+        return float(lattice_ref)
+    return 1.0
+
+
+def drive_from_cfg(cfg, model=None):
+    """Build a :class:`Drive` from ``cfg['drive']``.
+
+    ``a_ref`` comes from the user's ``drive.a_ref`` when given, otherwise
+    from the lattice reference length; see :func:`resolve_a_ref`.  Kept in
+    the drive layer (not ``cli``) so ``workflows`` / ``benchmarks`` do not
+    have to import the command-line module.
     """
     drv = dict(cfg.get("drive") or {})
     if not drv:
         raise ValueError("config has no 'drive' block")
-    a_ref = getattr(model, "a_ref", None) or float(drv.get("a_ref", 1.0))
-    return Drive.from_config(drv, a_ref=a_ref)
+    return Drive.from_config(drv, a_ref=resolve_a_ref(drv, model))
 
 
 # ------------------------------------------------------------------ Peierls

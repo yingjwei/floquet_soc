@@ -1,4 +1,4 @@
-# Output reference (v0.4.3)
+# Output reference (v0.4.4)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into
@@ -156,6 +156,7 @@ files kept next to them.
 | `NOT_VALIDATED` | computed, but not independently or physically validated |
 | `NOT_EVALUATED` | the check was not run; its numeric value is `None` and it can never be a pass |
 | `UNCONVERGED` | truncation/grid insufficient |
+| `UNVERIFIED` | a requested comparison could not be matched reliably (for example ambiguous Sambe physical branches); no numeric value is reported |
 | `NOT_APPLICABLE` | quantity does not apply (e.g. symmetry-forbidden splitting) |
 
 `status` (technical/format correctness) and `physics_validity.status` (whether
@@ -168,6 +169,10 @@ diagnostics; `rigorous` additionally performs the requested uniform-mesh
 convergence check and exact-solver cross-checks. `result.json` records
 `exact_solvers` with `EXECUTED` or `NOT_REQUESTED` for `do_quasi`/`do_exact`,
 and any unexecuted external material-data validation is `NOT_VALIDATED`.
+Exact quasienergy comparisons are one-to-one periodic matches for
+equal-dimension physical spectra and physical-branch matches (photon
+replicas removed) for Sambe extended space; an unreliable identification is
+recorded as `UNVERIFIED` and its metric stays `None` (`NOT_EVALUATED`).
 The exported-HR read-back residual is recorded separately under
 `validity_diagnostics.hr_readback`; `validity_diagnostics.wannier_diff_ev`
 is reserved for a measured DFT-to-Wannier fit error and stays `None` when no

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.3 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.4 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -28,7 +28,8 @@ from ..core.model_factory import (build_model, kpath_from_cfg,
 from ..core.plot_config import PlotConfig
 from ..core.wannier import read_hr, write_hr
 from ..core.wannier_discovery import resolve_wannier_files
-from ..drives.peierls import Drive, drive_from_cfg, peierls_hr_components
+from ..drives.peierls import (Drive, drive_from_cfg, peierls_hr_components,
+                             resolve_a_ref)
 from ..solvers.effective import effective_hamiltonian
 from ..solvers.effective_hr import effective_real_space
 from ..solvers.validity import ValidityThresholds
@@ -444,8 +445,26 @@ def _check_output_path_conflicts(cfg, outdir):
     return out_real
 
 
+def _check_software_output_symlinks(outdir):
+    """Reject existing software-output files that are symbolic links.
+
+    Checked for every mode (in particular both ``overwrite`` and ``resume``)
+    before any file is read, replaced or deleted, so a symlink cannot be used
+    to redirect an output write to an arbitrary target.
+    """
+    if not os.path.isdir(outdir):
+        return
+    for fn in sorted(os.listdir(outdir)):
+        p = os.path.join(outdir, fn)
+        if _is_software_output_name(fn) and os.path.islink(p):
+            raise V040Error(
+                f"path conflict: software output {p} is a symbolic link; "
+                "refusing to read, overwrite or delete it")
+
+
 def _check_output_dir(outdir, *, overwrite=False, resume=False, cfg=None):
     out_real = _check_output_path_conflicts(cfg, outdir)
+    _check_software_output_symlinks(outdir)
     if overwrite:
         if os.path.isdir(outdir):
             protected = _protected_input_paths(cfg)
@@ -651,7 +670,7 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.3 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.4 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
     if "field_scan" in calcs and any(c != "field_scan" for c in calcs):
@@ -739,13 +758,50 @@ def check_v040_input(cfg, verbose=True):
 
 
 # ---------------------------------------------------------------------- run
+def _preflight_run_v040(cfg, model):
+    """Validate all parameters and scan combinations before touching output.
+
+    Includes everything the run path would otherwise parse only after the
+    output directory has been cleaned: solver parameters, scan parameter
+    combinations, single-point drive construction and the k path.  Any
+    invalid input therefore raises before existing results can be deleted.
+    """
+    params = _effective_params(cfg, model)
+    calcs = list(cfg.get("calc") or ["bands"])
+    out = dict(params=params, calcs=calcs, drive=None, kpts=None,
+               labels=None)
+    if "field_scan" in calcs:
+        fs = dict(cfg.get("field_scan") or {})
+        _scan_combinations(cfg, model)
+        _grid_from_nk(fs.get("scan_nk") or [24, 24, 1])
+        if fs.get("refine_nk"):
+            _grid_from_nk(fs["refine_nk"])
+        float(fs.get("candidate_gap_ev", 0.02))
+        return out
+    compute_eff = "export_dressed" in calcs or "bands" in calcs
+    drive = drive_from_cfg(cfg, model) if cfg.get("drive") else None
+    if drive is None and compute_eff:
+        raise V040Error("no drive block configured: cannot compute "
+                        "light-dressed bands or export effective HR")
+    if not (set(calcs) <= {"validate"}):
+        kpts, labels = kpath_from_cfg(cfg, nk_seg=params["nk_seg"])
+        if kpts is None:
+            kpts, labels = kpath_from_cfg(DEFAULT_FALLBACK_KPATH,
+                                          nk_seg=params["nk_seg"])
+        out["kpts"] = np.asarray(kpts, float)
+        out["labels"] = labels
+    out["drive"] = drive
+    return out
+
+
 def run_v040(cfg, outdir, *, progress_stream=None):
     """Execute ``calc`` from ``floquet.in`` with lean, reproducible outputs."""
     threads = _set_threads(cfg.get("threads"))
     outdir = os.path.abspath(outdir)
-    # Complete input validation MUST happen before any directory is created,
-    # cleaned or overwritten.
+    # Complete input/scan/output validation MUST happen before any directory
+    # is created, cleaned or overwritten.
     info, model = check_v040_input(cfg, verbose=False)
+    pre = _preflight_run_v040(cfg, model)
     _check_output_dir(outdir, overwrite=bool(cfg.get("overwrite")),
                       resume=bool(cfg.get("resume")), cfg=cfg)
     os.makedirs(outdir, exist_ok=True)
@@ -753,7 +809,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
     log_path = os.path.join(outdir, "run.log")
     if cfg.get("threads") is not None:
         threads = _set_threads(cfg["threads"])
-    params = _effective_params(cfg, model)
+    params = pre["params"]
     occ = info["num_occupied_bands"]
     energy_reference = str(cfg.get("energy_reference") or "absolute")
     fermi_ev = cfg.get("fermi_ev")
@@ -769,7 +825,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
     for w in info["warnings"]:
         prog.log("WARNING: " + w)
 
-    calcs = list(cfg.get("calc") or ["bands"])
+    calcs = pre["calcs"]
     results = dict(version=__version__, release=__release__,
                    algorithm_version=ALGORITHM_VERSION,
                    input=info["input"], input_sha256=cfg["_input_sha256"],
@@ -820,11 +876,11 @@ def run_v040(cfg, outdir, *, progress_stream=None):
             return results
 
     compute_eff = "export_dressed" in calcs or "bands" in calcs
-    drive = drive_from_cfg(cfg, model) if cfg.get("drive") else None
+    drive = pre["drive"]
     if drive is None and compute_eff:
         raise V040Error("no drive block configured: cannot compute "
                         "light-dressed bands or export effective HR")
-    kpts, labels = kpath_from_cfg(cfg, nk_seg=params["nk_seg"])
+    kpts, labels = pre["kpts"], pre["labels"]
     if kpts is None:
         kpts, labels = kpath_from_cfg(DEFAULT_FALLBACK_KPATH,
                                       nk_seg=params["nk_seg"])
@@ -1113,7 +1169,7 @@ def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
         d["amplitude"] = float(e0_v_nm) / (10.0 * float(hw))
     elif amplitude is not None:
         d["amplitude"] = float(amplitude)
-    a_ref = float(d.get("a_ref") or model.a_ref)
+    a_ref = resolve_a_ref(d, model)
     drv = Drive.from_config(d, a_ref=a_ref)
     out = drv.as_dict()
     out["e0_v_nm"] = float(drv.e_peak)
@@ -1170,7 +1226,7 @@ def _scan_combinations(cfg, model):
     elif fs.get("scan_gamma") is not None:
         gammas = [float(x) for x in fs["scan_gamma"]]
         # gamma = kA * a_ref  ->  kA = gamma / a_ref (independent of hw)
-        aref = float(drv.get("a_ref") or model.a_ref)
+        aref = resolve_a_ref(drv, model)
     else:
         kas = _as_list(fs.get("scan_kA"), drv.get("amplitude"), "scan_kA")
         if not kas or any(v is None for v in kas):
@@ -1217,7 +1273,7 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
         {k: v for k, v in drive_dict.items()
          if k in ("hw", "polarization", "sign", "a_ref", "ratio",
                   "phi", "e1", "e2", "ellipticity", "amplitude", "incidence")},
-        a_ref=float(drive_dict.get("a_ref", model.a_ref)))
+        a_ref=resolve_a_ref(drive_dict, model))
     kpts = _grid_from_nk(kmesh)
     e_static = np.asarray(model.static_bands(kpts), float)
     e_eff = np.empty_like(e_static)
@@ -1286,7 +1342,7 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
 
 
 def _load_scan_cache(cache_path):
-    """Load only schema-compatible v0.4.3 checkpoints; ignore legacy caches."""
+    """Load only schema-compatible v0.4.4 checkpoints; ignore legacy caches."""
     if not os.path.isfile(cache_path):
         return {}
     try:
