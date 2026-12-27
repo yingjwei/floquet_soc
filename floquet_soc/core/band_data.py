@@ -91,13 +91,15 @@ class BandData:
         return self.energies - self.e_ref
 
     def with_reference(self, energy_reference, e_ref=None, fermi_ev=None,
-                       vbm_ev=None, custom_ev=None) -> "BandData":
+                       vbm_ev=None, custom_ev=None, n_occ=None) -> "BandData":
         """Return a copy with a consistent energy reference for display."""
-        if e_ref is None:
+        if e_ref is None and energy_reference != self.energy_reference:
+            e_ref = None
+        elif e_ref is None:
             e_ref = self.e_ref
         ref, val = resolve_energy_reference(
             energy_reference, e_ref=e_ref, fermi_ev=fermi_ev,
-            vbm_ev=vbm_ev, custom_ev=custom_ev, data=self)
+            vbm_ev=vbm_ev, custom_ev=custom_ev, data=self, n_occ=n_occ)
         return BandData(
             x=self.x.copy(), energies=self.energies.copy(),
             kpts=None if self.kpts is None else self.kpts.copy(),
@@ -334,8 +336,41 @@ class BandData:
                    metadata=dict(metadata))
 
 
+def _occupied_from_metadata(data):
+    """Occupied-band count recorded with a BandData, if any."""
+    if data is None:
+        return None
+    meta = data.metadata or {}
+    for key in ("num_occupied_bands", "num_occupied", "n_occ"):
+        val = meta.get(key)
+        if val is not None:
+            occ = int(val)
+            nb = data.energies.shape[1]
+            if occ <= 0 or occ > nb:
+                raise BandDataError(
+                    f"invalid num_occupied_bands={occ} for {nb} bands")
+            return occ
+    return None
+
+
+def vbm_from_data(data, n_occ=None):
+    """Static VBM from occupied band ``n_occ`` (1-based), never band 1."""
+    occ = int(n_occ) if n_occ is not None else _occupied_from_metadata(data)
+    if occ is None:
+        raise BandDataError(
+            "VBM requires num_occupied_bands (num_occupied in floquet.in); "
+            "the highest valence band cannot be inferred from band 1")
+    nb = data.energies.shape[1]
+    if occ <= 0 or occ >= nb:
+        raise BandDataError(
+            f"num_occupied_bands={occ} is invalid for {nb} bands "
+            "(expected 1 <= num_occupied < num_wann)")
+    return float(np.max(data.energies[:, occ - 1]))
+
+
 def resolve_energy_reference(energy_reference, *, e_ref=None, fermi_ev=None,
-                             vbm_ev=None, custom_ev=None, data=None):
+                             vbm_ev=None, custom_ev=None, data=None,
+                             n_occ=None):
     """Resolve (name, value in eV) for a shared energy reference."""
     if energy_reference is None:
         energy_reference = "fermi" if fermi_ev is not None else "absolute"
@@ -358,7 +393,7 @@ def resolve_energy_reference(energy_reference, *, e_ref=None, fermi_ev=None,
                 raise BandDataError(
                     "energy_reference = vbm requires a static BandData or "
                     "vbm_ev")
-            vbm_ev = float(np.max(data.energies[:, 0]))
+            vbm_ev = vbm_from_data(data, n_occ=n_occ)
         return energy_reference, float(vbm_ev)
     if custom_ev is None:
         raise BandDataError("energy_reference = custom requires custom_ev")

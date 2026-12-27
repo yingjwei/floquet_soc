@@ -30,7 +30,7 @@ def _gamma_label(label):
 
 
 def _style_axis(ax, data: BandData, pc: PlotConfig, *, show_legend=False,
-                outside_legend=True):
+                outside_legend=True, show_xlabel=True, tick_left=True):
     """Apply the shared publication style to one band axis."""
     pos = data.node_positions
     if data.labels and len(data.labels) == len(pos):
@@ -49,8 +49,16 @@ def _style_axis(ax, data: BandData, pc: PlotConfig, *, show_legend=False,
     for spine in ax.spines.values():
         spine.set_linewidth(pc.framewidth)
         spine.set_color("black")
-    ax.set_xlabel(f"k-path ({INV_ANG})" if data.lattice is not None
-                  else "k-path", fontsize=pc.fontsize)
+    if show_xlabel:
+        ax.set_xlabel(f"k-path ({INV_ANG})" if data.lattice is not None
+                      else "k-path", fontsize=pc.fontsize)
+    else:
+        ax.set_xlabel("")
+    if pc.ytick_step is not None:
+        from matplotlib.ticker import MultipleLocator
+        ax.yaxis.set_major_locator(MultipleLocator(float(pc.ytick_step)))
+    if not tick_left:
+        ax.tick_params(axis="y", labelleft=False)
     ref_label = {
         "fermi": "Energy − E$_F$ (eV)",
         "vbm": "Energy − E$_{\\rm VBM}$ (eV)",
@@ -91,20 +99,24 @@ def _new_figure(pc: PlotConfig, n_panels=1):
 
 def _align_static_effective(static: BandData, effective: BandData,
                             energy_reference=None, e_ref=None,
-                            fermi_ev=None, custom_ev=None):
-    """Put both datasets on one shared energy reference (never re-zero)."""
+                            fermi_ev=None, custom_ev=None, n_occ=None):
+    """Put both datasets on one shared energy reference (never re-zero).
+
+    VBM is defined by the highest occupied band ``n_occ`` (1-based), taken
+    from the static dataset metadata or an explicit argument; band 1 is never
+    used as a proxy for the valence-band maximum.
+    """
     mode = energy_reference or static.energy_reference
-    if mode == "vbm":
-        vbm = float(np.max(static.energies[:, 0]))
-        e_ref = vbm
     if e_ref is None:
-        from .core.band_data import resolve_energy_reference
-        _, e_ref = resolve_energy_reference(
-            mode, fermi_ev=fermi_ev, custom_ev=custom_ev,
-            vbm_ev=(float(np.max(static.energies[:, 0]))
-                    if mode == "vbm" else None))
-    s = static.with_reference(mode, e_ref=e_ref)
-    e = effective.with_reference(mode, e_ref=e_ref)
+        if mode == static.energy_reference:
+            e_ref = static.e_ref
+        else:
+            from .core.band_data import resolve_energy_reference
+            _, e_ref = resolve_energy_reference(
+                mode, fermi_ev=fermi_ev, custom_ev=custom_ev, data=static,
+                n_occ=n_occ)
+    s = static.with_reference(mode, e_ref=e_ref, n_occ=n_occ)
+    e = effective.with_reference(mode, e_ref=e_ref, n_occ=n_occ)
     return s, e
 
 
@@ -113,7 +125,7 @@ def render(static: BandData, effective: BandData | None = None, *,
            mode: str = "overlay", datasets: list[BandData] | None = None,
            x_curve=None, y_curve=None, z_curve=None, curves=None,
            xlabel="", ylabel="", energy_reference=None, e_ref=None,
-           fermi_ev=None, custom_ev=None, title=None) -> str:
+           fermi_ev=None, custom_ev=None, title=None, n_occ=None) -> str:
     """Create one PNG figure in any of the eight supported modes."""
     pc = pc or PlotConfig.from_config()
     mode = (mode or pc.mode).lower()
@@ -131,14 +143,45 @@ def render(static: BandData, effective: BandData | None = None, *,
             if static is None or effective is None:
                 raise ValueError("side_by_side needs both static and effective")
             s, e = _align_static_effective(
-                static, effective, energy_reference, e_ref, fermi_ev, custom_ev)
+                static, effective, energy_reference, e_ref, fermi_ev,
+                custom_ev, n_occ=n_occ)
             fig, axes = P.plt.subplots(1, 2, figsize=(T["fig_w"] * 2,
                                                       T["fig_h"]),
                                        sharey=True)
+            # Identical energy window and high-symmetry positions on both panels.
+            if pc.window is not None:
+                ylim = pc.window
+            else:
+                lo = min(float(np.min(s.shifted())),
+                         float(np.min(e.shifted())))
+                hi = max(float(np.max(s.shifted())),
+                         float(np.max(e.shifted())))
+                ylim = (lo, hi)
             _draw_bands(axes[0], s, pc, color=pc.static_color)
-            _style_axis(axes[0], s, pc)
             _draw_bands(axes[1], e, pc, color=pc.effective_color)
-            _style_axis(axes[1], e, pc)
+            if not np.allclose(s.x, e.x):
+                raise ValueError("side_by_side requires aligned k paths")
+            _style_axis(axes[0], s, pc,
+                        show_xlabel=bool(pc.shared_xlabel), tick_left=True)
+            _style_axis(axes[1], e, pc,
+                        show_xlabel=True, tick_left=False)
+            axes[0].set_ylim(*ylim)
+            axes[1].set_ylim(*ylim)
+            if pc.ytick_step is not None:
+                from matplotlib.ticker import MultipleLocator
+                for ax in axes:
+                    ax.yaxis.set_major_locator(
+                        MultipleLocator(float(pc.ytick_step)))
+            # One shared vertical axis title, centred across both panels.
+            for ax in axes:
+                ax.set_ylabel("")
+            ref_label = {
+                "fermi": "Energy − E$_F$ (eV)",
+                "vbm": "Energy − E$_{\\rm VBM}$ (eV)",
+                "custom": "Energy − E$_{\\rm ref}$ (eV)",
+                "absolute": "Energy (eV)",
+            }.get(s.energy_reference, "Energy (eV)")
+            fig.supylabel(ref_label, fontsize=pc.fontsize, x=0.02)
             if pc.legend:
                 for ax, color, name in (
                         (axes[0], pc.static_color, "Static"),
@@ -148,7 +191,12 @@ def render(static: BandData, effective: BandData | None = None, *,
                               [name], frameon=False,
                               loc="lower center", bbox_to_anchor=(0.5, 1.01),
                               fontsize=pc.legend_size)
-            fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.88))
+            if pc.panel_labels:
+                for ax, tag in zip(axes, ("(a)", "(b)")):
+                    ax.text(0.03, 0.96, tag, transform=ax.transAxes,
+                            fontsize=pc.legend_size, va="top", ha="left")
+            fig.subplots_adjust(left=0.14, right=0.98, bottom=0.18,
+                                top=0.84, wspace=0.06)
             return P.save_png(fig, path, dpi=pc.dpi)
 
         if mode == "gap_vs_field":
@@ -220,14 +268,16 @@ def render(static: BandData, effective: BandData | None = None, *,
         if mode == "static":
             d = base.with_reference(
                 energy_reference or base.energy_reference,
-                e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev)
+                e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev,
+                n_occ=n_occ)
             _draw_bands(ax, d, pc, color=pc.static_color)
             _style_axis(ax, d, pc)
 
         elif mode == "effective":
             d = (effective or base).with_reference(
                 energy_reference or (effective or base).energy_reference,
-                e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev)
+                e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev,
+                n_occ=n_occ)
             _draw_bands(ax, d, pc, color=pc.effective_color)
             _style_axis(ax, d, pc)
 
@@ -235,7 +285,8 @@ def render(static: BandData, effective: BandData | None = None, *,
             if static is None or effective is None:
                 raise ValueError(f"{mode} needs both static and effective")
             s, e = _align_static_effective(
-                static, effective, energy_reference, e_ref, fermi_ev, custom_ev)
+                static, effective, energy_reference, e_ref, fermi_ev,
+                custom_ev, n_occ=n_occ)
             _draw_bands(ax, s, pc, color=pc.static_color, ls="--",
                         alpha=0.85, label="Static")
             _draw_bands(ax, e, pc, color=pc.effective_color,
@@ -257,7 +308,8 @@ def render(static: BandData, effective: BandData | None = None, *,
             for i, d in enumerate(items):
                 d = d.with_reference(
                     energy_reference or d.energy_reference,
-                    e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev)
+                    e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev,
+                    n_occ=n_occ)
                 if first is None:
                     first = d
                 _draw_bands(ax, d, pc, color=palette[i % len(palette)],
@@ -284,7 +336,7 @@ def render_many(static: BandData, effective: BandData | None,
                 outdir: str, pc: PlotConfig | None = None, *,
                 modes=("static", "effective", "overlay", "side_by_side", "zoom"),
                 energy_reference=None, e_ref=None, fermi_ev=None,
-                custom_ev=None, prefix="bands") -> list[str]:
+                custom_ev=None, prefix="bands", n_occ=None) -> list[str]:
     """Produce the standard set of figures for one calculation."""
     pc = pc or PlotConfig.from_config()
     os.makedirs(outdir, exist_ok=True)
@@ -297,5 +349,6 @@ def render_many(static: BandData, effective: BandData | None,
         made.append(render(
             static, effective, path=os.path.join(outdir, stem + ".png"),
             pc=pc, mode=mode, energy_reference=energy_reference,
+            n_occ=n_occ,
             e_ref=e_ref, fermi_ev=fermi_ev, custom_ev=custom_ev))
     return made

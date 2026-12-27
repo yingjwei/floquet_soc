@@ -1657,13 +1657,17 @@ def cmd_scan(args):
         from .workflows.v040 import (load_v040_input, run_v040,
                                      DEFAULT_OUT as V040_OUT, V040Error)
         try:
-            cfg = load_v040_input(getattr(args, "input", "floquet.in"),
-                                  resume=bool(getattr(args, "resume", False)))
+            cfg = load_v040_input(
+                getattr(args, "input", "floquet.in"),
+                resume=bool(getattr(args, "resume", False)),
+                overwrite=bool(getattr(args, "overwrite", False)))
+            cfg["calc"] = ["field_scan"]
             outdir = args.outdir or os.path.join(os.path.dirname(
                 cfg["_input_path"]), V040_OUT)
             results = run_v040(cfg, outdir)
             summary = results["field_scan"]
-            print(f"scan: {summary['points']} points -> {summary['csv']}")
+            print(f"scan: {summary['points']} points, "
+                  f"cache_hits={summary['cache_hits']} -> {summary['csv']}")
             return 0
         except (InputFileError, V040Error, WannierInputError, ValueError) as exc:
             print(f"scan error: {exc}", file=sys.stderr)
@@ -2222,6 +2226,9 @@ def build_parser():
                            "mode overlap (removes window-edge steps)")
     scan.add_argument("--resume", action="store_true",
                       help="skip scan points already cached with matching keys")
+    scan.add_argument("--overwrite", action="store_true",
+                      help="allow writing into an existing non-empty output "
+                           "directory (default: refuse)")
     scan.add_argument("--outdir", default=None)
     scan.set_defaults(func=cmd_scan)
 
@@ -2307,6 +2314,16 @@ def build_parser():
     pl.add_argument("--ef", type=float, default=None,
                     help="static Fermi level (eV) for energy_reference=fermi")
     pl.add_argument("--title", action="store_true")
+    pl.add_argument("--ytick-step", type=float, default=None,
+                    help="vertical tick spacing in eV")
+    pl.add_argument("--fontfamily", default=None,
+                    help="plot font family (default: Arial)")
+    pl.add_argument("--panel-labels", action="store_true",
+                    help="add (a)/(b) labels to side_by_side panels")
+    pl.add_argument("--no-shared-xlabel", action="store_true",
+                    help="hide the repeated x-axis title on the left panel")
+    pl.add_argument("--n-occ", type=int, default=None,
+                    help="occupied band count used for VBM referencing")
     pl.set_defaults(func=cmd_plot)
 
     return p
@@ -2355,7 +2372,7 @@ def cmd_run(args):
     from .workflows.v040 import (load_v040_input, run_v040, V040Error,
                                  DEFAULT_OUT as V040_DEFAULT_OUT)
     inp = getattr(args, "input", "floquet.in")
-    v040 = (inp == "floquet.in" or _is_v040_input(inp)
+    v040 = (os.path.basename(inp) == "floquet.in" or _is_v040_input(inp)
             or getattr(args, "calc_mode", None)
             or getattr(args, "output_level", None))
     if v040:
@@ -2464,11 +2481,15 @@ def cmd_plot(args):
 
     overrides = {k: getattr(args, k, None) for k in (
         "emin", "emax", "width", "height", "fontsize", "ticksize",
-        "linewidth", "dpi")}
+        "linewidth", "dpi", "ytick_step", "fontfamily")}
     overrides.update(static_color=getattr(args, "static_color", None),
                      effective_color=getattr(args, "effective_color", None),
-                     title=bool(getattr(args, "title", False)))
+                     title=bool(getattr(args, "title", False)),
+                     panel_labels=bool(getattr(args, "panel_labels", False)),
+                     shared_xlabel=not bool(getattr(
+                         args, "no_shared_xlabel", False)))
     pc = PlotConfig.from_config(None, **overrides)
+    n_occ = getattr(args, "n_occ", None)
     mode = getattr(args, "mode", None)
     if mode is None:
         mode = "overlay" if (args.emin is not None or args.emax is not None
@@ -2527,23 +2548,12 @@ def cmd_plot(args):
             out = os.path.join(outdir, "bands_comparison.png")
             try:
                 render(static, eff, path=out, pc=pc, mode=mode,
-                       energy_reference=energy_reference, e_ref=e_ref)
+                       energy_reference=energy_reference, e_ref=e_ref,
+                       n_occ=n_occ)
             except (ValueError, BandDataError) as exc:
                 print(f"plot: {exc}", file=sys.stderr)
                 return 1
             made.append(out)
-            if mode in ("overlay", "side_by_side"):
-                for m, fn in (("side_by_side", "bands_side_by_side.png"),
-                              ("zoom", "bands_zoom.png")):
-                    if static is not None and eff is not None:
-                        try:
-                            render(static, eff,
-                                   path=os.path.join(outdir, fn), pc=pc,
-                                   mode=m, energy_reference=energy_reference,
-                                   e_ref=e_ref)
-                            made.append(os.path.join(outdir, fn))
-                        except ValueError:
-                            pass
         elif os.path.isfile(path):
             outdir = outdir or os.path.dirname(os.path.abspath(path))
             os.makedirs(outdir, exist_ok=True)
@@ -2559,7 +2569,8 @@ def cmd_plot(args):
                 os.path.basename(path))[0] + ".png")
             try:
                 render(data, None, path=out, pc=pc, mode=m,
-                       energy_reference=energy_reference, e_ref=e_ref)
+                       energy_reference=energy_reference, e_ref=e_ref,
+                       n_occ=n_occ)
             except (ValueError, BandDataError) as exc:
                 print(f"plot: {exc}", file=sys.stderr)
                 return 1

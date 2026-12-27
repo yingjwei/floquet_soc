@@ -226,7 +226,8 @@ def test_v040_output_levels_and_independent_replot(tmp_path, monkeypatch):
         ("minimal", {"wannier90_hr.dat", "bands_comparison.png",
                      "result.json", "run.log"}),
         ("standard", {"bands_static.dat", "bands_effective.dat",
-                      "bands.png", "gap_report.csv", "bands_data.npz"}),
+                      "bands_comparison.png", "gap_report.csv",
+                      "bands_data.npz"}),
         ("debug", {"harmonics.npz", "effective_hr.npz",
                    "convergence.json", "physics_validity.json"}),
     ]:
@@ -248,8 +249,8 @@ def test_v040_output_levels_and_independent_replot(tmp_path, monkeypatch):
             assert files == {"wannier90_hr.dat", "bands_comparison.png",
                              "result.json", "run.log"}
         if level == "standard":
-            assert os.path.getsize(outdir / "bands.png") == os.path.getsize(
-                outdir / "bands_comparison.png")
+            # v0.4.1: no duplicate bands.png hardlink/copy
+            assert not (outdir / "bands.png").exists()
 
     # Independent replot must never call the physics solver
     def _forbid(*a, **kw):
@@ -263,7 +264,8 @@ def test_v040_output_levels_and_independent_replot(tmp_path, monkeypatch):
                  "--mode", "overlay"])
     assert code == 0
     assert (replot / "bands_comparison.png").is_file()
-    assert (replot / "bands_side_by_side.png").is_file()
+    # Independent replot emits only the requested figure
+    assert not (replot / "bands_side_by_side.png").exists()
 
 
 def test_scan_resume_and_cache_key(tmp_path):

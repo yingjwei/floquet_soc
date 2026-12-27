@@ -200,13 +200,17 @@ def _plot_bands(path, x, nodes, labels, energies, *, title, ylabel,
     if pc.window is None and window is not None:
         pc = pc.replaced(emin=window[0], emax=window[1])
     pc = pc.replaced(title=bool(title and pc.title))
+    nocc = (cfg or {}).get("num_occupied_bands") or (cfg or {}).get(
+        "num_electrons")
     data = BandData(x=x, energies=np.asarray(energies, float),
                     kpts=kpts, labels=list(labels or []),
                     node_indices=list(nodes or []), lattice=lattice,
-                    energy_reference=energy_reference, e_ref=e_ref)
+                    energy_reference=energy_reference, e_ref=e_ref,
+                    metadata=dict(num_occupied_bands=nocc))
     if replicas is None:
         return render(data, None, path=path, pc=pc,
-                      mode="effective", e_ref=e_ref, title=title)
+                      mode="effective", e_ref=e_ref, title=title,
+                      n_occ=nocc)
     # Folded quasienergy replicas are a distinct diagnostic (never mixed with
     # ordinary effective bands); draw them with the shared style baseline.
     from .. import plotting as P
@@ -258,16 +262,19 @@ def _plot_compare(path, x, nodes, labels, e_static, e_eff, *, title, ylabel,
     pc = PlotConfig.from_config(cfg)
     if pc.window is None and window is not None:
         pc = pc.replaced(emin=window[0], emax=window[1])
+    nocc = (cfg or {}).get("num_occupied_bands") or (cfg or {}).get(
+        "num_electrons")
+    meta = dict(num_occupied_bands=nocc)
     s = BandData(x=x, energies=np.asarray(e_static, float), kpts=kpts,
                  labels=list(labels or []), node_indices=list(nodes or []),
                  lattice=lattice, energy_reference=energy_reference,
-                 e_ref=e_ref)
+                 e_ref=e_ref, metadata=dict(meta))
     e = BandData(x=x, energies=np.asarray(e_eff, float), kpts=kpts,
                  labels=list(labels or []), node_indices=list(nodes or []),
                  lattice=lattice, energy_reference=energy_reference,
-                 e_ref=e_ref)
+                 e_ref=e_ref, metadata=dict(meta))
     return render(s, e, path=path, pc=pc, mode="overlay", e_ref=e_ref,
-                  title=title)
+                  title=title, n_occ=nocc)
 
 
 # ------------------------------------------------------------- band sums

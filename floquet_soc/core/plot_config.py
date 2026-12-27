@@ -42,12 +42,20 @@ class PlotConfig:
     title: bool = False
     mode: str = "overlay"
     energy_reference: str = "fermi"
+    ytick_step: float | None = None
+    fontfamily: str = "Arial"
+    panel_labels: bool = False
+    shared_xlabel: bool = True
 
     @classmethod
     def from_config(cls, cfg=None, **overrides):
         """Build from the ``plot`` block of ``floquet.in`` plus overrides."""
         block = dict((cfg or {}).get("plot") or {})
         block.update({k: v for k, v in overrides.items() if v is not None})
+        family = str(block.get("fontfamily", "Arial")).strip()
+        if not family:
+            raise ValueError("plot_fontfamily must be a non-empty font name")
+        step = block.get("ytick_step")
         vals = dict(
             emin=block.get("emin"), emax=block.get("emax"),
             width=float(block.get("width", 3.5)),
@@ -68,7 +76,13 @@ class PlotConfig:
             title=bool(block.get("title", False)),
             mode=str(block.get("mode", "overlay")).lower(),
             energy_reference=str((cfg or {}).get("energy_reference", "fermi")),
+            ytick_step=(float(step) if step is not None else None),
+            fontfamily=family,
+            panel_labels=bool(block.get("panel_labels", False)),
+            shared_xlabel=bool(block.get("shared_xlabel", True)),
         )
+        if vals["ytick_step"] is not None and vals["ytick_step"] <= 0:
+            raise ValueError("plot_ytick_step must be positive")
         if vals["emin"] is not None and vals["emax"] is not None:
             if float(vals["emin"]) > float(vals["emax"]):
                 raise ValueError("plot_emin must be <= plot_emax")
@@ -84,7 +98,12 @@ class PlotConfig:
 
     def rc_overrides(self):
         """rc parameters passed to ``plotting.apply``."""
+        from .. import plotting as P
+        family = self.fontfamily
+        stack = ([family] + [f for f in P.BASE_RC["font.sans-serif"]
+                            if f.lower() != family.lower()])
         return dict(
+            **{"font.family": "sans-serif", "font.sans-serif": stack},
             font_size=self.ticksize,
             axes_lw=self.framewidth,
             tick_w=self.framewidth,

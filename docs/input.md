@@ -1,4 +1,4 @@
-# Input reference (v0.4.0)
+# Input reference (v0.4.1)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -155,6 +155,10 @@ actual method and the k mesh are recorded in `result.json` and `run.log`.
 | `plot_static_color`, `plot_effective_color` | Colours (`black`, `#C62828` by default) |
 | `plot_dpi` | PNG resolution (default 600) |
 | `plot_legend`, `plot_title` | Legend and verbose title switches (default `true`, `false`) |
+| `plot_ytick_step` | Vertical tick spacing in eV (optional) |
+| `plot_fontfamily` | Font family (default `Arial`, with Liberation Sans / DejaVu Sans fallback) |
+| `plot_panel_labels` | Add `(a)`, `(b)` labels to `side_by_side` panels (default `false`) |
+| `plot_shared_xlabel` | Show the x-axis title on both panels (default `true`; set `false` to hide the left one) |
 | `band_window` | Legacy energy window `emin emax` in eV |
 
 Publication defaults: Arial with Liberation/DejaVu Sans fallback on
@@ -175,19 +179,26 @@ floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode side_by_side \
 | `scan_hw` | Photon energies: list `1.5, 3.0, 5.0` or range `1.0:5.0:0.5` (eV) |
 | `scan_kA` | Field amplitudes: list or range in 1/Å (e.g. `0.00:0.10:0.02`) |
 | `scan_gamma`, `scan_E0`, `scan_sign`, `scan_polarization` | Optional additional axes (dimensionless / V/nm / ±1 / names) |
-| `scan_mode` | `fixed_kA` (default) or `fixed_E0` |
+| `scan_ellipticity` (alias `scan_ratio`), `scan_phi`, `scan_phi_deg` | Optional polarization-ratio and phase axes |
+| `scan_mode` | `fixed_kA` (default) or `fixed_E0`; every requested axis is combined as a full Cartesian product |
 | `scan_nk` | Scan k mesh `n1 n2 n3` (default `24 24 1`) |
 | `refine_nk` | Denser k mesh used for small-gap candidates |
 | `candidate_gap` | Direct-gap threshold (eV) triggering `refine_nk` |
-| `resume` | Reuse `field_scan_cache.json` entries whose cache key matches |
+| `do_quasi`, `do_exact` | Execute the Sambe and/or time-evolution solvers at sampled k points (recorded explicitly as `EXECUTED` / `NOT_REQUESTED`) |
+| `resume` | Reuse a schema-compatible `field_scan_cache.json` checkpoint (never bypasses output-directory protection) |
 
-The cache key is a SHA-256 digest of the model fingerprint,
-`ALGORITHM_VERSION`, solver settings, drive parameters and k mesh, so stale
-checkpoints cannot be reused after any relevant change. Each scan row reports
-photon energy, amplitude, `E0`, handedness, minimum direct gap and its k
-position, indirect gap, VBM/CBM, truncation/convergence status, physics
-validity, elapsed time and cache status. Only actual computed quantities are
-plotted; no topological invariant is inferred.
+The cache key is a SHA-256 digest of the complete canonical calculation
+parameters: model content fingerprint (including `HR_full`/`Rlist_full` and
+all Wannier input files), `ALGORITHM_VERSION`, `num_occupied_bands`, full
+normalized drive (including `hw`, `kA`, `gamma`, `a_ref`, polarization, sign,
+ellipticity, phase, `e1`/`e2`), solver settings, validity thresholds, coarse
+or refined mesh, and candidate criteria. Legacy checkpoints are never reused;
+writes are atomic. `fixed_E0` scans use `E0` on the plot x-axis, and distinct
+polarization or handedness combinations produce separate curves or panels.
+Each scan row reports photon energy, amplitude, `E0`, handedness, polarization,
+ellipticity and phase, minimum direct gap and its k position, indirect gap,
+VBM/CBM, measured truncation/physics status, elapsed time and cache key. Only
+actual computed quantities are plotted; no topological invariant is inferred.
 
 ## Complete minimal example
 

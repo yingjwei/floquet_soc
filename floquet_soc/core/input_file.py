@@ -129,6 +129,10 @@ KEYWORDS = {
     "plot_dpi": ("plot.dpi", _INT, None),
     "plot_legend": ("plot.legend", _BOOL, None),
     "plot_title": ("plot.title", _BOOL, None),
+    "plot_ytick_step": ("plot.ytick_step", _FLOAT, "dimensionless"),
+    "plot_fontfamily": ("plot.fontfamily", _STR, None),
+    "plot_panel_labels": ("plot.panel_labels", _BOOL, None),
+    "plot_shared_xlabel": ("plot.shared_xlabel", _BOOL, None),
     "band_window": ("band_window", "window", "energy"),
     # 8. field scan
     "scan_hw": ("field_scan.scan_hw", _RANGE, "energy"),
@@ -137,6 +141,11 @@ KEYWORDS = {
     "scan_E0": ("field_scan.scan_E0", _RANGE, "electric_field"),
     "scan_sign": ("field_scan.scan_sign", _RANGE, "dimensionless"),
     "scan_polarization": ("field_scan.polarizations", _LIST_STR, None),
+    "scan_ellipticity": ("field_scan.scan_ellipticities", _RANGE,
+                         "dimensionless"),
+    "scan_ratio": ("field_scan.scan_ellipticities", _RANGE, "dimensionless"),
+    "scan_phi": ("field_scan.scan_phis", _RANGE, "angle_rad"),
+    "scan_phi_deg": ("field_scan.scan_phis", _RANGE, "angle_deg"),
     "scan_mode": ("field_scan.scan_mode", _STR, None),
     "grids": ("field_scan.grids", "grid_list", None),
     # mNOSP nonlinear-optical response (advanced)
@@ -206,8 +215,11 @@ def _parse_value(raw: str, kind: str, keyword: str, category,
             toks = raw.split()
             return [U.parse_int(t, source, lineno, keyword) for t in toks]
         if kind == _RANGE:
-            return U.parse_value_list(raw, source, lineno, keyword,
+            vals = U.parse_value_list(raw, source, lineno, keyword,
                                       category or "dimensionless")
+            if category == "angle_deg":
+                vals = [math.radians(v) for v in vals]
+            return vals
         if kind == "window":
             vals = U.parse_list_float(raw, source, lineno, keyword,
                                       category or "energy")

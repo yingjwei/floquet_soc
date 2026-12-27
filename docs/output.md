@@ -1,4 +1,4 @@
-# Output reference (v0.4.0)
+# Output reference (v0.4.1)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into
@@ -11,12 +11,15 @@ input files are produced.
 
 | Level | Files |
 | --- | --- |
-| `minimal` | `wannier90_hr.dat` (when `export_dressed` is requested), `bands_comparison.png`, `result.json`, `run.log` |
-| `standard` (default) | all of `minimal`, plus `bands.png`, `bands_static.dat`, `bands_effective.dat`, `bands_data.npz`, `gap_report.csv`; `wannier90_hr.dat` when `export_dressed` is requested |
-| `debug` | all of `standard`, plus `bands_static.png`, `bands_effective.png`, `bands_side_by_side.png`, `bands_zoom.png`, `harmonics.npz`, `effective_hr.npz`, `physics_validity.json`, `convergence.json` |
+| `minimal` | `bands_comparison.png`, `result.json`, `run.log`; `wannier90_hr.dat` when `export_dressed` is requested |
+| `standard` (default) | all of `minimal`, plus `bands_static.dat`, `bands_data.npz`, `gap_report.csv`; `bands_effective.dat` when light-dressed bands exist; `wannier90_hr.dat` when `export_dressed` is requested |
+| `debug` | all of `standard`, plus `bands_static.png`, `bands_effective.png`, `bands_side_by_side.png`, `bands_zoom.png`, `physics_validity.json`, `convergence.json`; `harmonics.npz` and `effective_hr.npz` when `export_dressed` is requested |
 
-Identical figures are hardlinked (or copied when hardlinks are unsupported)
-instead of being re-rendered, so no duplicated image bytes are written.
+Exactly one comparison PNG is produced by default; `bands.png` and other
+duplicate views are not written. `plot_mode` selects the rendering of
+`bands_comparison.png` (`overlay`, `static`, `effective`, `side_by_side`,
+`zoom`, ...), and `floquet-soc plot --mode` regenerates only the figure the
+user selects, without rerunning any Floquet calculation.
 
 `result.json` always retains the essential reproducible metadata even at
 `minimal`: version and algorithm version, lattice rows in Å, Wannier centres
@@ -66,13 +69,24 @@ number, Berry curvature or Wilson loop is computed.
 
 ## Gap report
 
-`gap_report.csv` lists the minimum direct gap (eV), indirect gap (eV), the k
-point of the minimum direct gap, and VBM/CBM positions for the static and
-light-dressed bands. For field scans it contains one row per parameter
-combination with photon energy (`hw_ev`), amplitude (`kA_inv_ang`), `gamma`,
-`E0_v_nm`, handedness, polarization, direct and indirect gaps, VBM/CBM,
-convergence and physics status, timing, cache key, and any `refined_*` values
-from `refine_nk`.
+`gap_report.csv` lists the minimum direct gap (eV), indirect gap (eV), VBM and
+CBM energies and their **fractional k coordinates**, for the static and
+light-dressed bands. Every row carries a `kind` field that states exactly how
+the gap was obtained:
+
+| `kind` | Meaning |
+| --- | --- |
+| `path_static`, `path_effective` | sampled on the high-symmetry k path only; **not** a global BZ gap |
+| `uniform_mesh_effective` | uniform Brillouin-zone mesh (`scan_nk`) |
+| `refined_mesh_effective` | local refined mesh (`refine_nk`) for small-gap candidates |
+
+`scope`, `mesh` and `num_occupied_bands` record the sampling domain, the k
+mesh and the occupation used for the VBM/CBM split. For field scans the report
+additionally contains one row per parameter combination with photon energy
+(`hw_ev`), amplitude (`kA_inv_ang`), `gamma`, `E0_v_nm`, handedness,
+polarization, ellipticity and phase, truncation/physics/exact statuses,
+timing and cache key. A closed direct gap is reported as a numerical result
+only; it is not evidence of a topological phase transition.
 
 ## Figures
 
@@ -84,11 +98,10 @@ true Γ label, Arial with a Linux sans-serif fallback, PNG at 600 dpi.
 
 | File | Content |
 | --- | --- |
-| `bands_comparison.png` | static + light-dressed overlay on the shared energy reference |
-| `bands.png` | same content as `bands_comparison.png` (hardlink, no duplicate bytes) |
+| `bands_comparison.png` | static + light-dressed bands on the shared energy reference, rendered in the requested `plot_mode` |
 | `bands_{static,effective,side_by_side,zoom}.png` | `debug` extra views |
-| `gap_report.csv` | gap table (standard and debug) |
-| `gap_vs_field.png`, `gap_map.png` | field-scan direct gap vs amplitude and photon-energy × amplitude map |
+| `gap_report.csv` | gap table with `kind`/`scope`/`mesh` (standard and debug) |
+| `gap_vs_field.png`, `gap_map.png` | field-scan direct gap vs amplitude (`fixed_E0` uses `E0` on the x-axis) and photon-energy × amplitude map; distinct polarization/handedness combinations are separate curves |
 
 ## Status vocabulary
 
@@ -101,13 +114,22 @@ true Γ label, Arial with a Linux sans-serif fallback, PNG at 600 dpi.
 | `SKIP` | not applicable / not requested |
 | `NEEDS_INPUT` | required input data missing; an unrun check is never a pass |
 | `NOT_VALIDATED` | computed, but not independently or physically validated |
+| `NOT_EVALUATED` | the check was not run; its numeric value is `None` and it can never be a pass |
 | `UNCONVERGED` | truncation/grid insufficient |
 | `NOT_APPLICABLE` | quantity does not apply (e.g. symmetry-forbidden splitting) |
 
 `status` (technical/format correctness) and `physics_validity.status` (whether
 the high-frequency approximation is trustworthy at the chosen drive) are
 reported separately. `NOT_VALIDATED` never blocks an export whose format and
-read-back validation passed. `fast` mode always reports `NOT_VALIDATED`.
+read-back validation passed. `fast` mode is for screening only: it always
+reports `NOT_VALIDATED` and its unrun components are `NOT_EVALUATED`, so it
+can never report `VALIDATED_NONRESONANT`. `standard` evaluates the available
+diagnostics; `rigorous` additionally performs the requested uniform-mesh
+convergence check and exact-solver cross-checks. `result.json` records
+`exact_solvers` with `EXECUTED` or `NOT_REQUESTED` for `do_quasi`/`do_exact`,
+and any unexecuted external material-data validation is `NOT_VALIDATED`.
+`wannier_diff_ev` in the validity diagnostics is the `wannier90_hr.dat`
+read-back residual only, not a Wannier interpolation error.
 
 ## Logs
 

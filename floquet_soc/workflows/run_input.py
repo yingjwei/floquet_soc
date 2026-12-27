@@ -146,16 +146,21 @@ def run_calc_bands(cfg, model, outdir):
     node_indices = sym_node_indices(len(kpts), labels,
                                     nk_seg=cfg.get("nk_seg"))
 
+    from ..core.band_data import vbm_from_data
+    occ = cfg.get("num_occupied_bands") or cfg.get("num_electrons")
+    _ref_data = BandData(x=x, energies=np.asarray(energies, float),
+                         metadata=dict(num_occupied_bands=occ))
     energy_reference = str(cfg.get("energy_reference") or "absolute")
     if energy_reference == "fermi":
         e_ref = (float(cfg["fermi_ev"])
                  if cfg.get("fermi_ev") is not None
-                 else float(energies[:, 0].max()))
+                 else vbm_from_data(_ref_data))
     elif energy_reference == "vbm":
-        e_ref = float(energies[:, 0].max())
+        e_ref = vbm_from_data(_ref_data)
     elif energy_reference == "custom":
-        e_ref = float(cfg["custom_ef"]) if cfg.get("custom_ef") is not None \
-            else float(energies[:, 0].max())
+        e_ref = (float(cfg["custom_ef"])
+                 if cfg.get("custom_ef") is not None
+                 else vbm_from_data(_ref_data))
     else:
         e_ref = 0.0
     pc = PlotConfig.from_config(cfg)
@@ -170,7 +175,8 @@ def run_calc_bands(cfg, model, outdir):
             lattice=lat, energy_reference=energy_reference, e_ref=e_ref,
             name=name, note=note,
             metadata=dict(kpath_source=kpath_source,
-                          num_wann=int(arr.shape[1]), nk=len(kpts)))
+                          num_wann=int(arr.shape[1]), nk=len(kpts),
+                          num_occupied_bands=occ))
 
     def _write(fn, data):
         with open(os.path.join(outdir, fn), "w", encoding="utf-8") as f:
@@ -202,11 +208,9 @@ def run_calc_bands(cfg, model, outdir):
                pc=pc, mode="static", e_ref=e_ref)
         render(static_data, eff_data,
                path=os.path.join(outdir, "bands_comparison.png"),
-               pc=pc, mode="overlay", e_ref=e_ref)
-        render(static_data, eff_data, path=os.path.join(outdir, "bands.png"),
                pc=pc, mode=(pc.mode if pc.mode in ("overlay", "side_by_side",
                                                    "zoom") else "overlay"),
-               e_ref=e_ref)
+               e_ref=e_ref, n_occ=occ)
         if eff_data is not None:
             render(static_data, eff_data,
                    path=os.path.join(outdir, "bands_effective.png"),

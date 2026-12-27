@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
-"""v0.4.0 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.1 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
-Vleck effective Hamiltonian, effective-HR export and read-back) is called
-unchanged from v0.3.2.  This module only orchestrates input discovery,
-calculation modes, output levels, progress reporting and parameter scans.
+Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
+export and read-back) is called unchanged from v0.3.2.  This module only
+orchestrates input discovery, calculation modes, honest validity diagnostics,
+output levels, progress reporting and parameter scans.
 """
 from __future__ import annotations
 
 import csv
+import ctypes
+import ctypes.util
+import glob
 import hashlib
 import json
 import os
@@ -17,7 +21,7 @@ import time
 
 import numpy as np
 
-from ..core.band_data import BandData, resolve_energy_reference
+from ..core.band_data import BandData, resolve_energy_reference, vbm_from_data
 from ..core.geometry import kpath_distance, sym_node_indices
 from ..core.model_factory import (build_model, kpath_from_cfg,
                                    numerics_from_cfg, resolve_config_paths)
@@ -27,18 +31,24 @@ from ..core.wannier_discovery import resolve_wannier_files
 from ..drives.peierls import Drive, drive_from_cfg, peierls_hr_components
 from ..solvers.effective import effective_hamiltonian
 from ..solvers.effective_hr import effective_real_space
-from ..solvers.validity import ValidityThresholds, build_validity_report
+from ..solvers.validity import ValidityThresholds
 from ..band_plot import render
 from ..version import __version__, __release__, ALGORITHM_VERSION
-from .dressed_export import _bands_from_hr, _gap_metrics
+from .dressed_export import _bands_from_hr, _gap_metrics, DEFAULT_FALLBACK_KPATH
+from .validity_diag import (DiagnosticsError, evaluate_validity,
+                            compute_exact_solvers)
 
 DEFAULT_OUT = "results"
 OUTPUT_LEVELS = ("minimal", "standard", "debug")
 CALC_MODES = ("fast", "standard", "rigorous")
+V040_CALC_NAMES = ("validate", "bands", "export_dressed", "field_scan")
+CACHE_SCHEMA = "floquet_soc.v041.scan/1"
+PLOT_MODES = ("static", "effective", "overlay", "side_by_side", "zoom",
+              "field_compare", "gap_vs_field", "gap_map")
 
 
 class V040Error(RuntimeError):
-    """Configuration or execution error in the v0.4.0 workflow."""
+    """Configuration or execution error in the v0.4.x workflow."""
 
 
 # --------------------------------------------------------------------- utils
@@ -63,36 +73,132 @@ def _to_jsonable(obj):
 
 
 def _dump_json(path, obj):
-    with open(path, "w", encoding="utf-8") as handle:
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(_to_jsonable(obj), handle, indent=2, ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
 
 
 def _model_fingerprint(model, cfg):
-    """Stable hash of model arrays, lattice and centres (no k-loop SHA256)."""
+    """Stable content hash of model arrays and all Wannier input files.
+
+    Includes the wsvec-expanded ``HR_full`` / ``Rlist_full`` / ``ndegen_full``
+    arrays used by the Peierls solver, so a change in wsvec or in any input
+    file invalidates every cached scan point.
+    """
     h = hashlib.sha256()
-    for arr in (np.asarray(model.HR, complex), np.asarray(model.Rlist, int),
-                np.asarray(model.ndegen, int),
-                np.asarray(model.lattice, float),
-                np.asarray(model.tau, float)):
+    h.update(f"num_wann={int(model.nw)}".encode())
+    for name in ("HR", "Rlist", "ndegen", "HR_full", "Rlist_full",
+                 "ndegen_full", "lattice", "tau", "wsvec", "displacement"):
+        arr = getattr(model, name, None)
+        if arr is None:
+            continue
+        arr = np.asarray(arr)
+        if arr.dtype.kind not in "biufc":
+            continue
+        h.update(name.encode())
         h.update(str(arr.shape).encode())
         h.update(np.ascontiguousarray(arr).tobytes())
-    for key in ("win", "hr", "centres", "wsvec", "wout"):
+    for key, suffix in (("win", ".win"), ("hr", "_hr.dat"),
+                        ("centres", "_centres.xyz"), ("wsvec", "_wsvec.dat"),
+                        ("chk", ".chk"), ("eig", ".eig"), ("spn", ".spn"),
+                        ("wout", ".wout")):
         p = (cfg.get("files") or {}).get(key)
         if p and os.path.isfile(p):
-            h.update(os.path.basename(p).encode())
+            h.update((key + ":" + os.path.basename(p)).encode())
             h.update(_sha256_file(p).encode())
+    # Also hash every file present under the discovered seedname root, so an
+    # explicit override or a changed .win/.chk cannot silently leave a stale key.
+    root = cfg.get("root") or cfg.get("_root")
+    seed = cfg.get("seedname") or "wannier90"
+    if root and os.path.isdir(root):
+        for fn in sorted(os.listdir(root)):
+            if fn.lower().startswith(seed.lower()):
+                full = os.path.join(root, fn)
+                if os.path.isfile(full):
+                    h.update(fn.encode())
+                    h.update(_sha256_file(full).encode())
     return h.hexdigest()[:20]
 
 
 def _set_threads(n):
+    """Apply a thread limit to env vars *and* already-loaded BLAS libraries.
+
+    Setting environment variables after NumPy/SciPy have been imported does
+    not limit OpenBLAS/MKL.  We therefore also invoke the native thread
+    setters on loaded libraries via ctypes (no extra dependency) and report
+    which libraries were actually controlled.
+    """
     if n is None:
-        return
+        return None
     n = int(n)
     if n < 1:
         raise V040Error(f"threads must be >= 1, got {n}")
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
-                "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+                "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
         os.environ[var] = str(n)
+    controlled = []
+    candidates = []
+    # Linux: libraries already mapped into this process.
+    try:
+        with open("/proc/self/maps", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                path = line.split()[-1] if line.split() else ""
+                if (".so" in path and any(
+                        k in path.lower() for k in
+                        ("openblas", "mkl_rt", "blis", "libiomp", "libgomp"))):
+                    candidates.append(path)
+    except OSError:
+        pass
+    # Windows / macOS: bundled wheel libraries next to numpy and scipy.
+    for pkg in ("numpy", "scipy"):
+        try:
+            mod = __import__(pkg)
+            sp_dir = os.path.dirname(os.path.dirname(
+                os.path.abspath(mod.__file__)))
+            for libdir in (sp_dir + f"/{pkg}.libs",
+                           os.path.join(sp_dir, pkg + ".libs")):
+                for pattern in ("*openblas*.dll", "*openblas*.so",
+                                "*openblas*.dylib", "*mkl_rt*"):
+                    candidates.extend(glob.glob(os.path.join(libdir, pattern)))
+        except Exception:                                  # noqa: BLE001
+            pass
+    for libname in ("mkl_rt", "openblas"):
+        found = ctypes.util.find_library(libname)
+        if found:
+            candidates.append(found)
+    seen = set()
+    for path in candidates:
+        if path in seen or not os.path.isfile(path):
+            continue
+        seen.add(path)
+        try:
+            lib = ctypes.CDLL(path)
+        except OSError:
+            continue
+        for sym in ("scipy_openblas_set_num_threads64_",
+                    "openblas_set_num_threads64_",
+                    "openblas_set_num_threads",
+                    "mkl_set_num_threads", "omp_set_num_threads"):
+            fn = getattr(lib, sym, None)
+            if fn is None:
+                continue
+            try:
+                fn.argtypes = [ctypes.c_int]
+                fn(ctypes.c_int(n))
+                label = f"{os.path.basename(path)}:{sym}"
+                if label not in controlled:
+                    controlled.append(label)
+                break
+            except (OSError, ValueError):
+                continue
+    return dict(requested=n, env_set=True, controlled=controlled,
+                native=bool(controlled))
 
 
 class Progress:
@@ -133,7 +239,7 @@ class Progress:
 # ------------------------------------------------------------------ input
 def load_v040_input(path, *, root=None, output_level=None, calc_mode=None,
                     overwrite=False, resume=False):
-    """Parse a v0.4.0 ``floquet.in`` and discover Wannier files."""
+    """Parse a v0.4.x ``floquet.in`` and discover Wannier files."""
     from ..core.input_file import parse_input
 
     path = os.path.abspath(path)
@@ -163,7 +269,6 @@ def load_v040_input(path, *, root=None, output_level=None, calc_mode=None,
             f"seedname={seed!r}: expected {seed}.win and {seed}_hr.dat "
             f"(or {seed}.chk); set 'seedname', 'root' or explicit file "
             "keywords, or use 'kind = analytic'")
-    # Resolve paths again in case discovery set explicit relative paths.
     resolve_config_paths(cfg)
     from ..core.config_schema import ConfigSchema
     ConfigSchema.from_dict(cfg)
@@ -189,58 +294,53 @@ def _effective_params(cfg, model):
     n_step = int(num.get("n_step", 150))
     m_sp = int(num.get("m_sp", 16))
     nk_seg = int(cfg.get("nk_seg", 40))
-    do_exact = bool((cfg.get("field_scan") or {}).get("do_exact", False))
-    do_quasi = bool((cfg.get("field_scan") or {}).get("do_quasi", False))
+    fs = dict(cfg.get("field_scan") or {})
+    do_exact = bool(fs.get("do_exact", False))
+    do_quasi = bool(fs.get("do_quasi", False))
     if mode == "fast":
         pmax = min(pmax, 3)
         n_step = min(n_step, 80)
         nk_seg = max(4, min(nk_seg, 20))
         m_sp = min(m_sp, 8)
     elif mode == "rigorous":
-        refine = (cfg.get("field_scan") or {}).get("refine_nk")
+        refine = fs.get("refine_nk")
         if refine:
             nk_seg = max(nk_seg, int(refine[0]))
         pmax = max(pmax, 5)
         n_step = max(n_step, 300)
     return dict(mode=mode, pmax=pmax, n_step=n_step, m_sp=m_sp,
                 nk_seg=nk_seg, do_exact=do_exact, do_quasi=do_quasi,
+                exact_n_harm=int(fs.get("exact_n_harm", min(3, m_sp))),
                 solver=("first-order van Vleck + real-space HR convolution"
                         if do_exact else "first-order van Vleck"),
                 n_photons=pmax)
 
 
 def _kpath_and_data(cfg, model, energies_static, energies_eff, params,
-                    e_ref, energy_reference):
+                    e_ref, energy_reference, occ=None):
     kpts, labels = kpath_from_cfg(cfg, nk_seg=params["nk_seg"])
     if kpts is None:
-        from .dressed_export import DEFAULT_FALLBACK_KPATH
-        kpts, labels = kpath_from_cfg({"kpath": DEFAULT_FALLBACK_KPATH},
+        kpts, labels = kpath_from_cfg(DEFAULT_FALLBACK_KPATH,
                                       nk_seg=params["nk_seg"])
     kpts = np.asarray(kpts, float)
     lat = np.asarray(model.lattice, float)
     nodes = sym_node_indices(len(kpts), labels, nk_seg=params["nk_seg"])
+    meta = dict(num_occupied_bands=occ)
     common = dict(x=kpath_distance(kpts, lat), kpts=kpts,
                   labels=list(labels or []), node_indices=nodes, lattice=lat,
                   energy_reference=energy_reference, e_ref=e_ref,
-                  name=cfg.get("name", "material"))
+                  name=cfg.get("name", "material"), metadata=dict(meta))
     static = BandData(energies=np.asarray(energies_static, float),
                       note="static", **common)
     eff = (BandData(energies=np.asarray(energies_eff, float),
-                    note="light-dressed (first-order van Vleck)", **common)
+                    note="light-dressed (first-order van Vleck)",
+                    **dict(common, metadata=dict(meta)))
            if energies_eff is not None else None)
     return kpts, labels, nodes, static, eff
 
 
-def _check_output_dir(outdir):
-    if os.path.isdir(outdir) and os.listdir(outdir):
-        raise V040Error(
-            f"output directory {outdir} exists and is not empty; refusing "
-            "to overwrite existing results (use a new --outdir or "
-            "overwrite = true in floquet.in)")
-
-
-def _effective_hr_export(cfg, model, drive, params, outdir, debug=False):
-    """Export wannier90_hr.dat with independent read-back validation."""
+def _effective_hr_arrays(model, drive, params):
+    """Effective real-space HR used for both export and cheap k-grid checks."""
     hr = peierls_hr_components(model, drive, pmax=params["pmax"])
     R = np.asarray(hr["Rlist"], int)
     deg = hr["ndegen"]
@@ -251,56 +351,103 @@ def _effective_hr_export(cfg, model, drive, params, outdir, debug=False):
     T_p = Hp_R / den[None, :, None, None] if weighted else Hp_R
     comps = {int(p): T_p[i] for i, p in enumerate(p_orders)}
     R_out, T_eff = effective_real_space(R, comps, drive.hw)
+    return dict(R=R, p_orders=p_orders, Hp_R=Hp_R, T_p=T_p, den=den,
+                R_eff=R_out, H_eff=T_eff)
+
+
+def _check_output_dir(outdir, *, overwrite=False, resume=False, cfg=None):
+    if overwrite:
+        return
+    if resume:
+        # resume only protects an explicitly compatible scan checkpoint.
+        cache_path = os.path.join(outdir, "field_scan_cache.json")
+        calcs = (cfg or {}).get("calc") or []
+        if ("field_scan" in calcs and os.path.isfile(cache_path)):
+            try:
+                with open(cache_path, encoding="utf-8") as fh:
+                    ck = json.load(fh)
+                if isinstance(ck, dict) and ck.get("schema") == CACHE_SCHEMA:
+                    return
+            except (OSError, ValueError):
+                pass
+        raise V040Error(
+            f"resume=true requires a compatible {CACHE_SCHEMA} scan "
+            f"checkpoint in {outdir}; none found (refusing to bypass "
+            "output-directory protection; use overwrite = true explicitly)")
+    if os.path.isdir(outdir) and os.listdir(outdir):
+        raise V040Error(
+            f"output directory {outdir} exists and is not empty; refusing "
+            "to overwrite existing results (use a new --outdir, "
+            "overwrite = true, or a compatible resume checkpoint)")
+
+
+def _effective_hr_export(cfg, model, drive, params, outdir, debug=False,
+                         arrays=None):
+    """Export wannier90_hr.dat with independent read-back validation."""
+    arr = arrays if arrays is not None else _effective_hr_arrays(
+        model, drive, params)
+    R = arr["R"]
+    den = arr["den"]
+    Hp_R = arr["Hp_R"]
+    T_p = arr["T_p"]
+    R_eff, T_eff = arr["R_eff"], arr["H_eff"]
     hr_path = os.path.join(outdir, "wannier90_hr.dat")
-    write_hr(hr_path, int(model.nw), R_out, np.ones(len(R_out), int),
+    write_hr(hr_path, int(model.nw), R_eff, np.ones(len(R_eff), int),
              T_eff, decimals=15)
     back = read_hr(hr_path)
-    R_eff, H_eff = np.asarray(back["R"], int), np.asarray(back["H"], complex)
+    R_read, H_read = np.asarray(back["R"], int), np.asarray(back["H"], complex)
     rng = np.random.default_rng(20261227)
     k_test = np.vstack([rng.random((12, 3)), np.zeros((1, 3))])
     dmat = dspec = dherm = 0.0
     for k in k_test:
-        H_read = np.einsum("r,rij->ij",
-                           np.exp(2j * np.pi * (R_eff @ k)), H_eff)
+        H_r = np.einsum("r,rij->ij",
+                        np.exp(2j * np.pi * (R_read @ k)), H_read)
         H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
                                       n_harm=max(1, params["m_sp"]),
                                       n_step=params["n_step"],
                                       pmax=params["pmax"],
                                       check_validity="warn")
-        dmat = max(dmat, float(np.max(np.abs(H_read - H_dir))))
+        dmat = max(dmat, float(np.max(np.abs(H_r - H_dir))))
         dspec = max(dspec, float(np.max(np.abs(
-            np.linalg.eigvalsh(H_read) - np.linalg.eigvalsh(H_dir)))))
-        dherm = max(dherm, float(np.max(np.abs(H_read - H_read.conj().T))))
+            np.linalg.eigvalsh(H_r) - np.linalg.eigvalsh(H_dir)))))
+        dherm = max(dherm, float(np.max(np.abs(H_r - H_r.conj().T))))
     ok = (back["num_wann"] == model.nw and np.all(back["ndegen"] == 1)
           and dmat <= 1e-8 and dspec <= 1e-6 and dherm <= 1e-10)
     if debug:
         np.savez_compressed(os.path.join(outdir, "harmonics.npz"),
-                            R=R, p=np.asarray(p_orders, int), Hp_R=Hp_R,
-                            T_p=T_p, ndegen=den, R_eff=R_out,
+                            R=R, p=np.asarray(arr["p_orders"], int),
+                            Hp_R=Hp_R, T_p=T_p, ndegen=den, R_eff=R_eff,
                             Heff_R=T_eff, hw=float(drive.hw),
                             gamma=float(drive.gamma), p_max=params["pmax"])
         np.savez_compressed(os.path.join(outdir, "effective_hr.npz"),
-                            R=R_eff, H_eff=H_eff,
-                            ndegen=np.ones(len(R_eff), int),
+                            R=R_read, H_eff=H_read,
+                            ndegen=np.ones(len(R_read), int),
                             num_wann=int(model.nw), units="eV")
     return dict(status="PASS" if ok else "FAIL",
                 method="independent read-back of wannier90_hr.dat vs k-space H_eff",
                 max_matrix_abs_diff_ev=dmat, max_spectral_abs_diff_ev=dspec,
                 max_hermiticity_ev=dherm, n_kpoints=len(k_test),
-                n_rpoints=len(R_eff), num_wann=int(model.nw),
+                n_rpoints=len(R_read), num_wann=int(model.nw),
                 ndegen_all_one=bool(np.all(back["ndegen"] == 1)))
 
 
+GAP_CSV_COLS = [
+    "kind", "scope", "mesh", "num_occupied_bands",
+    "hw_ev", "kA_inv_ang", "gamma", "E0_v_nm", "sign",
+    "polarization", "ellipticity", "phi_rad",
+    "min_direct_gap_ev", "indirect_gap_ev",
+    "min_gap_k_frac", "vbm_k_frac", "cbm_k_frac", "vbm_ev", "cbm_ev",
+    "truncation_status", "physics_status", "exact_status",
+    "elapsed_s", "cache_key",
+]
+
+
 def _gap_report_csv(path, rows):
-    cols = ["hw_ev", "kA_inv_ang", "gamma", "E0_v_nm", "sign",
-            "polarization", "min_direct_gap_ev", "indirect_gap_ev",
-            "min_gap_k_frac", "vbm_k_frac", "cbm_k_frac",
-            "truncation_status", "physics_status", "elapsed_s", "cache_key"]
     with open(path, "w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols)
+        w = csv.DictWriter(fh, fieldnames=GAP_CSV_COLS, extrasaction="ignore")
         w.writeheader()
         for r in rows:
-            w.writerow({c: _csv_val(r.get(c)) for c in cols})
+            w.writerow({c: _csv_val(r.get(c)) for c in GAP_CSV_COLS})
 
 
 def _csv_val(v):
@@ -311,14 +458,93 @@ def _csv_val(v):
     return v
 
 
+def _gap_row(kind, scope, mesh, gm, occ, extra=None):
+    row = dict(
+        kind=kind, scope=scope, mesh=mesh, num_occupied_bands=occ,
+        min_direct_gap_ev=gm.get("direct_gap_ev"),
+        indirect_gap_ev=gm.get("indirect_gap_ev"),
+        min_gap_k_frac=gm.get("direct_gap_k"),
+        vbm_k_frac=gm.get("vbm_k"), cbm_k_frac=gm.get("cbm_k"),
+        vbm_ev=gm.get("vbm_ev"), cbm_ev=gm.get("cbm_ev"),
+        truncation_status="NOT_EVALUATED", physics_status="NOT_EVALUATED",
+        exact_status="NOT_EVALUATED", elapsed_s=None, cache_key="")
+    if extra:
+        row.update(extra)
+    return row
+
+
+def _kgrid_gap_diff(model, drive, params, kpts, occ, cfg=None,
+                    eff_arrays=None, uniform=False):
+    """Measure a real coarse/fine k-mesh gap difference using exported HR."""
+    if occ is None or not (0 < int(occ) < int(model.nw)):
+        return None, None
+    arr = eff_arrays if eff_arrays is not None else _effective_hr_arrays(
+        model, drive, params)
+    R, H = arr["R_eff"], arr["H_eff"]
+    if uniform:
+        mesh = [16, 16, 1]
+        coarse = _grid_from_nk(mesh)
+        fine = _grid_from_nk([2 * mesh[0], 2 * mesh[1], 1])
+        g1 = _gap_metrics(_bands_from_hr(R, H, np.ones(len(R), int), coarse),
+                          occ, coarse, "uniform BZ mesh (coarse)")
+        g2 = _gap_metrics(_bands_from_hr(R, H, np.ones(len(R), int), fine),
+                          occ, fine, "uniform BZ mesh (fine)")
+        details = dict(source="uniform Brillouin-zone k mesh",
+                       coarse_mesh=mesh, fine_mesh=[2 * mesh[0], 2 * mesh[1], 1])
+    else:
+        src = cfg if (cfg and cfg.get("kpath")) else {"kpath": DEFAULT_FALLBACK_KPATH}
+        k2, _ = kpath_from_cfg(src, nk_seg=max(2, int(params["nk_seg"]) * 2))
+        if k2 is None:
+            return None, None
+        k2 = np.asarray(k2, float)
+        g1 = _gap_metrics(_bands_from_hr(R, H, np.ones(len(R), int), kpts),
+                          occ, kpts, "k path")
+        g2 = _gap_metrics(_bands_from_hr(R, H, np.ones(len(R), int), k2),
+                          occ, k2, "k path refined")
+        details = dict(source="k-path nk_seg refinement (1D sampling proxy)",
+                       nk_seg=[int(params["nk_seg"]),
+                               max(2, int(params["nk_seg"]) * 2)])
+    if "direct_gap_ev" not in g1 or "direct_gap_ev" not in g2:
+        return None, details
+    return abs(float(g1["direct_gap_ev"]) - float(g2["direct_gap_ev"])), details
+
+
 # --------------------------------------------------------------------- check
 def check_v040_input(cfg, verbose=True):
     """Validate input and build the model; no expensive Floquet calculation."""
+    from ..core.input_file import InputFileError
+    calcs = cfg.get("calc") or ["bands"]
+    if isinstance(calcs, str):
+        calcs = [calcs]
+    bad = [c for c in calcs if c not in V040_CALC_NAMES]
+    if bad:
+        raise V040Error(
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.1 "
+            f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
+            "require a JSON config)")
+    pc = PlotConfig.from_config(cfg)
+    if pc.mode not in PLOT_MODES:
+        raise V040Error(f"plot_mode must be one of {PLOT_MODES}, got {pc.mode!r}")
+    ref = str(cfg.get("energy_reference") or "fermi")
+    if ref not in ("fermi", "vbm", "absolute", "custom"):
+        raise V040Error("energy_reference must be fermi, vbm, absolute or custom")
     model = build_model(cfg)
     files = cfg["_discovery"]
     cfg["_model_fingerprint"] = _model_fingerprint(model, cfg)
     occ = cfg.get("num_occupied_bands") or cfg.get("num_electrons")
+    if occ is not None:
+        occ = int(occ)
+        if occ <= 0 or occ >= int(model.nw):
+            raise V040Error(
+                f"invalid num_occupied = {occ} for num_wann = {model.nw}: "
+                "expected 1 <= num_occupied < num_wann (occupied spinor "
+                "bands; do not divide by a spin degeneracy factor)")
+        cfg["num_occupied_bands"] = occ
     fermi = cfg.get("fermi_ev")
+    if ref == "fermi" and fermi is None:
+        raise V040Error("energy_reference = fermi requires fermi_ev in floquet.in")
+    if ref == "custom" and cfg.get("custom_ef") is None:
+        raise V040Error("energy_reference = custom requires custom_ef in floquet.in")
     drive = None
     if cfg.get("drive"):
         drive = drive_from_cfg(cfg, model)
@@ -330,22 +556,20 @@ def check_v040_input(cfg, verbose=True):
         num_wann=int(model.nw), num_occupied_bands=occ,
         num_electrons=occ, fermi_ev=fermi,
         spinor_model=True, spin_degeneracy_factor=1,
-        wannier_files=files["files"], warnings=files["warnings"],
+        wannier_files=files["files"], warnings=list(files["warnings"]),
         drive=(drive.as_dict() if drive is not None else None),
         lattice_rows_angstrom=np.asarray(model.lattice, float).tolist(),
         tau_source=model.tau_source,
-        calc=cfg.get("calc"), calc_mode=cfg["calc_mode"],
+        calc=list(calcs), calc_mode=cfg["calc_mode"],
         output_level=cfg["output_level"],
-        energy_reference=cfg.get("energy_reference", "absolute"),
-        ready=True, errors=[])
+        energy_reference=ref, ready=True, errors=[])
     if occ is None:
         info["warnings"].append(
             "num_occupied (or legacy num_electrons) not specified: gaps and "
-            "Fermi referencing cannot be evaluated")
+            "VBM referencing cannot be evaluated")
     if fermi is None:
         info["warnings"].append(
-            "fermi_ev (static Fermi level) not specified: energy_reference = "
-            "fermi will need it")
+            "fermi_ev (static Fermi level) not specified")
     if verbose:
         print(f"floquet-soc check ({__version__})")
         print(f"  input   : {info['input']}")
@@ -372,14 +596,21 @@ def check_v040_input(cfg, verbose=True):
 # ---------------------------------------------------------------------- run
 def run_v040(cfg, outdir, *, progress_stream=None):
     """Execute ``calc`` from ``floquet.in`` with lean, reproducible outputs."""
-    _set_threads(cfg.get("threads"))
+    threads = _set_threads(cfg.get("threads"))
     outdir = os.path.abspath(outdir)
-    if not cfg.get("resume"):
-        _check_output_dir(outdir)
+    _check_output_dir(outdir, overwrite=bool(cfg.get("overwrite")),
+                      resume=bool(cfg.get("resume")), cfg=cfg)
+    if cfg.get("overwrite") and os.path.isdir(outdir):
+        for fn in os.listdir(outdir):
+            p = os.path.join(outdir, fn)
+            if os.path.isfile(p):
+                os.remove(p)
     os.makedirs(outdir, exist_ok=True)
     level = cfg["output_level"]
     log_path = os.path.join(outdir, "run.log")
     info, model = check_v040_input(cfg, verbose=False)
+    if cfg.get("threads") is not None:
+        threads = _set_threads(cfg["threads"])
     params = _effective_params(cfg, model)
     occ = info["num_occupied_bands"]
     energy_reference = str(cfg.get("energy_reference") or "absolute")
@@ -387,8 +618,8 @@ def run_v040(cfg, outdir, *, progress_stream=None):
     if energy_reference == "fermi" and fermi_ev is None:
         energy_reference = "vbm"
         info["warnings"].append(
-            "fermi_ev not given: using static VBM as the fermi energy "
-            "reference for both static and light-dressed bands")
+            "fermi_ev not given: using static VBM (band num_occupied) as the "
+            "fermi energy reference for both static and light-dressed bands")
     prog = Progress(10, log_path=log_path, label="stages",
                     stream=progress_stream)
     prog.start("model", f"num_wann={model.nw}, "
@@ -396,7 +627,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
     for w in info["warnings"]:
         prog.log("WARNING: " + w)
 
-    calcs = cfg.get("calc") or ["bands"]
+    calcs = list(cfg.get("calc") or ["bands"])
     results = dict(version=__version__, release=__release__,
                    algorithm_version=ALGORITHM_VERSION,
                    input=info["input"], input_sha256=cfg["_input_sha256"],
@@ -404,7 +635,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                    seedname=info["seedname"],
                    model_fingerprint=info["model_fingerprint"],
                    output_level=level, calc_mode=params["mode"],
-                   solver_settings=params,
+                   solver_settings=params, threads=threads,
                    model=dict(kind=cfg.get("kind"), num_wann=int(model.nw),
                               num_occupied_bands=occ, num_electrons=occ,
                               fermi_ev=fermi_ev,
@@ -420,12 +651,24 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                               spin_degeneracy_factor=1),
                    wannier_files=info["wannier_files"],
                    warnings=info["warnings"],
-                   drive=info["drive"], calcs=list(calcs),
+                   drive=info["drive"], calcs=calcs,
                    topology_status="NOT_COMPUTED", status="OK")
 
     if "field_scan" in calcs:
         scan_out = run_field_scan_v040(cfg, model, outdir, prog, results)
+        results["exact_solvers"] = scan_out.get("exact_solvers")
         _dump_json(os.path.join(outdir, "result.json"), results)
+        return results
+
+    if calcs == ["validate"]:
+        prog.start("validate", "input/model validation only")
+        results["validation"] = dict(
+            status="PASS", num_wann=info["num_wann"],
+            num_occupied_bands=occ, model_fingerprint=info["model_fingerprint"],
+            wannier_files=info["wannier_files"], warnings=info["warnings"])
+        prog.update()
+        _dump_json(os.path.join(outdir, "result.json"), results)
+        prog.log(f"done: {outdir} (level={level}, mode={params['mode']})")
         return results
 
     compute_eff = "export_dressed" in calcs or "bands" in calcs
@@ -435,8 +678,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                         "light-dressed bands or export effective HR")
     kpts, labels = kpath_from_cfg(cfg, nk_seg=params["nk_seg"])
     if kpts is None:
-        from .dressed_export import DEFAULT_FALLBACK_KPATH
-        kpts, labels = kpath_from_cfg({"kpath": DEFAULT_FALLBACK_KPATH},
+        kpts, labels = kpath_from_cfg(DEFAULT_FALLBACK_KPATH,
                                       nk_seg=params["nk_seg"])
     kpts = np.asarray(kpts, float)
     prog.start("static_bands", f"{len(kpts)} k-points x {model.nw} bands")
@@ -446,8 +688,9 @@ def run_v040(cfg, outdir, *, progress_stream=None):
     if energy_reference == "fermi":
         e_ref = float(fermi_ev)
     elif energy_reference == "vbm":
-        e_ref = (float(e_static[:, occ - 1].max())
-                 if occ is not None else float(e_static[:, 0].max()))
+        e_ref = vbm_from_data(
+            BandData(x=np.zeros(len(kpts)), energies=e_static,
+                     metadata=dict(num_occupied_bands=occ)))
     elif energy_reference == "custom":
         e_ref = float(cfg.get("custom_ef"))
     else:
@@ -472,34 +715,27 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                                    f"nw={model.nw}")
 
     _, _, nodes, static_data, eff_data = _kpath_and_data(
-        cfg, model, e_static, e_eff, params, e_ref, energy_reference)
+        cfg, model, e_static, e_eff, params, e_ref, energy_reference, occ=occ)
     pc = PlotConfig.from_config(cfg)
 
-    # ---- figures (no duplicated images) ---------------------------------
+    # ---- figures (one default PNG, no duplicates) ------------------------
     prog.start("plots", f"mode={pc.mode}, level={level}")
     fig_comparison = os.path.join(outdir, "bands_comparison.png")
-    if eff_data is not None:
-        render(static_data, eff_data, path=fig_comparison, pc=pc,
-               mode="overlay", e_ref=e_ref)
-    else:
-        render(static_data, None, path=fig_comparison, pc=pc,
-               mode="static", e_ref=e_ref)
+    plot_mode = pc.mode
+    if plot_mode != "static" and eff_data is None:
+        plot_mode = "static"
+        info["warnings"].append(
+            f"plot_mode={pc.mode} requires light-dressed bands; "
+            "falling back to static")
+    render(static_data, eff_data, path=fig_comparison, pc=pc,
+           mode=plot_mode, e_ref=e_ref, n_occ=occ)
     prog.update()
     results["figures"] = ["bands_comparison.png"]
-    if level in ("standard", "debug"):
-        # Hardlink when supported: same image content, no duplicate bytes.
-        fig_bands = os.path.join(outdir, "bands.png")
-        try:
-            os.link(fig_comparison, fig_bands)
-        except OSError:
-            import shutil
-            shutil.copyfile(fig_comparison, fig_bands)
-        results["figures"].append("bands.png")
     if level == "debug" and eff_data is not None:
         for mode in ("static", "effective", "side_by_side", "zoom"):
             fn = os.path.join(outdir, f"bands_{mode}.png")
             render(static_data, eff_data, path=fn, pc=pc, mode=mode,
-                   e_ref=e_ref)
+                   e_ref=e_ref, n_occ=occ)
             results["figures"].append(f"bands_{mode}.png")
 
     # ---- data for independent replot ------------------------------------
@@ -518,67 +754,102 @@ def run_v040(cfg, outdir, *, progress_stream=None):
             np.savez_compressed(os.path.join(outdir, "bands_data.npz"),
                                 **payload)
         gap_rows = []
-        if occ is not None and 0 < occ <= e_static.shape[1]:
-            gm_s = _gap_metrics(e_static, occ, kpts, "static")
-            gm_e = (_gap_metrics(e_eff, occ, kpts, "effective")
+        if occ is not None and 0 < occ < e_static.shape[1]:
+            gm_s = _gap_metrics(e_static, occ, kpts, "high-symmetry k path")
+            gm_e = (_gap_metrics(e_eff, occ, kpts, "high-symmetry k path")
                     if e_eff is not None else None)
-            gap_rows = [
-                dict(kind="static",
-                     min_direct_gap_ev=gm_s.get("direct_gap_ev"),
-                     indirect_gap_ev=gm_s.get("indirect_gap_ev"),
-                     min_gap_k_frac=gm_s.get("direct_gap_k"),
-                     vbm_k_frac=gm_s.get("vbm_k"),
-                     cbm_k_frac=gm_s.get("cbm_k")),
-            ]
+            mesh = f"kpath:nk_seg={params['nk_seg']}"
+            scope = "high-symmetry k path only (not a global BZ gap)"
+            common = dict(hw_ev=(drive.hw if drive else None),
+                          kA_inv_ang=(drive.q0 if drive else None),
+                          gamma=(drive.gamma if drive else None),
+                          E0_v_nm=(drive.e_peak if drive else None),
+                          sign=(drive.sign if drive else None),
+                          polarization=(drive.polarization if drive else None),
+                          ellipticity=(drive.ratio if drive else None),
+                          phi_rad=(drive.phi if drive else None))
+            gap_rows.append(_gap_row(
+                "path_static", scope, mesh, gm_s, occ, common))
             if gm_e is not None:
-                gap_rows.append(dict(
-                    kind="effective",
-                    min_direct_gap_ev=gm_e.get("direct_gap_ev"),
-                    indirect_gap_ev=gm_e.get("indirect_gap_ev"),
-                    min_gap_k_frac=gm_e.get("direct_gap_k"),
-                    vbm_k_frac=gm_e.get("vbm_k"),
-                    cbm_k_frac=gm_e.get("cbm_k")))
+                gap_rows.append(_gap_row(
+                    "path_effective", scope, mesh, gm_e, occ, common))
         _gap_report_csv(os.path.join(outdir, "gap_report.csv"), gap_rows)
-        results["output_files"].extend(["bands.png", "gap_report.csv"])
+        results["output_files"].append("gap_report.csv")
         results["gaps"] = gap_rows
+        results["gap_scope_note"] = (
+            "path gaps are sampled on the high-symmetry k path only and are "
+            "not global Brillouin-zone gaps; direct-gap closure is not "
+            "evidence of a topological phase transition")
 
     # ---- effective HR export --------------------------------------------
+    eff_arrays = None
+    if drive is not None and params["mode"] != "fast":
+        try:
+            eff_arrays = _effective_hr_arrays(model, drive, params)
+        except Exception:                                  # noqa: BLE001
+            eff_arrays = None
     if "export_dressed" in calcs:
         prog.start("effective_hr_export", "wannier90_hr.dat + read-back")
         val = _effective_hr_export(cfg, model, drive, params, outdir,
-                                   debug=(level == "debug"))
+                                   debug=(level == "debug"),
+                                   arrays=eff_arrays)
         results["export_validation"] = val
         results["output_files"].append("wannier90_hr.dat")
         if val["status"] != "PASS":
             results["status"] = "FAIL"
         prog.update(detail=f"readback={val['status']}")
 
-    # ---- physics validity (honest status) --------------------------------
+    # ---- physics validity (measured quantities only) --------------------
     if drive is not None:
         prog.start("physics_validity", "independent from format validation")
-        th = ValidityThresholds.from_dict(cfg.get("validity"))
+        kgrid_diff = None
+        kgrid_details = None
+        if eff_arrays is not None and occ is not None:
+            try:
+                kgrid_diff, kgrid_details = _kgrid_gap_diff(
+                    model, drive, params, kpts, occ, cfg=cfg,
+                    eff_arrays=eff_arrays,
+                    uniform=(params["mode"] == "rigorous"))
+            except Exception as exc:                       # noqa: BLE001
+                kgrid_details = dict(error=str(exc))
         try:
-            rep = build_validity_report(
-                model=model, drive=drive,
-                kpoints=list(kpts[::max(1, len(kpts) // 12)]),
-                n_occ=occ, pmax=params["pmax"],
-                bessel=dict(truncation_residual=0.0,
-                            truncation_residual_actual=0.0),
-                pmax_eigen_diff_ev=0.0, kgrid_gap_diff_ev=0.0,
-                wannier_diff_ev=0.0, thresholds=th)
+            from ..core.input_validation import inspect_wannier_input
+            in_audit = inspect_wannier_input(cfg, model)
+            w_notes = [f"{i.get('code')}: {i.get('message')}"
+                       for i in in_audit.get("issues", [])
+                       if i.get("severity") in ("warn", "warning")]
+        except Exception:                                  # noqa: BLE001
+            w_notes = []
+        try:
+            vres = evaluate_validity(
+                model=model, drive=drive, kpoints=kpts, n_occ=occ,
+                params=params, cfg=cfg, mode=params["mode"],
+                export_validation=results.get("export_validation"),
+                kgrid_gap_diff_ev=kgrid_diff, kgrid_details=kgrid_details,
+                wannier_notes=w_notes)
+            rep = vres["report"]
             pstat = rep["physics_status"]
-        except Exception as exc:                          # noqa: BLE001
+            diag = vres["diagnostics"]
+            results["validity_diagnostics"] = diag
+            results["exact_solvers"] = diag.get("exact_solvers") or dict(
+                do_quasi=False, do_exact=False,
+                quasi_status="NOT_REQUESTED", exact_status="NOT_REQUESTED",
+                n_kpoints=0)
+        except DiagnosticsError as exc:
             pstat = "NOT_VALIDATED"
-            rep = dict(error=str(exc))
-        if params["mode"] == "fast":
-            pstat = "NOT_VALIDATED"
-            rep = dict(status="NOT_VALIDATED",
-                       reason="fast mode is a preliminary screen only")
+            rep = dict(schema="floquet_soc.physics_validity/1",
+                       physics_status=pstat, physics_valid=False,
+                       description=f"requested exact solver failed: {exc}",
+                       components={}, not_evaluated=[], error=str(exc))
+            results["validity_diagnostics"] = dict(error=str(exc))
+            results["status"] = "FAIL"
         results["physics_validity"] = dict(status=pstat, report=rep)
         if level == "debug":
             _dump_json(os.path.join(outdir, "physics_validity.json"), rep)
             _dump_json(os.path.join(outdir, "convergence.json"),
-                       dict(params=params, truncation=rep))
+                       dict(params=params,
+                            diagnostics=results.get("validity_diagnostics"),
+                            truncation=rep))
         prog.update(detail=f"physics={pstat}")
 
     _dump_json(os.path.join(outdir, "result.json"), results)
@@ -596,22 +867,154 @@ def _grid_from_nk(nk):
                      for i in range(n1)], float)
 
 
-def _point_cache_key(model_fp, params, drive_params, kmesh):
-    payload = dict(model_fingerprint=model_fp,
-                   algorithm_version=ALGORITHM_VERSION,
-                   solver=params, drive=drive_params, kmesh=list(kmesh))
-    raw = json.dumps(payload, sort_keys=True, default=str).encode()
+def _canonical_scan_payload(model_fp, cfg, params, drive_dict, kmesh, occ,
+                            purpose="coarse"):
+    """Complete canonical fingerprint input for one scan point.
+
+    Includes model content, algorithm version, occupied bands, all normalized
+    drive parameters (hw, kA/gamma, a_ref, polarization, sign, ellipticity,
+    phase, e1/e2, incidence), solver settings, validity thresholds, exact
+    solver flags and coarse/refined mesh + candidate criteria.
+    """
+    th = ValidityThresholds.from_dict(cfg.get("validity")).to_dict()
+    fs = dict(cfg.get("field_scan") or {})
+    drv = {k: v for k, v in drive_dict.items()
+           if not k.startswith("_")}
+    for key in ("hw", "q0", "gamma", "a_ref", "polarization", "sign",
+                "ratio", "phi", "e1", "e2", "incidence", "e_peak"):
+        val = drv.get(key)
+        if isinstance(val, np.ndarray):
+            drv[key] = [float(x) for x in val.tolist()]
+        elif isinstance(val, (np.floating, np.integer)):
+            drv[key] = float(val)
+    return dict(
+        cache_schema=CACHE_SCHEMA,
+        model_fingerprint=model_fp,
+        algorithm_version=ALGORITHM_VERSION,
+        num_occupied_bands=occ,
+        drive=drv,
+        solver=params,
+        validity_thresholds=th,
+        scan_mode=str(fs.get("scan_mode") or "fixed_kA").lower(),
+        kmesh=[int(x) for x in kmesh],
+        refine_nk=(None if fs.get("refine_nk") is None
+                   else [int(x) for x in fs["refine_nk"]]),
+        candidate_gap_ev=(None if fs.get("candidate_gap_ev") is None
+                          else float(fs["candidate_gap_ev"])),
+        purpose=purpose,
+    )
+
+
+def _point_cache_key(payload):
+    raw = json.dumps(_to_jsonable(payload), sort_keys=True,
+                     ensure_ascii=False).encode()
     return hashlib.sha256(raw).hexdigest()[:20]
 
 
-def _scan_point(model, cfg, params, hw, kA, sign, kmesh, occ, e_ref):
-    """Compute gap metrics on a uniform k mesh for one drive setting."""
+def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
+                     e0_v_nm=None, ellipticity=None, phi=None):
+    """Build one complete, normalized drive config from all active options."""
+    d = dict(cfg.get("drive") or {})
+    d.pop("gamma", None)
+    d.pop("e0_v_nm", None)
+    d["hw"] = float(hw)
+    d["polarization"] = str(polarization)
+    d["sign"] = int(sign)
+    if ellipticity is not None:
+        d["ellipticity"] = float(ellipticity)
+        d.pop("ratio", None)
+    if phi is not None:
+        d["phi"] = float(phi)
+    if e0_v_nm is not None:
+        # E0 [V/nm] = 10 * hw [eV] * kA [1/Ang] (single-axis peak field)
+        d["amplitude"] = float(e0_v_nm) / (10.0 * float(hw))
+    elif amplitude is not None:
+        d["amplitude"] = float(amplitude)
+    drv = Drive.from_config(d, a_ref=model.a_ref)
+    out = drv.as_dict()
+    out["e0_v_nm"] = float(drv.e_peak)
+    out["a_ref"] = float(drv.a_ref)
+    # Explicit canonical inputs so Drive.from_config reproduces this drive
+    # exactly (as_dict() reports A0/q0/ratio but from_config reads
+    # amplitude/ellipticity).
+    out["amplitude"] = float(drv.q0)
+    out["ellipticity"] = float(drv.ratio)
+    return out
+
+
+def _scan_combinations(cfg, model):
+    """Full Cartesian product of all requested scan parameters."""
+    fs = dict(cfg.get("field_scan") or {})
+    drv = dict(cfg.get("drive") or {})
+    hws = _as_list(fs.get("scan_hw"), drv.get("hw"), "scan_hw")
+    if hws is None or any(v is None for v in hws):
+        raise V040Error("field_scan requires scan_hw (e.g. "
+                        "'scan_hw = 1.5, 3.0, 5.0')")
+    signs = _as_list(fs.get("scan_sign"), drv.get("sign", 1), "scan_sign")
+    pols = _as_list(fs.get("polarizations"), drv.get("polarization", "circular"),
+                    "scan_polarization")
+    ellip = _as_list(fs.get("scan_ellipticities"), None, "scan_ellipticity")
+    phis = _as_list(fs.get("scan_phis"), None, "scan_phi")
+    if fs.get("scan_kA") and (fs.get("scan_E0") or fs.get("scan_gamma")):
+        raise V040Error("give only one of scan_kA, scan_E0 or scan_gamma")
+    mode = str(fs.get("scan_mode") or "fixed_kA").lower()
+    if mode not in ("fixed_ka", "fixed_e0"):
+        raise V040Error("scan_mode must be fixed_kA or fixed_E0")
+    if mode == "fixed_e0":
+        e0s = _as_list(fs.get("scan_E0"), drv.get("e0_v_nm"),
+                       "scan_E0 / E0")
+        if not e0s:
+            raise V040Error("scan_mode = fixed_E0 needs scan_E0 or E0 in drive")
+    elif fs.get("scan_gamma"):
+        gammas = [float(x) for x in fs["scan_gamma"]]
+        aref = float(drv.get("a_ref", model.a_ref))
+    else:
+        kas = _as_list(fs.get("scan_kA"), drv.get("amplitude"), "scan_kA")
+        if not kas or any(v is None for v in kas):
+            raise V040Error("field_scan needs kA via scan_kA, drive.kA, or "
+                            "scan_E0 with scan_mode = fixed_E0")
+    combos = []
+    for pol in pols:
+        for rat in (ellip or [None]):
+            for phi in (phis or [None]):
+                for sign in signs:
+                    for hw in hws:
+                        if mode == "fixed_e0":
+                            field_cases = [(None, float(e0)) for e0 in e0s]
+                        elif fs.get("scan_gamma"):
+                            field_cases = [(float(g) * aref / float(hw), None)
+                                           for g in gammas]
+                        else:
+                            field_cases = [(float(kA), None) for kA in kas]
+                        for amp, e0 in field_cases:
+                            d = _scan_drive_dict(
+                                cfg, model, hw=hw, polarization=pol,
+                                sign=sign, amplitude=amp, e0_v_nm=e0,
+                                ellipticity=rat, phi=phi)
+                            combos.append((float(hw), float(d["q0"]),
+                                           float(d["e_peak"]), int(sign),
+                                           str(pol), d))
+    return combos, mode
+
+
+def _as_list(value, fallback, name):
+    if value is None:
+        value = fallback
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return list(value)
+    return [value]
+
+
+def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
+    """Compute uniform-mesh gap metrics and honest validity for one drive."""
     t0 = time.perf_counter()
-    drv_cfg = dict(cfg.get("drive") or {})
-    drv_cfg.update(hw=float(hw), amplitude=float(kA), sign=int(sign))
-    drv_cfg.pop("gamma", None)
-    drv_cfg.pop("e0_v_nm", None)
-    drive = Drive.from_config(drv_cfg, a_ref=model.a_ref)
+    drive = Drive.from_config(
+        {k: v for k, v in drive_dict.items()
+         if k in ("hw", "polarization", "sign", "a_ref", "ratio",
+                  "phi", "e1", "e2", "ellipticity", "amplitude", "incidence")},
+        a_ref=float(drive_dict.get("a_ref", model.a_ref)))
     kpts = _grid_from_nk(kmesh)
     e_static = np.asarray(model.static_bands(kpts), float)
     e_eff = np.empty_like(e_static)
@@ -622,77 +1025,71 @@ def _scan_point(model, cfg, params, hw, kA, sign, kmesh, occ, e_ref):
                                   pmax=params["pmax"],
                                   check_validity="warn")
         e_eff[ik] = np.linalg.eigvalsh(0.5 * (H + H.conj().T))
-    gm = _gap_metrics(e_eff, occ, kpts, "effective (k mesh)") if occ else {}
-    trunc = ("CONVERGED" if drive.gamma < 1.5 and params["pmax"] >= 4
-             else "UNCONVERGED")
-    # Physics validity: high-frequency condition on the actual target mesh
-    phys = "NOT_VALIDATED"
-    if occ is not None and 0 < occ <= e_eff.shape[1]:
-        corr = float(np.max(np.abs(e_eff[:, occ] - e_static[:, occ])
-                            + np.abs(e_eff[:, occ - 1]
-                                     - e_static[:, occ - 1])))
-        spacing = float(np.min(e_static[:, occ] - e_static[:, occ - 1]))
-        if spacing > 0 and corr / spacing < 0.1 and hw > 10 * spacing:
-            phys = "VALIDATED_NONRESONANT"
-    return dict(hw_ev=float(hw), kA_inv_ang=float(kA),
-                gamma=float(drive.gamma), E0_v_nm=float(drive.e_peak),
-                sign=int(sign),
-                polarization=str(cfg.get("drive", {}).get(
-                    "polarization", "circular")),
-                min_direct_gap_ev=gm.get("direct_gap_ev"),
-                indirect_gap_ev=gm.get("indirect_gap_ev"),
-                min_gap_k_frac=gm.get("direct_gap_k"),
-                vbm_k_frac=gm.get("vbm_k"), cbm_k_frac=gm.get("cbm_k"),
-                truncation_status=trunc, physics_status=phys,
-                elapsed_s=time.perf_counter() - t0,
-                e_static=e_static, e_eff=e_eff, kpts=kpts)
-
-
-def _scan_combinations(cfg):
+    gm = (_gap_metrics(e_eff, occ, kpts,
+                       "uniform Brillouin-zone mesh (effective)")
+          if occ is not None else {})
+    # Honest validity: reuse v0.3.2 diagnostics; no gamma/pmax heuristic.
     fs = dict(cfg.get("field_scan") or {})
-    hws = fs.get("scan_hw") or [cfg.get("drive", {}).get("hw")]
-    signs = fs.get("scan_sign") or [cfg.get("drive", {}).get("sign", 1)]
-    pols = fs.get("polarizations") or [cfg.get("drive", {}).get(
-        "polarization", "circular")]
-    if hws is None or any(v is None for v in hws):
-        raise V040Error("field_scan requires scan_hw (e.g. "
-                        "'scan_hw = 1.5, 3.0, 5.0')")
-    if fs.get("scan_kA") and fs.get("scan_E0"):
-        raise V040Error("give either scan_kA or scan_E0, not both")
-    mode = str(fs.get("scan_mode") or "fixed_kA").lower()
-    if mode not in ("fixed_ka", "fixed_e0"):
-        raise V040Error("scan_mode must be fixed_kA or fixed_E0")
-    if mode == "fixed_e0" and fs.get("scan_E0") is None and \
-            cfg.get("drive", {}).get("e0_v_nm") is None:
-        raise V040Error("scan_mode = fixed_E0 needs scan_E0 or E0 in drive")
-    base_kA = fs.get("scan_kA") or [cfg.get("drive", {}).get("amplitude")]
-    e0_fixed = (float(fs["scan_E0"][0]) if fs.get("scan_E0")
-                else float(cfg["drive"].get("e0_v_nm", 0.0)))
-    combos = []
-    for pol in pols:
-        for sign in signs:
-            for hw in hws:
-                if mode == "fixed_e0":
-                    vals = [e0_fixed / (10.0 * float(hw))]
-                else:
-                    vals = base_kA if fs.get("scan_kA") else [
-                        cfg["drive"]["amplitude"]]
-                for kA in vals:
-                    if kA is None:
-                        raise V040Error("field_scan needs kA via scan_kA, "
-                                        "or E0 with scan_mode = fixed_E0")
-                    d = dict(cfg.get("drive") or {})
-                    d.update(hw=float(hw), polarization=pol, sign=int(sign))
-                    combos.append((float(hw), float(kA), int(sign),
-                                   dict(polarization=pol,
-                                        sign=int(sign), hw=float(hw),
-                                        amplitude=float(kA),
-                                        a_ref=float(d.get("a_ref", 1.0)))))
-    return combos, mode
+    do_quasi = bool(fs.get("do_quasi", False))
+    do_exact = bool(fs.get("do_exact", False))
+    exact = None
+    if do_quasi or do_exact:
+        exact = compute_exact_solvers(
+            model, drive, kpts, pmax=params["pmax"],
+            n_step=int(params["n_step"]), m_sp=int(params["m_sp"]),
+            do_quasi=do_quasi, do_exact=do_exact,
+            n_harm=int(params["exact_n_harm"]), max_points=2)
+    vres = evaluate_validity(
+        model=model, drive=drive, kpoints=kpts, n_occ=occ,
+        params=params, cfg=cfg, mode=params["mode"],
+        export_validation=None, kgrid_gap_diff_ev=None,
+        wannier_notes=["scan points use a uniform Brillouin-zone mesh; "
+                       "k-grid convergence is evaluated only when "
+                       "refine_nk / rigorous convergence is requested"])
+    rep = vres["report"]
+    comps = rep.get("components") or {}
+    trunc = comps.get("harmonic_truncation", {}).get("status", "NOT_EVALUATED")
+    phys = rep.get("physics_status", "NOT_VALIDATED")
+    row = dict(
+        hw_ev=float(drive.hw), kA_inv_ang=float(drive.q0),
+        gamma=float(drive.gamma), E0_v_nm=float(drive.e_peak),
+        sign=int(drive.sign), polarization=str(drive.polarization),
+        ellipticity=float(drive.ratio), phi_rad=float(drive.phi),
+        min_direct_gap_ev=gm.get("direct_gap_ev"),
+        indirect_gap_ev=gm.get("indirect_gap_ev"),
+        min_gap_k_frac=gm.get("direct_gap_k"),
+        vbm_k_frac=gm.get("vbm_k"), cbm_k_frac=gm.get("cbm_k"),
+        vbm_ev=gm.get("vbm_ev"), cbm_ev=gm.get("cbm_ev"),
+        truncation_status=trunc, physics_status=phys,
+        exact_status=(exact.get("exact_status") if exact else "NOT_REQUESTED"),
+        elapsed_s=time.perf_counter() - t0)
+    if exact:
+        row["exact_solvers"] = exact
+    return row
+
+
+def _load_scan_cache(cache_path):
+    """Load only schema-compatible v0.4.1 checkpoints; ignore legacy caches."""
+    if not os.path.isfile(cache_path):
+        return {}
+    try:
+        with open(cache_path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(doc, dict) or doc.get("schema") != CACHE_SCHEMA:
+        return {}
+    points = doc.get("points")
+    return dict(points) if isinstance(points, dict) else {}
+
+
+def _save_scan_cache(cache_path, points):
+    _dump_json(cache_path, dict(schema=CACHE_SCHEMA, version=1,
+                                n_points=len(points), points=points))
 
 
 def run_field_scan_v040(cfg, model, outdir, prog, results=None):
-    """Resumable parameter scan with explicit checkpoint cache keys."""
+    """Resumable parameter scan with complete canonical parameter keys."""
     os.makedirs(outdir, exist_ok=True)
     fs = dict(cfg.get("field_scan") or {})
     kmesh = fs.get("scan_nk") or [24, 24, 1]
@@ -700,89 +1097,175 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
     candidate_gap = float(fs.get("candidate_gap_ev", 0.02))
     params = _effective_params(cfg, model)
     occ = cfg.get("num_occupied_bands") or cfg.get("num_electrons")
-    combos, mode = _scan_combinations(cfg)
+    combos, mode = _scan_combinations(cfg, model)
     model_fp = _model_fingerprint(model, cfg)
     cache_path = os.path.join(outdir, "field_scan_cache.json")
-    cache = {}
-    if cfg.get("resume") and os.path.isfile(cache_path):
-        with open(cache_path, encoding="utf-8") as fh:
-            cache = json.load(fh)
-    keys = [_point_cache_key(model_fp, params, d, kmesh)
-            for _, _, _, d in combos]
-    valid_cache = {k: v for k, v in cache.items()
-                   if any(k == key for key in keys)}
+    cache = _load_scan_cache(cache_path) if cfg.get("resume") else {}
+    coarse_keys = []
+    for _, _, _, _, _, d in combos:
+        payload = _canonical_scan_payload(model_fp, cfg, params, d, kmesh,
+                                          occ, purpose="coarse")
+        coarse_keys.append(_point_cache_key(payload))
     prog.total = len(combos)
     prog.start("field_scan", f"{len(combos)} points, mesh={kmesh}, "
                              f"mode={params['mode']}, scan_mode={mode}")
     rows = []
-    for idx, (hw, kA, sign, drv_params) in enumerate(combos):
-        key = keys[idx]
-        if key in valid_cache:
-            row = dict(valid_cache[key])
-            row["cache_key"] = key
-            prog.update(cache_hit=True, detail=f"hw={hw}, kA={kA}")
+    cache_hits = 0
+    refine_hits = 0
+    for idx, (hw, kA, e0, sign, pol, d) in enumerate(combos):
+        key = coarse_keys[idx]
+        if key in cache:
+            row = dict(cache[key])
+            cache_hits += 1
+            prog.update(cache_hit=True, detail=f"hw={hw}, kA={kA}, E0={e0}")
         else:
-            pt = _scan_point(model, cfg, params, hw, kA, sign, kmesh, occ, 0.0)
-            row = {k: v for k, v in pt.items()
-                   if not isinstance(v, np.ndarray)}
+            row = _scan_point(model, cfg, params, d, kmesh, occ)
+            row["kind"] = "uniform_mesh_effective"
+            row["scope"] = "uniform Brillouin-zone k mesh (coarse)"
+            row["mesh"] = "x".join(str(int(x)) for x in kmesh)
+            row["num_occupied_bands"] = occ
             row["cache_key"] = key
-            valid_cache[key] = row
-            with open(cache_path, "w", encoding="utf-8") as fh:
-                json.dump(_to_jsonable(valid_cache), fh, indent=2)
-            prog.update(cache_hit=False, detail=f"hw={hw}, kA={kA}, "
-                                                f"sign={sign}")
-            # Candidate refinement on a denser mesh (never re-labels physics).
-            if refine_nk and row.get("min_direct_gap_ev") is not None:
-                if float(row["min_direct_gap_ev"]) <= candidate_gap:
-                    ref = _scan_point(model, cfg, dict(params,
-                                                      nk_seg=int(refine_nk[0])),
-                                      hw, kA, sign, refine_nk, occ, 0.0)
-                    for field in ("min_direct_gap_ev", "indirect_gap_ev",
-                                  "min_gap_k_frac", "vbm_k_frac",
-                                  "cbm_k_frac"):
-                        row["refined_" + field] = ref.get(field)
+            cache[key] = row
+            _save_scan_cache(cache_path, cache)
+            prog.update(cache_hit=False,
+                        detail=f"hw={hw}, kA={kA}, E0={e0}, sign={sign}, pol={pol}")
+        # Candidate refinement on a denser mesh: cached independently.
+        if refine_nk and row.get("min_direct_gap_ev") is not None \
+                and float(row["min_direct_gap_ev"]) <= candidate_gap:
+            r_payload = _canonical_scan_payload(
+                model_fp, cfg, params, d, refine_nk, occ, purpose="refined")
+            r_key = _point_cache_key(r_payload)
+            if r_key in cache:
+                ref = dict(cache[r_key])
+                refine_hits += 1
+            else:
+                ref = _scan_point(model, cfg, params, d, refine_nk, occ)
+                ref["kind"] = "refined_mesh_effective"
+                ref["scope"] = "refined uniform Brillouin-zone k mesh"
+                ref["mesh"] = "x".join(str(int(x)) for x in refine_nk)
+                ref["num_occupied_bands"] = occ
+                ref["cache_key"] = r_key
+                cache[r_key] = ref
+                _save_scan_cache(cache_path, cache)
+            for field in ("min_direct_gap_ev", "indirect_gap_ev",
+                          "min_gap_k_frac", "vbm_k_frac", "cbm_k_frac",
+                          "vbm_ev", "cbm_ev"):
+                row["refined_" + field] = ref.get(field)
+            row["refined_mesh"] = ref["mesh"]
+            row["refined_cache_key"] = r_key
+            row["refined_cache_hit"] = r_key in cache and refine_hits > 0
         rows.append(row)
+
     csv_path = os.path.join(outdir, "gap_report.csv")
-    _gap_report_csv(csv_path, rows)
-    # Only actually computed quantities are plotted (direct/indirect gaps).
+    csv_rows = []
+    for r in rows:
+        csv_rows.append(dict(r))
+        if r.get("refined_min_direct_gap_ev") is not None:
+            ref = dict(r)
+            ref["kind"] = "refined_mesh_effective"
+            ref["scope"] = "refined uniform Brillouin-zone k mesh"
+            ref["mesh"] = r.get("refined_mesh")
+            ref["min_direct_gap_ev"] = r.get("refined_min_direct_gap_ev")
+            ref["indirect_gap_ev"] = r.get("refined_indirect_gap_ev")
+            ref["min_gap_k_frac"] = r.get("refined_min_gap_k_frac")
+            ref["vbm_k_frac"] = r.get("refined_vbm_k_frac")
+            ref["cbm_k_frac"] = r.get("refined_cbm_k_frac")
+            ref["vbm_ev"] = r.get("refined_vbm_ev")
+            ref["cbm_ev"] = r.get("refined_cbm_ev")
+            ref["cache_key"] = r.get("refined_cache_key")
+            csv_rows.append(ref)
+    _gap_report_csv(csv_path, csv_rows)
+
     pc = PlotConfig.from_config(cfg)
-    hws = sorted({r["hw_ev"] for r in rows})
-    kas = sorted({r["kA_inv_ang"] for r in rows})
-    if len(hws) > 1 and len(kas) > 1:
-        Z = np.full((len(hws), len(kas)), np.nan)
-        for r in rows:
-            if r.get("min_direct_gap_ev") is not None:
-                Z[hws.index(r["hw_ev"]), kas.index(r["kA_inv_ang"])] = \
-                    float(r["min_direct_gap_ev"])
-        render(None, None, path=os.path.join(outdir, "gap_map.png"), pc=pc,
-               mode="gap_map", x_curve=hws, y_curve=kas, z_curve=Z)
+    x_field = "E0_v_nm" if mode == "fixed_e0" else "kA_inv_ang"
+    x_label = ("Peak electric field E0 (V/nm)" if mode == "fixed_e0"
+               else f"Field amplitude kA ({'Å$^{-1}$'})")
+    groups = {}
+    for r in rows:
+        gkey = (r.get("hw_ev"), r.get("sign"), r.get("polarization"),
+                r.get("ellipticity"), r.get("phi_rad"))
+        groups.setdefault(gkey, []).append(r)
+    curves = []
+    for gkey, grp in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        grp = sorted(grp, key=lambda r: float(r[x_field]))
+        hw, sign, pol, rat, phi = gkey
+        bits = [f"ħω={hw:g} eV", f"s={sign:+d}", str(pol)]
+        if pol == "elliptical":
+            bits.append(f"r={rat:g}")
+        if pol in ("elliptical", "linear"):
+            bits.append(f"φ={phi:g}")
+        curves.append(([float(r[x_field]) for r in grp],
+                       [float(r.get("min_direct_gap_ev", np.nan))
+                        for r in grp], ", ".join(bits)))
     if len(rows) > 1:
-        groups = {}
-        for r in rows:
-            key = (r.get("hw_ev"), r.get("sign"), r.get("polarization"))
-            groups.setdefault(key, []).append(r)
-        curves = []
-        for key, grp in sorted(groups.items(), key=lambda kv: str(kv[0])):
-            grp = sorted(grp, key=lambda r: float(r["kA_inv_ang"]))
-            label = (f"ħω={key[0]:g} eV, s={key[1]:+d}"
-                     if len(groups) > 1 else None)
-            curves.append((
-                [float(r["kA_inv_ang"]) for r in grp],
-                [float(r.get("min_direct_gap_ev", np.nan)) for r in grp],
-                label))
         render(None, None, path=os.path.join(outdir, "gap_vs_field.png"),
-               pc=pc, mode="gap_vs_field", curves=curves)
-    summary = dict(points=len(rows), cache_hits=sum(
-        1 for i, k in enumerate(keys) if k in valid_cache and
-        (cfg.get("resume") and i < len(cache))),
-        scan_mode=mode, mesh=list(kmesh), refine_nk=refine_nk,
-        candidate_gap_ev=candidate_gap, cache_key_scheme=(
-            "sha256(model_fingerprint + algorithm_version + solver_settings "
-            "+ drive_params + kmesh)"),
-        csv=csv_path, rows=rows)
+               pc=pc, mode="gap_vs_field", curves=curves,
+               xlabel=x_label)
+        pols = sorted({r.get("polarization") for r in rows})
+        if len(pols) > 1:
+            for pol in pols:
+                sub = [c for c, g in zip(curves, groups.keys())
+                       if g[2] == pol]
+                safe = str(pol).lower().replace(" ", "_")
+                render(None, None,
+                       path=os.path.join(outdir,
+                                         f"gap_vs_field_{safe}.png"),
+                       pc=pc, mode="gap_vs_field", curves=sub,
+                       xlabel=x_label)
+    # 2D gap map: one per (sign, polarization, ellipticity, phi) group.
+    hws = sorted({r["hw_ev"] for r in rows})
+    xs = sorted({r[x_field] for r in rows})
+    if len(hws) > 1 and len(xs) > 1:
+        map_groups = {}
+        for r in rows:
+            gk = (r.get("sign"), r.get("polarization"),
+                  r.get("ellipticity"), r.get("phi_rad"))
+            map_groups.setdefault(gk, []).append(r)
+        for gi, (gk, grp) in enumerate(sorted(map_groups.items(),
+                                              key=lambda kv: str(kv[0]))):
+            Z = np.full((len(hws), len(xs)), np.nan)
+            for r in grp:
+                if r.get("min_direct_gap_ev") is not None:
+                    Z[hws.index(r["hw_ev"]),
+                      xs.index(r[x_field])] = float(r["min_direct_gap_ev"])
+            suffix = "" if len(map_groups) == 1 else f"_{gi + 1}"
+            render(None, None, path=os.path.join(outdir,
+                                                 f"gap_map{suffix}.png"),
+                   pc=pc, mode="gap_map", x_curve=hws, y_curve=xs,
+                   z_curve=Z, xlabel=x_label,
+                   ylabel="Photon energy ħω (eV)")
+    summary = dict(
+        points=len(rows), cache_hits=cache_hits,
+        refined_cache_hits=refine_hits,
+        initial_cache_points=(len(cache) - cache_hits) if cfg.get("resume")
+        else 0,
+        scan_mode=mode, x_field=x_field, mesh=list(kmesh),
+        refine_nk=refine_nk, candidate_gap_ev=candidate_gap,
+        cache_schema=CACHE_SCHEMA,
+        cache_key_scheme=("sha256(cache_schema + model_fingerprint + "
+                          "algorithm_version + num_occupied_bands + "
+                          "normalized_drive + solver_settings + "
+                          "validity_thresholds + mesh + purpose)"),
+        exact_solvers=(dict(do_quasi=bool(fs.get("do_quasi")),
+                            do_exact=bool(fs.get("do_exact")),
+                            status=("EXECUTED" if (fs.get("do_quasi")
+                                                  or fs.get("do_exact"))
+                                    else "NOT_REQUESTED"))
+                       if not any("exact_solvers" in r for r in rows) else
+                       dict(status="EXECUTED",
+                            n_points=sum(1 for r in rows
+                                         if "exact_solvers" in r))),
+        csv=csv_path, cache=cache_path, rows=rows)
     if results is not None:
         results["field_scan"] = summary
-        results["output_files"] = ["gap_report.csv", "result.json", "run.log"]
-        if len(hws) > 1 and len(kas) > 1:
+        results["output_files"] = ["gap_report.csv", "field_scan_cache.json",
+                                   "result.json", "run.log"]
+        if len(rows) > 1:
+            results["output_files"].append("gap_vs_field.png")
+        if len(hws) > 1 and len(xs) > 1:
             results["output_files"].append("gap_map.png")
+        results["gap_scope_note"] = (
+            "scan gaps are sampled on uniform Brillouin-zone k meshes; "
+            "direct-gap closure is not evidence of a topological phase "
+            "transition")
     return summary
