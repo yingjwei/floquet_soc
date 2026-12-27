@@ -1,148 +1,234 @@
-# Input reference
+# Input reference (v0.4.0)
 
-A calculation is described either by a free-format keyword file
-(`floquet.in`, used by `floquet-soc run`) or by an equivalent JSON
-configuration file (used by the individual commands such as `floquet-soc
-bands --config cfg.json`).  Both are validated by the same schema
-(`floquet_soc.core.config_schema.ConfigSchema`): unknown keys and
-out-of-range values raise a `ValueError` instead of being silently ignored.
+A calculation is described by one free-format `floquet.in` file in the working
+directory. Run `floquet-soc init` to write a minimal template, or
+`floquet-soc init --full` for a fully annotated English template. JSON
+configuration files and historical subcommands remain available for advanced
+workflows; see `floquet-soc --help`.
 
-## Keyword file (`floquet.in`)
+## Syntax rules
 
-- One `key = value` per line; `#` and `!` start comments; blank lines are
-  ignored.
-- Multiple values (`calc`, `kpath`) are separated by whitespace, `,` or `;`.
-- Optional unit suffixes are accepted on numbers (`eV`, `Ang`, `AA`, `1/Ang`).
-- Paths are relative to `root` (or to the directory of the input file when
-  `root` is omitted or `.`).
+- One `key = value` per line. Keys are case-insensitive (`kA`, `KA`, `ka` are
+  identical). `#` and `!` start comments.
+- A leading hex colour after `=`, such as
+  `plot_effective_color = #C62828`, is preserved as a value; quoting it
+  (`"#C62828"`) also works.
+- Multiple values in `calc` are separated by whitespace, commas or semicolons:
+  `calc = bands; export_dressed` and `calc = bands export_dressed` are both
+  valid. Duplicate keywords are refused with both line numbers.
+- Every numeric keyword has one physical category (`energy`, `inv_length`,
+  `length`, `electric_field`, `dimensionless`, `angle_rad`, `angle_deg`).
+  Bare numbers are accepted with the category's default unit for compatibility;
+  suffixes must belong to that category. For example `hw = 3.0 eV` and
+  `hw = 3000 meV` are valid, while `hw = 2 Ang`, `kA = 50 meV` and
+  `gamma = 1 V/nm` are rejected.
+- Errors report `filename:line: keyword`, the reason and a correct format
+  example.
+- Relative paths resolve against `root` (default `.`), which itself resolves
+  against the directory containing `floquet.in`. Nothing depends on the
+  installation directory.
 
-### Calculation and material
+## Keyword groups
 
-| Keyword | Meaning |
-| --- | --- |
-| `calc` | list of calculations to run: `validate`, `bands`, `export_dressed`, `field_scan`, `mnosp` |
-| `name` | run/material name used for the output directory `runs/<name>/<calc>/` |
-| `kind` | `wannier90` (default) or `analytic` |
-| `root` | base directory for the Wannier90 input files |
-| `win`, `hr`, `chk`, `eig`, `spn`, `centres`, `wsvec`, `wout` | Wannier90 input files inside `root` |
-| `use_ws_distance` | use the Wannier90 `wsvec`-expanded representation (`true`/`false`) |
-| `num_electrons` | number of occupied bands (defines VBM/CBM and gap-edge bands) |
-| `num_wann` | optional override of the Wannier function count (normally read from `win`) |
-| `fermi_ev` | Fermi energy / energy reference in eV |
-| `nk_seg` | number of k-points per path segment (default 20) |
-| `kpath` | path as `LABEL kx ky kz ; LABEL kx ky kz ; ...` in fractional coordinates; `G`/`Gamma` label Γ |
-| `spin_source` | spin operator source; `pauli` for analytic models or a `.spn` file for Wannier models |
-
-Model inputs accepted by `kind = wannier90`: `win` + `hr` (standard),
-`chk` + `hr`, `chk` + `eig` (reconstructs `H(R)` on the DFT mesh), or
-`u_mat` (+ optional `u_dis_mat`) + `eig` (+ `win`).  `hr`, `spn`, `wsvec`,
-`centres` and `chk` are optional depending on the route.
-
-### Analytic validation models (`kind = analytic`)
+### 1. Calculation tasks and execution
 
 | Keyword | Meaning |
 | --- | --- |
-| `model_type` | `rashba`, `rashba_dresselhaus`, `kane_mele` or `two_level` (Kane-Mele parameters `t`, `lambda_so`, `lambda_r`, `a` are set in the JSON `model` block) |
-| `model_alpha`, `model_beta` | Rashba / Dresselhaus coupling constants (eV·Å) |
-| `model_hbar2_over_2m` | quadratic band parameter (eV·Å²) |
-| `model_g` | rotating-field two-level coupling `g` (eV) |
-| `model_q0` | two-level light-matter coupling `q0` (1/Å) |
-| `model_sign` | two-level rotation sense `±1` |
+| `calc` | One or more of `validate`, `bands`, `export_dressed`, `field_scan`, `mnosp` |
+| `calc_mode` | `fast` (screen), `standard` (default) or `rigorous`; `fast` always marks physics `NOT_VALIDATED` |
+| `output_level` | `minimal`, `standard` (default) or `debug` |
+| `overwrite` | `true` to write into an existing non-empty results directory (default `false`) |
+| `resume` | `true` to reuse matching `field_scan` cache checkpoints |
+| `threads` | BLAS/OpenMP thread cap applied at process start |
 
-### Periodic drive
-
-| Keyword | Meaning |
-| --- | --- |
-| `polarization` | `linear`, `circular` or `elliptical` (aliases `circ+`, `sigma+`, `s+`, `circ-`, `sigma-`, `s-`, `lin` are accepted) |
-| `hw` | photon energy `hbar*omega` in eV (must be > 0) |
-| `gamma` | dimensionless amplitude `gamma = e A0 a_ref / hbar` (>= 0) |
-| `sign` | circular handedness `+1` or `-1` (sets `phi = sign * pi/2`) |
-| `ellipticity` | axis ratio `A2/A1`; `0` linear, `1` circular |
-| `phi`, `phi_deg` | explicit phase difference between the two axes (radians / degrees) |
-| `e1`, `e2` | two (three-component) polarization vectors; default `x` and `y` |
-| `a_ref` | reference length `a_ref` (Å); defaults to `|a1|` of the lattice |
-| `kA` | alternative amplitude `e A0 / hbar` in 1/Å |
-| `theta_deg` | alternative ellipticity parametrisation (kept for compatibility) |
-
-Units: `W = hbar*omega` in eV, `q0 = e A0 / hbar` in 1/Å, `gamma = q0 * a_ref`.
-The vector potential is `A(t) = A0 [cos(omega t) e1 + r cos(omega t + phi) e2]`
-with `r = ellipticity`; the peak electric field is
-`E_peak[V/nm] = 10 * hw[eV] * q0[1/Angstrom]`.
-
-### Numerics
+### 2. Wannier files and model
 
 | Keyword | Meaning |
 | --- | --- |
-| `n_step` | number of time slices per period for time evolution (default 150) |
-| `m_sp` | photon-sector (Sambe) truncation for the time-dependent solvers (default 16) |
-| `pmax` | maximum Fourier harmonic `|p|` of `H(t)` (default: derived from `m_sp`) |
+| `name` | Run/material name (default `material`) |
+| `seedname` | Base name for automatic Wannier90 file discovery |
+| `root` | Directory holding the Wannier90 files (default `.`) |
+| `kind` | `wannier90` (auto-set when `seedname` is used) or `analytic` |
+| `win`, `hr`, `chk`, `eig`, `spn`, `centres`, `wsvec`, `wout` | Explicit file overrides; each overrides only its own auto-detected file |
+| `num_wann` | Optional override of the Wannier function count (normally read from `.win`) |
+| `use_ws_distance` | Enable the Wannier90 `wsvec` pair-shift representation (`true`/`false`) |
+| `spin_source` | `pauli` or a `.spn` file source |
 
-### Optional blocks (JSON configuration)
+Automatic discovery from `seedname` recognises `seedname.win`,
+`seedname_hr.dat`, `seedname_centres.xyz`, `seedname_wsvec.dat`, `seedname.chk`,
+`seedname.eig`, `seedname.wout` and `seedname.spn`. Discovery status, including
+detected files and warnings, is printed by `floquet-soc check` and recorded in
+`result.json`.
 
-The JSON configuration accepts the same flat options grouped into blocks
-(`drive`, `files`, `spin`, `numerics`, `model`, `system`, `kmesh`, `soc`,
-`pst`, `scan`, `converge`, `validity`, `field_scan`, `optics`, ...) plus
-command-specific options.  Run a command with `--help` for its options, for
-example:
+- If several distinct Wannier models are present, the code refuses to guess;
+  set `seedname` or explicit file keywords.
+- Missing `wsvec` produces an explicit reliability warning; missing Wannier
+  centres does **not** silently fall back to atomic positions.
+- Model routes accepted for `kind = wannier90` are the same validated routes as
+  in v0.3.2: `.win` + `_hr.dat`, `.chk` + `_hr.dat`, `.chk` + `.eig`, or
+  `u_mat` (+ `u_dis_mat`) + `.eig` (+ `.win`).
+
+Analytic validation models (`kind = analytic`) use `model_type` (`rashba`,
+`rashba_dresselhaus`, `kane_mele`, `two_level`) together with `model_alpha`,
+`model_beta`, `model_hbar2_over_2m`, `model_g`, `model_q0` and `model_sign`.
+
+### 3. System parameters and occupancy
+
+| Keyword | Meaning |
+| --- | --- |
+| `num_occupied` | **Required.** Number of occupied spinor bands in the Wannier model |
+| `fermi_ev` | **Required.** Static Fermi level in eV; the shared energy reference for all plots |
+| `num_electrons` | Legacy alias of `num_occupied` (actual cell electron count for spinor models; no spin-degeneracy factor is applied) |
+| `custom_ef` | Custom reference energy in eV (only with `energy_reference = custom`) |
+| `energy_reference` | `fermi` (default), `vbm`, `absolute` or `custom` |
+
+The static and light-dressed band structures always share one energy reference
+`e_ref`; they are never zeroed independently, so light-induced band-edge shifts
+remain visible. Plotting references never modify the exported effective
+Hamiltonian.
+
+### 4. Light field
+
+| Keyword | Meaning |
+| --- | --- |
+| `polarization` | `linear`, `circular` or `elliptical` (aliases `circ+`, `sigma+`, `s+`, `circ-`, `sigma-`, `s-`, `lin`) |
+| `hw` | Photon energy `hbar*omega` in eV (or meV); must be positive |
+| `kA` | `e A0 / hbar` in 1/Å (single-axis peak) |
+| `gamma` | Dimensionless amplitude `gamma = kA * a_ref` |
+| `E0` | Single-axis peak electric field in V/nm, `E0 = 10 * hw[eV] * kA[1/Å]` |
+| `sign` | Circular handedness `+1` or `-1` (`phi = sign * pi/2`, original convention preserved) |
+| `ellipticity` | Axis ratio `A2/A1` (`0` linear, `1` circular) |
+| `phi`, `phi_deg` | Explicit phase difference in radians / degrees |
+| `theta_deg` | Legacy ellipticity parametrisation (`tan(theta_deg)`) |
+| `e1`, `e2` | Three-component polarization basis vectors (default `1 0 0`, `0 1 0`) |
+| `incidence` | Three-component incidence direction |
+| `a_ref` | Reference length in Å (default `|a1|` of the lattice) |
+
+Specify **one** amplitude keyword (`kA`, `gamma` or `E0`). When two or more are
+given, their consistency is checked and inconsistent values are rejected. The
+relations and the chosen `kA` / `E0` conversion are displayed automatically.
+`E0` is the single-axis peak field, not an RMS or total-ellipse field.
+
+The vector potential is
+`A(t) = A0 [cos(omega t) e1 + r cos(omega t + phi) e2]` with `r = ellipticity`.
+
+### 5. k-path and k mesh
+
+| Keyword | Meaning |
+| --- | --- |
+| `kpath` | `LABEL kx ky kz ; LABEL kx ky kz ; ...` in fractional coordinates; `G` or `Gamma` renders the true Γ symbol |
+| `nk_seg` | Number of k-points per segment (default 20) |
+| `kmesh` | Monkhorst-Pack-like fractional mesh, `n1 n2 n3` (advanced) |
+
+The horizontal axis of every band figure is the cumulative distance in
+**Cartesian reciprocal space** (Å⁻¹): with real-space lattice rows `A` (Å),
+`B = 2*pi*inv(A).T`, `k_cart = k_frac @ B`, and distance is the cumulative norm
+of successive differences. All three components, including `kz`, are retained;
+non-orthogonal and three-dimensional lattices are handled without a planar
+approximation. High-symmetry vertical lines and labels are placed at the actual
+path nodes.
+
+### 6. Numerical solution
+
+| Keyword | Meaning |
+| --- | --- |
+| `n_step` | Time slices per period (default 150; `fast`: 60, `rigorous`: 300) |
+| `m_sp` | Photon-sector / harmonic truncation (default 8; `fast`: 4, `rigorous`: 16) |
+| `pmax` | Maximum Fourier harmonic `|p|` (default 4; `fast`: 2, `rigorous`: 8) |
+| `do_quasi` | Compute folded quasienergy diagnostic (`true`/`false`, default `false`) |
+| `do_exact` | Compute Sambe / time-evolution cross-check (`true`/`false`, default `false`) |
+| `jobs` | Number of parallel jobs where supported |
+
+`calc_mode` selects the defaults above while explicit `n_step`, `m_sp`, `pmax`
+and `nk_seg` values in `floquet.in` take precedence. All solver settings, the
+actual method and the k mesh are recorded in `result.json` and `run.log`.
+
+### 7. Plotting (PNG only)
+
+| Keyword | Meaning |
+| --- | --- |
+| `plot_mode` | `static`, `effective`, `overlay` (default), `side_by_side`, `zoom`, `field_compare`, `gap_vs_field`, `gap_map` |
+| `plot_emin`, `plot_emax` | Energy window in eV (or meV) |
+| `plot_width`, `plot_height` | Figure size in inches (default 3.5 × 3.5) |
+| `plot_fontsize`, `plot_ticksize`, `plot_symsize`, `plot_legend_size` | Text sizes in points (14, 12, 13, 11) |
+| `plot_linewidth`, `plot_framewidth` | Band and frame linewidths (1.1, 1.2) |
+| `plot_static_color`, `plot_effective_color` | Colours (`black`, `#C62828` by default) |
+| `plot_dpi` | PNG resolution (default 600) |
+| `plot_legend`, `plot_title` | Legend and verbose title switches (default `true`, `false`) |
+| `band_window` | Legacy energy window `emin emax` in eV |
+
+Publication defaults: Times New Roman with Liberation/DejaVu Serif fallback on
+Linux, white background, black axes, inward ticks on all four sides, no grid,
+light-grey high-symmetry guide lines, grey dashed Fermi line, PNG only.
+
+Independent replotting does not recompute any Hamiltonian:
 
 ```bash
-floquet-soc bands --help
-floquet-soc export_dressed --help
-floquet-soc field_scan --help
+floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode side_by_side \
+    --width 4.0 --height 3.6 --effective-color "#C62828" --outdir replot/
 ```
 
-### Examples
+### 8. Field scan (`calc = field_scan`)
 
-Rotating-field two-level model (`tests/cases/two_level/floquet.in`):
+| Keyword | Meaning |
+| --- | --- |
+| `scan_hw` | Photon energies: list `1.5, 3.0, 5.0` or range `1.0:5.0:0.5` (eV) |
+| `scan_kA` | Field amplitudes: list or range in 1/Å (e.g. `0.00:0.10:0.02`) |
+| `scan_gamma`, `scan_E0`, `scan_sign`, `scan_polarization` | Optional additional axes (dimensionless / V/nm / ±1 / names) |
+| `scan_mode` | `fixed_kA` (default) or `fixed_E0` |
+| `scan_nk` | Scan k mesh `n1 n2 n3` (default `24 24 1`) |
+| `refine_nk` | Denser k mesh used for small-gap candidates |
+| `candidate_gap` | Direct-gap threshold (eV) triggering `refine_nk` |
+| `resume` | Reuse `field_scan_cache.json` entries whose cache key matches |
+
+The cache key is a SHA-256 digest of the model fingerprint,
+`ALGORITHM_VERSION`, solver settings, drive parameters and k mesh, so stale
+checkpoints cannot be reused after any relevant change. Each scan row reports
+photon energy, amplitude, `E0`, handedness, minimum direct gap and its k
+position, indirect gap, VBM/CBM, truncation/convergence status, physics
+validity, elapsed time and cache status. Only actual computed quantities are
+plotted; no topological invariant is inferred.
+
+## Complete minimal example
 
 ```ini
-calc          = validate
-name          = two_level
-kind          = analytic
-model_type    = two_level
-model_g       = 0.1
-model_q0      = 1.0
-polarization  = circular
-hw            = 2.0
-gamma         = 1.0
-a_ref         = 1.0
-sign          = 1
-n_step        = 400
-m_sp          = 16
-pmax          = 8
+calc = bands export_dressed
+name = material
+seedname = wannier90
+root = .
+num_occupied = REQUIRED
+fermi_ev = REQUIRED
+polarization = circular
+hw = 3.0 eV
+kA = 0.05 1/Ang
+sign = 1
+kpath = G 0 0 0 ; X 0.5 0 0 ; S 0.5 0.5 0 ; Y 0 0.5 0 ; G 0 0 0
+nk_seg = 40
+plot_emin = -1.0 eV
+plot_emax = 1.0 eV
+output_level = standard
 ```
 
-Graphene under circularly polarized light (`tests/cases/graphene/floquet.in`):
+Replace both `REQUIRED` values; `floquet-soc check` reports them explicitly if
+left unset.
+
+## Field-scan example
 
 ```ini
-calc          = validate bands export_dressed
-name          = graphene
-kind          = wannier90
-root          = .
-win           = wannier90.win
-hr            = wannier90_hr.dat
-centres       = wannier90_centres.xyz
-num_electrons = 1
-fermi_ev      = 0.0
-kpath         = G 0.0 0.0 0.0 ; K 0.3333333333 -0.3333333333 0.0 ; M 0.5 0.0 0.0 ; G 0.0 0.0 0.0
-nk_seg        = 20
-polarization  = circular
-hw            = 20.0
-gamma         = 0.1
-sign          = 1
-n_step        = 300
-m_sp          = 8
-pmax          = 4
+calc = field_scan
+name = material
+seedname = wannier90
+num_occupied = REQUIRED
+fermi_ev = REQUIRED
+polarization = circular
+hw = 3.0 eV
+kA = 0.05 1/Ang
+sign = 1
+scan_hw = 1.5, 3.0, 5.0
+scan_kA = 0.00:0.10:0.02
+scan_sign = -1, 1
+scan_nk = 24 24 1
+refine_nk = 48 48 1
+candidate_gap = 0.02 eV
+resume = true
 ```
-
-## Wannier90 input conventions
-
-- `H(k) = sum_R H(R) / ndegen(R) * exp(2 pi i k . R)` with `k` in fractional
-  coordinates of the reciprocal lattice.
-- `ndegen(R)` in `_hr.dat` is applied once; with `use_ws_distance = true` the
-  degenerate star is expanded over `wsvec` shifts.
-- Wannier centres are read from `wannier90_centres.xyz` (or a centres block in
-  `win`); if absent, orbital positions are inferred from the `begin
-  projections` block.
-- SOC is recognised from `spinors = .true.` in `win`; spin operators are Pauli
-  matrices for analytic models or rotated band-basis matrices from `.spn`.

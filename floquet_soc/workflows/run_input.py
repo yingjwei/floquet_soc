@@ -135,48 +135,94 @@ def run_calc_bands(cfg, model, outdir):
         rep.add("drive", PASS,
                 f"effective bands with hw={drive.hw}, gamma={drive.gamma}, "
                 f"n_harm={n_harm}, n_step={n_step}")
+    from ..core.geometry import kpath_distance, sym_node_indices
+    from ..core.band_data import BandData
+    from ..core.plot_config import PlotConfig
+    from ..band_plot import render
+
     lat = getattr(model, "lattice", None)
     lat = np.eye(3) if lat is None else np.asarray(lat, float)
-    dk = np.diff(kpts, axis=0)
-    dx = np.linalg.norm(dk @ np.linalg.inv(lat).T, axis=1)
-    x = np.concatenate([[0.0], np.cumsum(dx)])
+    x = kpath_distance(kpts, lat)
+    node_indices = sym_node_indices(len(kpts), labels,
+                                    nk_seg=cfg.get("nk_seg"))
 
-    def _write(fn, arr, note):
+    energy_reference = str(cfg.get("energy_reference") or "absolute")
+    if energy_reference == "fermi":
+        e_ref = (float(cfg["fermi_ev"])
+                 if cfg.get("fermi_ev") is not None
+                 else float(energies[:, 0].max()))
+    elif energy_reference == "vbm":
+        e_ref = float(energies[:, 0].max())
+    elif energy_reference == "custom":
+        e_ref = float(cfg["custom_ef"]) if cfg.get("custom_ef") is not None \
+            else float(energies[:, 0].max())
+    else:
+        e_ref = 0.0
+    pc = PlotConfig.from_config(cfg)
+    if cfg.get("band_window") is not None and pc.window is None:
+        pc = pc.replaced(emin=cfg["band_window"][0],
+                         emax=cfg["band_window"][1])
+
+    def _band_data(arr, note):
+        return BandData(
+            x=x, energies=np.asarray(arr, float), kpts=kpts,
+            labels=list(labels or []), node_indices=node_indices,
+            lattice=lat, energy_reference=energy_reference, e_ref=e_ref,
+            name=name, note=note,
+            metadata=dict(kpath_source=kpath_source,
+                          num_wann=int(arr.shape[1]), nk=len(kpts)))
+
+    def _write(fn, data):
         with open(os.path.join(outdir, fn), "w", encoding="utf-8") as f:
-            f.write(f"# bands ({note}): x kx ky kz E1..En (eV)\n")
+            f.write("# format: floquet_soc-band-v0.4-dat\n")
+            f.write(f"# bands ({data.note}): x kx ky kz E1..En (eV)\n")
             f.write(f"# kpath_source: {kpath_source}\n")
+            f.write("# energy_unit: eV\n")
+            f.write(f"# energy_reference: {data.energy_reference}\n")
+            f.write(f"# e_ref_ev: {data.e_ref:.12e}\n")
+            f.write(f"# labels: {' '.join(data.labels)}\n")
+            f.write("# node_indices: "
+                    + " ".join(str(i) for i in data.node_indices) + "\n")
+            f.write("# lattice_rows_angstrom: " + json.dumps(lat.tolist()) + "\n")
             for i, k in enumerate(kpts):
-                vals = " ".join(f"{v:.12e}" for v in arr[i])
+                vals = " ".join(f"{v:.12e}" for v in data.energies[i])
                 f.write(f"{x[i]:.12e} {k[0]:.10f} {k[1]:.10f} {k[2]:.10f} "
                         f"{vals}\n")
 
-    _write("bands_static.dat", energies, "static")
-    if eff is not None:
-        _write("bands_effective.dat", eff, "first-order van Vleck")
+    static_data = _band_data(energies, "static")
+    eff_data = _band_data(eff, "first-order van Vleck") if eff is not None \
+        else None
+    _write("bands_static.dat", static_data)
+    static_data.save_npz(os.path.join(outdir, "bands_static.band.npz"))
+    if eff_data is not None:
+        _write("bands_effective.dat", eff_data)
+        eff_data.save_npz(os.path.join(outdir, "bands_effective.band.npz"))
     try:
-        from .. import plotting as P
-        curves = [("bands_static.png", energies, "static")]
-        if eff is not None:
-            curves.append(("bands_effective.png", eff,
-                           "light-dressed (first-order van Vleck)"))
-        for fn, arr, note in curves:
-            T = P.tokens("band")
-            with P.apply("band"):
-                fig, ax = P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
-                for b in range(arr.shape[1]):
-                    ax.plot(x, arr[:, b], color="k", lw=1.2)
-                ax.set_xlim(x[0], x[-1])
-                ax.set_xlabel("k-path")
-                ax.set_ylabel("Energy (eV)")
-                ax.set_title(f"{name}: {note}",
-                             fontsize=T["label_fs"] * 0.9)
-                P.save_png(fig, os.path.join(outdir, fn), dpi=T["dpi"])
-        rep.add("plots", PASS, "PNG bands written")
+        render(static_data, None, path=os.path.join(outdir, "bands_static.png"),
+               pc=pc, mode="static", e_ref=e_ref)
+        render(static_data, eff_data,
+               path=os.path.join(outdir, "bands_comparison.png"),
+               pc=pc, mode="overlay", e_ref=e_ref)
+        render(static_data, eff_data, path=os.path.join(outdir, "bands.png"),
+               pc=pc, mode=(pc.mode if pc.mode in ("overlay", "side_by_side",
+                                                   "zoom") else "overlay"),
+               e_ref=e_ref)
+        if eff_data is not None:
+            render(static_data, eff_data,
+                   path=os.path.join(outdir, "bands_effective.png"),
+                   pc=pc, mode="effective", e_ref=e_ref)
+        rep.add("plots", PASS,
+                f"PNG bands written via shared BandData/PlotConfig "
+                f"({static_data.n_bands} bands, {energy_reference} reference)")
     except Exception as exc:                              # noqa: BLE001
         rep.add("plots", WARN, f"plotting failed: {exc}")
     _write_npz(outdir, "bands.npz", dict(kpts=kpts, x=x,
                                          energies_static=energies,
-                                         energies_effective=eff))
+                                         energies_effective=eff,
+                                         labels=np.array(labels or []),
+                                         node_indices=np.array(node_indices),
+                                         e_ref_ev=e_ref,
+                                         energy_reference=energy_reference))
     rep.add("bands_written", PASS,
             f"{len(kpts)} k points, {energies.shape[1]} bands, "
             f"kpath={kpath_source}, labels={labels}")

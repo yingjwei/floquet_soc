@@ -50,14 +50,15 @@ BASE_RC = {
     "savefig.facecolor": "white",
     "savefig.dpi": 600,
     "figure.dpi": 150,
-    "axes.linewidth": 1.15,
+    "axes.linewidth": 1.2,
     "axes.edgecolor": "black",
+    "axes.grid": False,
     "xtick.direction": "in",
     "ytick.direction": "in",
     "xtick.top": True,
     "ytick.right": True,
-    "xtick.major.width": 1.15,
-    "ytick.major.width": 1.15,
+    "xtick.major.width": 1.2,
+    "ytick.major.width": 1.2,
     "xtick.major.size": 4.5,
     "ytick.major.size": 4.5,
     "xtick.minor.size": 2.5,
@@ -65,19 +66,19 @@ BASE_RC = {
     "xtick.minor.width": 0.9,
     "ytick.minor.width": 0.9,
     "legend.frameon": False,
-    "font.size": 10.0,
-    "axes.labelsize": 11.0,
-    "xtick.labelsize": 10.0,
-    "ytick.labelsize": 10.0,
-    "legend.fontsize": 9.0,
+    "font.size": 12.0,
+    "axes.labelsize": 14.0,
+    "xtick.labelsize": 12.0,
+    "ytick.labelsize": 12.0,
+    "legend.fontsize": 11.0,
 }
 
 #: Per figure-kind rc / token overrides.
 PRESETS = {
     "band": dict(
-        rc=dict(font_size=10.0, axes_lw=1.15, tick_w=1.15, tick_s=4.5,
-                tick_minor=2.5, label_fs=11.0, tick_fs=10.0, legend_fs=9.0),
-        tok=dict(fig_w=4.35, fig_h=3.35, dpi=600),
+        rc=dict(font_size=12.0, axes_lw=1.2, tick_w=1.2, tick_s=4.5,
+                tick_minor=2.5, label_fs=14.0, tick_fs=12.0, legend_fs=11.0),
+        tok=dict(fig_w=3.5, fig_h=3.5, dpi=600),
     ),
     "scan": dict(
         rc=dict(font_size=10.0, axes_lw=1.15, tick_w=1.15, tick_s=4.5,
@@ -125,14 +126,30 @@ def tokens(kind: str = "band", **over) -> dict:
              axes_lw=p["rc"]["axes_lw"], tick_w=p["rc"]["tick_w"],
              tick_s=p["rc"]["tick_s"], tick_minor=p["rc"]["tick_minor"],
              label_fs=p["rc"]["label_fs"], tick_fs=p["rc"]["tick_fs"],
-             legend_fs=p["rc"]["legend_fs"],
+             legend_fs=p["rc"]["legend_fs"], sym_fs=13.0,
              # band / curve defaults
-             band_lw=0.8, band_alpha=0.9, band_color="#1a1a1a",
-             kgrid_color="#8a8a8a", kgrid_ls="--", kgrid_lw=0.6,
-             kgrid_alpha=0.7)
+             band_lw=1.1, band_alpha=1.0, band_color="black",
+             effective_color="#C62828", ef_color="#808080",
+             kgrid_color="#d0d0d0", kgrid_ls="-", kgrid_lw=0.6,
+             kgrid_alpha=1.0)
     t.update(COLORS)
     t.update(over)
     return t
+
+
+#: Translate shorthand preset token names to matplotlib rcParams.
+_RC_ALIAS = {
+    "font_size": ("font.size",),
+    "axes_lw": ("axes.linewidth",),
+    "tick_w": ("xtick.major.width", "ytick.major.width"),
+    "tick_s": ("xtick.major.size", "ytick.major.size"),
+    "tick_minor": ("xtick.minor.size", "ytick.minor.size"),
+    "label_fs": ("axes.labelsize",),
+    "tick_fs": ("xtick.labelsize", "ytick.labelsize"),
+    "legend_fs": ("legend.fontsize",),
+    "savefig_dpi": ("savefig.dpi",),
+    "axes_grid": ("axes.grid",),
+}
 
 
 def build_rc(kind: str = "band", **overrides) -> dict:
@@ -153,7 +170,9 @@ def build_rc(kind: str = "band", **overrides) -> dict:
         "ytick.labelsize": p["rc"]["tick_fs"],
         "legend.fontsize": p["rc"]["legend_fs"],
     })
-    rc.update(overrides)
+    for key, value in overrides.items():
+        for rc_key in _RC_ALIAS.get(key, (key,)):
+            rc[rc_key] = value
     return rc
 
 

@@ -44,8 +44,9 @@ exp(i A(t).d) = sum_p i^p J_p(g) exp(-i p theta) exp(+i p omega t)
 ```
 
 The dimensionless amplitude is `gamma = e A0 a_ref / hbar` (single source of
-truth in `Drive`).  The peak field is `E_peak = 10 hw[eV] q0[1/Angstrom]`
-V/nm with `q0 = gamma / a_ref`.
+truth in `Drive`), with `q0 = kA = e A0 / hbar = gamma / a_ref` in 1/Å.  The
+single-axis peak electric field is `E0 = E_peak = 10 hw[eV] q0[1/Angstrom]`
+V/nm.
 
 ### Truncation guard
 

@@ -43,7 +43,7 @@ from .core.spin_operator import (read_wannier_spn, validate_spin_matrices,
                                  SpinInputError)
 from .drives.peierls import Drive, drive_from_cfg, peierls_hr_components
 from .solvers.evolution import floquet_modes
-from .version import __version__
+from .version import __version__, ALGORITHM_VERSION
 from .cli_plotting import (plot_bands, plot_spin_texture, plot_spectrum,
                            plot_spin_floquet, plot_spin_pairs, plot_soc,
                            plot_rashba_fit, plot_scan, plot_scan_1d,
@@ -1652,6 +1652,22 @@ def cmd_pst(args):
 
 # ------------------------------------------------------------------ scan
 def cmd_scan(args):
+    if not getattr(args, "config", None):
+        from .core.input_file import InputFileError
+        from .workflows.v040 import (load_v040_input, run_v040,
+                                     DEFAULT_OUT as V040_OUT, V040Error)
+        try:
+            cfg = load_v040_input(getattr(args, "input", "floquet.in"),
+                                  resume=bool(getattr(args, "resume", False)))
+            outdir = args.outdir or os.path.join(os.path.dirname(
+                cfg["_input_path"]), V040_OUT)
+            results = run_v040(cfg, outdir)
+            summary = results["field_scan"]
+            print(f"scan: {summary['points']} points -> {summary['csv']}")
+            return 0
+        except (InputFileError, V040Error, WannierInputError, ValueError) as exc:
+            print(f"scan error: {exc}", file=sys.stderr)
+            return 2
     cfg = load_config(args.config)
     model = build_model(cfg)
     name = cfg.get("name", "material")
@@ -1887,13 +1903,24 @@ def cmd_status(args):
 def build_parser():
     p = argparse.ArgumentParser(
         prog="floquet-soc",
-        description="Wannier/Floquet/SOC framework: light-dressed "
-                    "Hamiltonians, bands, spin properties and effective "
-                    "Wannier90 hr export")
+        description=("Floquet-SOC: light-field control of Wannier "
+                     "Hamiltonians. With no arguments, runs ./floquet.in."),
+        epilog=("Recommended: floquet-soc | init | check | run | scan | "
+                "plot | example | --version\n"
+                "Advanced commands (JSON configs, spin textures, optics, "
+                "convergence, benchmarks):\n  "
+                + ", ".join(["validate", "bands", "spin_static",
+                             "spin_texture", "benchmark", "status",
+                             "spectrum", "floquet_bands", "floquet_points",
+                             "spin_floquet", "soc", "pst", "soc_scan",
+                             "soc_decompose", "symmetry", "rashba",
+                             "converge", "export_dressed", "field_scan",
+                             "mnosp", "provenance", "dft-spin-check"])),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version",
-                   version=f"floquet-soc {__version__} "
-                           f"(floquet_soc {__version__})")
-    sub = p.add_subparsers(dest="cmd", required=True)
+                   version=(f"floquet-soc {__version__} "
+                            f"(algorithm {ALGORITHM_VERSION})"))
+    sub = p.add_subparsers(dest="cmd", required=False)
 
     v = sub.add_parser("validate", help="parse inputs and run numerical checks")
     v.add_argument("--config", default=None,
@@ -2177,8 +2204,12 @@ def build_parser():
     rf.add_argument("--outdir", default=None)
     rf.set_defaults(func=cmd_rashba)
 
-    scan = sub.add_parser("scan", help="drive-parameter scan (hw, gamma)")
-    scan.add_argument("--config", required=True)
+    scan = sub.add_parser("scan",
+                          help="parameter scan from floquet.in (or legacy "
+                               "JSON config via --config)")
+    scan.add_argument("--config", default=None)
+    scan.add_argument("input", nargs="?", default="floquet.in",
+                      help="v0.4.0 keyword input file (default: floquet.in)")
     scan.add_argument("--hw", type=float, nargs="+", default=None)
     scan.add_argument("--gamma", type=float, nargs="+", default=None)
     scan.add_argument("--n-step", type=int, default=None)
@@ -2189,6 +2220,8 @@ def build_parser():
     scan.add_argument("--track", action="store_true",
                       help="fix the state set at gamma_min and track it by "
                            "mode overlap (removes window-edge steps)")
+    scan.add_argument("--resume", action="store_true",
+                      help="skip scan points already cached with matching keys")
     scan.add_argument("--outdir", default=None)
     scan.set_defaults(func=cmd_scan)
 
@@ -2206,48 +2239,150 @@ def build_parser():
     run.add_argument("input", nargs="?", default="floquet.in",
                      help="keyword input file (default: floquet.in)")
     run.add_argument("--outdir", default=None,
-                     help="output root (default: $FLOQUET_SOC_OUT or ./outputs)")
+                     help="output directory (default: ./results for v0.4.0, "
+                          "$FLOQUET_SOC_OUT or ./outputs for legacy JSON)")
     run.add_argument("--overwrite", action="store_true",
                      help="allow writing into an existing non-empty output "
                           "directory (default: refuse)")
+    run.add_argument("--calc-mode", choices=["fast", "standard", "rigorous"],
+                     default=None, help="v0.4.0 calculation mode")
+    run.add_argument("--output-level",
+                     choices=["minimal", "standard", "debug"], default=None,
+                     help="v0.4.0 output level")
     run.set_defaults(func=cmd_run)
+
+    chk = sub.add_parser("check",
+                         help="check floquet.in and Wannier files without "
+                              "expensive calculation")
+    chk.add_argument("input", nargs="?", default="floquet.in")
+    chk.add_argument("--outdir", default=None)
+    chk.set_defaults(func=cmd_check)
 
     ini = sub.add_parser("init",
                          help="write a starter floquet.in input template")
     ini.add_argument("--outdir", default=".",
                      help="directory to write floquet.in into (default: .)")
+    ini.add_argument("--full", action="store_true",
+                     help="write the annotated full English template")
     ini.add_argument("--overwrite", action="store_true")
     ini.set_defaults(func=cmd_init)
 
     ex = sub.add_parser(
         "example",
-        help="write a self-contained runnable example (Haldane/QWZ model)")
+        help="generate and run a self-contained public example (QWZ model)")
     ex.add_argument("--outdir", default="floquet_example",
                     help="directory for the example files")
     ex.add_argument("--overwrite", action="store_true")
+    ex.add_argument("--no-run", action="store_true",
+                    help="only write the example, do not run it")
     ex.set_defaults(func=cmd_example)
 
     pl = sub.add_parser("plot",
-                        help="re-render PNG figures from saved band .dat tables")
+                        help="independently re-render PNG figures from saved "
+                             "band data (no Hamiltonian calculation)")
     pl.add_argument("paths", nargs="+",
-                    help="band table .dat file(s) or directories to scan")
+                    help="directory containing results, or .npz/.dat band "
+                         "file(s)")
     pl.add_argument("--outdir", default=None,
                     help="output directory for PNGs (default: next to input)")
+    pl.add_argument("--emin", type=float, default=None,
+                    help="lower energy bound (eV)")
+    pl.add_argument("--emax", type=float, default=None,
+                    help="upper energy bound (eV)")
+    pl.add_argument("--width", type=float, default=None,
+                    help="figure width in inches")
+    pl.add_argument("--height", type=float, default=None,
+                    help="figure height in inches")
+    pl.add_argument("--fontsize", type=float, default=None)
+    pl.add_argument("--ticksize", type=float, default=None)
+    pl.add_argument("--linewidth", type=float, default=None)
+    pl.add_argument("--static-color", default=None)
+    pl.add_argument("--effective-color", default=None)
+    pl.add_argument("--dpi", type=int, default=None)
+    pl.add_argument("--mode", default=None,
+                    choices=["static", "effective", "overlay", "side_by_side",
+                             "zoom", "field_compare"])
+    pl.add_argument("--energy-reference", default=None,
+                    choices=["fermi", "vbm", "absolute", "custom"])
+    pl.add_argument("--ef", type=float, default=None,
+                    help="static Fermi level (eV) for energy_reference=fermi")
+    pl.add_argument("--title", action="store_true")
     pl.set_defaults(func=cmd_plot)
 
     return p
 
 
+def _is_v040_input(path):
+    """True when the flat input file uses v0.4.0 syntax/keywords."""
+    if not path or str(path).lower().endswith(".json"):
+        return False
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            text = fh.read()
+    except OSError:
+        return False
+    v040_keys = ("seedname", "num_occupied", "energy_reference",
+                 "output_level", "calc_mode", "plot_emin", "plot_emax",
+                 "plot_width", "E0", "scan_hw", "scan_kA", "do_quasi",
+                 "do_exact", "resume")
+    for line in text.splitlines():
+        s = line.split("#")[0].split("!")[0].strip()
+        if "=" not in s:
+            continue
+        k = s.split("=", 1)[0].strip().lower()
+        if k in v040_keys or k.startswith("plot_"):
+            return True
+    return False
+
+
+def cmd_check(args):
+    """Validate input and model only (no expensive Floquet calculation)."""
+    from .core.input_file import InputFileError
+    from .workflows.v040 import load_v040_input, check_v040_input, V040Error
+    try:
+        cfg = load_v040_input(args.input)
+        check_v040_input(cfg, verbose=True)
+    except (InputFileError, V040Error, WannierInputError, ValueError) as exc:
+        print(f"check failed: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def cmd_run(args):
-    """Input-file driven calculation: parse, validate, build, dispatch."""
+    """Input-file driven calculation (v0.4.0 by default, legacy compatible)."""
     from .core.input_file import load_input_file, InputFileError
     from .workflows.run_input import run_all, CALC_NAMES
+    from .workflows.v040 import (load_v040_input, run_v040, V040Error,
+                                 DEFAULT_OUT as V040_DEFAULT_OUT)
+    inp = getattr(args, "input", "floquet.in")
+    v040 = (inp == "floquet.in" or _is_v040_input(inp)
+            or getattr(args, "calc_mode", None)
+            or getattr(args, "output_level", None))
+    if v040:
+        try:
+            cfg = load_v040_input(
+                inp, root=None,
+                output_level=getattr(args, "output_level", None),
+                calc_mode=getattr(args, "calc_mode", None),
+                overwrite=bool(getattr(args, "overwrite", False)))
+            outdir = args.outdir or os.path.join(
+                os.path.dirname(cfg["_input_path"]), V040_DEFAULT_OUT)
+            res = run_v040(cfg, outdir)
+        except (InputFileError, V040Error, WannierInputError, ValueError) as exc:
+            print(f"input/model error: {exc}", file=sys.stderr)
+            return 2
+        except (RuntimeError, KeyError) as exc:
+            print(f"calculation error: {exc}", file=sys.stderr)
+            return 1
+        return 0 if res.get("status", "OK") != "FAIL" else 1
+
+    # Legacy JSON / v0.3.2 keyword file (kept for full backwards compatibility)
     try:
-        cfg = load_input_file(args.input)
+        cfg = load_input_file(inp)
     except (InputFileError, ValueError) as exc:
         print(f"input error: {exc}", file=sys.stderr)
         return 2
-    name = cfg.get("name", os.path.basename(args.input))
+    name = cfg.get("name", os.path.basename(inp))
     calcs = cfg.get("calc")
     if not calcs:
         print("input error: no 'calc' keyword (known: "
@@ -2258,7 +2393,7 @@ def cmd_run(args):
         print(f"input error: unknown calc name(s) {', '.join(unknown)}; "
               f"known: {', '.join(CALC_NAMES)}", file=sys.stderr)
         return 2
-    print(f"input : {args.input}")
+    print(f"input : {inp}")
     print(f"calc  : {', '.join(calcs)}")
     try:
         model = build_model(cfg)
@@ -2268,7 +2403,7 @@ def cmd_run(args):
     print(f"model : kind={cfg.get('kind')}, num_wann={getattr(model, 'nw', None)}")
     outroot = args.outdir or DEFAULT_OUT
     try:
-        reports = run_all(cfg, model, outroot, input_path=args.input,
+        reports = run_all(cfg, model, outroot, input_path=inp,
                           overwrite=bool(getattr(args, "overwrite", False)))
     except (ValueError, RuntimeError, KeyError) as exc:
         print(f"calculation error: {exc}", file=sys.stderr)
@@ -2281,18 +2416,21 @@ def cmd_init(args):
     from .examples import write_init_template
     try:
         info = write_init_template(args.outdir,
-                                   overwrite=bool(args.overwrite))
+                                   overwrite=bool(args.overwrite),
+                                   full=bool(getattr(args, "full", False)))
     except FileExistsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"wrote {info['path']}")
-    print("next: edit the paths/parameters, then run")
-    print(f"  floquet-soc run {info['path']}")
+    print("next: set num_occupied and fermi_ev, then run")
+    print("  floquet-soc check")
+    print("  floquet-soc run")
     return 0
 
 
 def cmd_example(args):
     from .examples import write_haldane_example
+    from .workflows.v040 import load_v040_input, run_v040
     try:
         info = write_haldane_example(args.outdir,
                                      overwrite=bool(args.overwrite))
@@ -2302,69 +2440,150 @@ def cmd_example(args):
     print(f"example written to {info['outdir']}")
     print(f"  input : {info['input_file']}")
     print(f"  model : {info['win']} + {info['hr']} (num_wann=2, "
-          f"num_electrons=1)")
-    print("run it with:")
-    print(f"  floquet-soc run {info['input_file']} --outdir "
-          f"{os.path.join(info['outdir'], 'runs')}")
-    return 0
+          f"num_occupied=1)")
+    if getattr(args, "no_run", False):
+        print("run it with: floquet-soc run (inside the example directory)")
+        return 0
+    cwd = os.getcwd()
+    try:
+        os.chdir(info["outdir"])
+        cfg = load_v040_input(info["input_file"])
+        res = run_v040(cfg, os.path.join(info["outdir"], "results"))
+    finally:
+        os.chdir(cwd)
+    print(f"example finished: status={res.get('status')}, "
+          f"results={os.path.join(info['outdir'], 'results')}")
+    return 0 if res.get("status", "OK") != "FAIL" else 1
 
 
 def cmd_plot(args):
-    """Re-render PNG figures from saved band tables (PNG only)."""
-    from . import plotting as P
+    """Independent band replot from saved BandData/NPZ/DAT (no physics)."""
+    from .core.band_data import BandData, BandDataError
+    from .core.plot_config import PlotConfig
+    from .band_plot import render
 
-    files = []
+    overrides = {k: getattr(args, k, None) for k in (
+        "emin", "emax", "width", "height", "fontsize", "ticksize",
+        "linewidth", "dpi")}
+    overrides.update(static_color=getattr(args, "static_color", None),
+                     effective_color=getattr(args, "effective_color", None),
+                     title=bool(getattr(args, "title", False)))
+    pc = PlotConfig.from_config(None, **overrides)
+    mode = getattr(args, "mode", None)
+    if mode is None:
+        mode = "overlay" if (args.emin is not None or args.emax is not None
+                             or pc.mode == "overlay") else pc.mode
+
+    def _pick(files, *stems):
+        for stem in stems:
+            for f in files:
+                if os.path.splitext(os.path.basename(f))[0] == stem:
+                    return f
+        return None
+
+    def _png_files(directory):
+        result = {}
+        for name in sorted(os.listdir(directory)):
+            if name.endswith((".npz", ".dat")) and (
+                    name.startswith("bands") or name.startswith("static")):
+                result[name] = os.path.join(directory, name)
+        return result
+
+    made = []
     for path in args.paths:
+        outdir = args.outdir
         if os.path.isdir(path):
-            for name in sorted(os.listdir(path)):
-                if name.endswith(".dat") and (
-                        name.startswith("bands")
-                        or name.startswith("effective")
-                        or name.startswith("static")):
-                    files.append(os.path.join(path, name))
+            outdir = outdir or path
+            found = _png_files(path)
+            s_name = _pick(list(found.values()),
+                           "bands_static.band", "bands_static",
+                           "static_bands")
+            e_name = _pick(list(found.values()),
+                           "bands_effective.band", "bands_effective")
+            # Prefer the NPZ full-metadata files when available.
+            for cand in ("bands_static.band.npz", "bands_static.npz",
+                         "static_bands.dat", "bands_static.dat"):
+                if cand in found:
+                    s_name = found[cand]
+                    break
+            for cand in ("bands_effective.band.npz", "bands_effective.npz",
+                         "bands_effective.dat"):
+                if cand in found:
+                    e_name = found[cand]
+                    break
+            if s_name is None and e_name is None:
+                print(f"plot: no band data found in {path}", file=sys.stderr)
+                return 1
+            static = BandData.load_any(s_name) if s_name else None
+            eff = BandData.load_any(e_name) if e_name else None
+            e_ref = static.e_ref if static is not None else (
+                eff.e_ref if eff is not None else 0.0)
+            if getattr(args, "ef", None) is not None:
+                e_ref = float(args.ef)
+            energy_reference = (getattr(args, "energy_reference", None)
+                                or (static.energy_reference if static else
+                                    eff.energy_reference))
+            os.makedirs(outdir, exist_ok=True)
+            out = os.path.join(outdir, "bands_comparison.png")
+            try:
+                render(static, eff, path=out, pc=pc, mode=mode,
+                       energy_reference=energy_reference, e_ref=e_ref)
+            except (ValueError, BandDataError) as exc:
+                print(f"plot: {exc}", file=sys.stderr)
+                return 1
+            made.append(out)
+            if mode in ("overlay", "side_by_side"):
+                for m, fn in (("side_by_side", "bands_side_by_side.png"),
+                              ("zoom", "bands_zoom.png")):
+                    if static is not None and eff is not None:
+                        try:
+                            render(static, eff,
+                                   path=os.path.join(outdir, fn), pc=pc,
+                                   mode=m, energy_reference=energy_reference,
+                                   e_ref=e_ref)
+                            made.append(os.path.join(outdir, fn))
+                        except ValueError:
+                            pass
         elif os.path.isfile(path):
-            files.append(path)
+            outdir = outdir or os.path.dirname(os.path.abspath(path))
+            os.makedirs(outdir, exist_ok=True)
+            data = BandData.load_any(path)
+            e_ref = float(args.ef) if getattr(args, "ef", None) is not None \
+                else data.e_ref
+            energy_reference = (getattr(args, "energy_reference", None)
+                                or data.energy_reference)
+            m = mode if mode in ("static", "effective") else (
+                "effective" if "effective" in os.path.basename(path).lower()
+                else "static")
+            out = os.path.join(outdir, os.path.splitext(
+                os.path.basename(path))[0] + ".png")
+            try:
+                render(data, None, path=out, pc=pc, mode=m,
+                       energy_reference=energy_reference, e_ref=e_ref)
+            except (ValueError, BandDataError) as exc:
+                print(f"plot: {exc}", file=sys.stderr)
+                return 1
+            made.append(out)
         else:
             print(f"plot: not found: {path}", file=sys.stderr)
             return 1
-    if not files:
-        print("plot: no band .dat file found", file=sys.stderr)
-        return 1
-    made = []
-    for fn in files:
-        try:
-            arr = np.loadtxt(fn, comments="#")
-        except Exception as exc:                          # noqa: BLE001
-            print(f"plot: cannot read {fn}: {exc}", file=sys.stderr)
-            return 1
-        if arr.ndim != 2 or arr.shape[1] < 6:
-            print(f"plot: {fn} is not a band table (need >= 6 columns)",
-                  file=sys.stderr)
-            return 1
-        x = arr[:, 0]
-        e = arr[:, 4:]
-        T = P.tokens("band")
-        outdir = args.outdir or os.path.dirname(os.path.abspath(fn))
-        os.makedirs(outdir, exist_ok=True)
-        out = os.path.join(outdir, os.path.splitext(
-            os.path.basename(fn))[0] + ".png")
-        with P.apply("band"):
-            fig, ax = P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
-            for b in range(e.shape[1]):
-                ax.plot(x, e[:, b], color="k", lw=1.2)
-            ax.set_xlim(x[0], x[-1])
-            ax.set_xlabel("k-path")
-            ax.set_ylabel("Energy (eV)")
-            ax.set_title(os.path.basename(fn), fontsize=T["label_fs"] * 0.9)
-            P.save_png(fig, out, dpi=T["dpi"])
-        made.append(out)
     for m in made:
         print(f"figure: {m}")
     return 0
 
 
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    # Bare `floquet-soc` or `floquet-soc floquet.in`: run ./floquet.in
+    if not raw or (len(raw) == 1 and not raw[0].startswith("-")
+                   and raw[0].endswith(".in")):
+        parser = build_parser()
+        args = parser.parse_args(["run"] + raw)
+        return args.func(args)
+    args = build_parser().parse_args(raw)
+    if not getattr(args, "func", None):
+        build_parser().print_help()
+        return 0
     return args.func(args)
 
 

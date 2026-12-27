@@ -68,43 +68,40 @@ def add_colorbar(fig, mappable, ax, label="", label_fontsize=None,
 
 
 def kpath_distance(kpts, lattice=None):
-    """Cumulative Cartesian k-distance in 1/Angstrom from fractional k-points.
+    """Cumulative Cartesian k-distance in Å⁻¹ (single implementation).
 
-    ``lattice`` rows are the real-space lattice vectors (Angstrom).  If it is
-    None (analytic models without a lattice), a unit index axis is returned so
-    the plot still works.
+    Delegates to :func:`floquet_soc.core.geometry.kpath_distance`, which uses
+    the full 3D reciprocal metric ``B = 2*pi*inv(A).T`` and keeps kz.
     """
-    kpts = np.atleast_2d(np.asarray(kpts, float))
-    if lattice is None:
-        return np.arange(len(kpts), dtype=float)
-    A = np.asarray(lattice, float)
-    B = 2.0 * np.pi * np.linalg.inv(A).T          # rows b1,b2,b3
-    kcart = kpts @ B
-    d = np.linalg.norm(np.diff(kcart[:, :2], axis=0), axis=1)
-    return np.concatenate([[0.0], np.cumsum(d)])
+    from .core.geometry import kpath_distance as _kpath_distance
+    return _kpath_distance(kpts, lattice)
 
 
-def sym_positions(kd, labels):
-    """Positions of the high-symmetry labels along the (uniformly segmented) path."""
+def sym_positions(kd, labels, node_indices=None):
+    """Positions of high-symmetry labels from actual path nodes."""
+    from .core.geometry import sym_positions_from_nodes
+    if node_indices is not None:
+        return sym_positions_from_nodes(kd, node_indices)
     n = len(kd)
     nl = len(labels) if labels else 0
     if nl <= 1:
         return np.array([kd[0]])
     nseg = (n - 1) // (nl - 1)
-    pos = np.array([min(i * nseg, n - 1) for i in range(nl)], dtype=float)
-    return kd[pos.astype(int)]
+    pos = np.array([min(i * nseg, n - 1) for i in range(nl)], dtype=int)
+    return sym_positions_from_nodes(kd, pos)
 
 
-def add_sym_labels(ax, kd, labels, fontsize=None):
-    """Dashed vertical high-symmetry lines + Gamma labels."""
+def add_sym_labels(ax, kd, labels, fontsize=None, node_indices=None):
+    """Light-grey thin high-symmetry lines + LaTeX Gamma labels."""
     if fontsize is None:
         fontsize = FONTS["sym"]
-    pos = sym_positions(kd, labels)
+    pos = sym_positions(kd, labels, node_indices=node_indices)
+    ticklabels = [r"$\Gamma$" if str(l).upper() in ("G", "GAMMA", "Γ")
+                  else str(l) for l in (labels or [])]
     ax.set_xticks(pos)
-    ax.set_xticklabels([str(l).replace("GAMMA", "\u0393") for l in labels],
-                       fontsize=fontsize)
+    ax.set_xticklabels(ticklabels, fontsize=fontsize)
     for p in pos:
-        ax.axvline(p, color="black", ls="--", lw=0.4, alpha=0.4)
+        ax.axvline(p, color="#c8c8c8", ls="-", lw=0.6, alpha=0.9, zorder=0)
     ax.set_xlim(kd[0], kd[-1])
 
 

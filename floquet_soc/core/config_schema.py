@@ -71,15 +71,16 @@ __all__ = [
 # ``_root`` / ``_config_dir`` are injected by ``model_factory.load_config`` and
 # are part of the in-memory contract, so they are legal keys too.
 _KNOWN_TOP_LEVEL_KEYS = frozenset({
-    "name", "kind", "model", "root", "files", "spin", "drive", "numerics",
-    "kmesh", "kmesh_pst", "kmesh_spin_floquet", "kplane", "kpath", "nk_seg",
-    "num_electrons", "num_wann", "band_window", "system",
-    "jobs",
+    "name", "kind", "model", "root", "seedname", "files", "spin", "drive",
+    "numerics", "kmesh", "kmesh_pst", "kmesh_spin_floquet", "kplane",
+    "kpath", "nk_seg", "num_electrons", "num_occupied_bands", "num_wann",
+    "band_window", "system", "jobs", "threads",
     "soc", "pst", "rashba_fit", "scan", "converge", "validity", "field_scan",
     "spectrum", "notes",
     "floquet_match_tol", "floquet_sigma", "spin_inplane_ratio",
-    "spin_plot_band", "fermi_ev",
-    "calc", "optics",
+    "spin_plot_band", "fermi_ev", "custom_ef", "energy_reference",
+    "calc", "calc_mode", "output_level", "overwrite", "resume", "plot",
+    "optics", "wannier_files",
     "_root", "_config_dir",
 })
 
@@ -97,18 +98,25 @@ _KNOWN_SUBKEYS = {
                        "notes"}),
     "drive": frozenset({"hw", "gamma", "polarization", "sign", "a_ref",
                         "ratio", "phi", "e1", "e2", "ellipticity",
-                        "amplitude"}),
+                        "amplitude", "e0_v_nm", "incidence"}),
+    "plot": frozenset({
+        "mode", "emin", "emax", "width", "height", "fontsize", "ticksize",
+        "symsize", "legend_size", "linewidth", "framewidth",
+        "static_color", "effective_color", "dpi", "legend", "title",
+    }),
     "numerics": frozenset({"n_step", "m_sp", "pmax", "track_fields"}),
     "kmesh": frozenset({"n", "kmax", "dk", "kind"}),
     "kmesh_pst": frozenset({"n", "kmax", "dk", "kind"}),
     "kmesh_spin_floquet": frozenset({"n", "kmax", "dk", "kind"}),
     "scan": frozenset({"hw", "gamma", "kpt", "n_step", "m_sp", "window"}),
     "field_scan": frozenset({
-        "grids", "polarizations", "ellipticities", "do_exact",
+        "grids", "polarizations", "ellipticities", "do_exact", "do_quasi",
         "exact_points", "n_exact_candidates", "exact_n_harm",
         "exact_n_step", "exact_n_fields", "candidate_gap_ev",
         "converged_ev", "n_refine_centers", "local_n",
         "refinement_rounds", "pmax", "cache_dir",
+        "scan_hw", "scan_kA", "scan_gamma", "scan_E0", "scan_sign",
+        "scan_mode", "scan_nk", "refine_nk", "resume", "cache_key",
     }),
     "converge": frozenset({"kpt", "n_step", "m_sp", "window", "tol_ebar",
                            "tol_spin", "tol_wsum"}),
@@ -187,6 +195,16 @@ class Polarization(str, Enum):
     SIGMA_MINUS = "sigma-"
     S_MINUS = "s-"
     CIRCULAR_MINUS = "circular-"
+
+
+def _as_enum_member(value, allowed, key):
+    if value is None:
+        return None
+    raw = str(value).strip().lower()
+    if raw not in allowed:
+        raise ValueError(
+            f"{key} must be one of: {', '.join(allowed)}; got {value!r}")
+    return raw
 
 
 def _parse_enum(enum_cls, value, key):
@@ -432,6 +450,8 @@ class DriveConfig(_Section):
     e2: tuple | None = None
     ellipticity: float | None = None
     amplitude: float | None = None
+    e0_v_nm: float | None = None
+    incidence: tuple | None = None
 
     @classmethod
     def from_dict(cls, data):
@@ -439,8 +459,24 @@ class DriveConfig(_Section):
         gamma = _as_float(data.get("gamma"), "drive.gamma", minimum=0)
         amplitude = _as_float(data.get("amplitude"), "drive.amplitude",
                               minimum=0)
+        e0 = _as_float(data.get("e0_v_nm"), "drive.e0_v_nm", minimum=0)
+        hw = _as_float(data.get("hw"), "drive.hw", strictly_positive=True)
         a_ref = _as_float(data.get("a_ref"), "drive.a_ref",
                           strictly_positive=True)
+        if e0 is not None and hw is not None:
+            implied = e0 / (10.0 * hw)
+            if amplitude is not None and abs(amplitude - implied) > 1e-8 * max(
+                    1.0, abs(implied)):
+                raise ValueError(
+                    f"drive.e0_v_nm={e0} and drive.amplitude={amplitude} "
+                    f"are inconsistent at hw={hw}: E0 = 10*hw*kA implies "
+                    f"kA={implied}")
+            if gamma is not None and a_ref is not None:
+                if abs(gamma - implied * a_ref) > 1e-8 * max(1.0, abs(gamma)):
+                    raise ValueError(
+                        f"drive.e0_v_nm={e0} and drive.gamma={gamma} are "
+                        f"inconsistent at hw={hw}, a_ref={a_ref}: implied "
+                        f"gamma={implied * a_ref}")
         if gamma is not None and amplitude is not None and gamma != 0.0:
             # gamma = amplitude * a_ref with a_ref = |a1| when not given
             ref = a_ref if a_ref is not None else 1.0
@@ -451,7 +487,7 @@ class DriveConfig(_Section):
                     f"{amplitude * ref}); q0/gamma/E_peak must have one "
                     f"source")
         return cls(
-            hw=_as_float(data.get("hw"), "drive.hw", strictly_positive=True),
+            hw=hw,
             gamma=gamma,
             polarization=_parse_enum(Polarization, data.get("polarization"),
                                      "drive.polarization"),
@@ -464,6 +500,8 @@ class DriveConfig(_Section):
             ellipticity=_as_float(data.get("ellipticity"),
                                   "drive.ellipticity", minimum=0),
             amplitude=amplitude,
+            e0_v_nm=e0,
+            incidence=_as_vector(data.get("incidence"), "drive.incidence"),
             _present=frozenset(data),
         )
 
@@ -654,11 +692,13 @@ class ConfigSchema(_Section):
     name: str | None = None
     kind: ModelKind | None = None
     root: str | None = None
+    seedname: str | None = None
     files: FilesConfig | None = None
     spin: SpinConfig | None = None
     drive: DriveConfig | None = None
     numerics: NumericsConfig | None = None
     num_electrons: int | None = None
+    num_occupied_bands: int | None = None
     num_wann: int | None = None
     nk_seg: int | None = None
     kpath: tuple | None = None
@@ -670,6 +710,7 @@ class ConfigSchema(_Section):
     system: SystemConfig | None = None
     model: ModelConfig | None = None
     jobs: int | None = None
+    threads: int | None = None
     soc: dict | None = None
     pst: dict | None = None
     rashba_fit: dict | None = None
@@ -685,6 +726,14 @@ class ConfigSchema(_Section):
     spin_inplane_ratio: float | None = None
     spin_plot_band: int | None = None
     fermi_ev: float | None = None
+    custom_ef: float | None = None
+    energy_reference: str | None = None
+    calc_mode: str | None = None
+    output_level: str | None = None
+    overwrite: bool | None = None
+    resume: bool | None = None
+    plot: dict | None = None
+    wannier_files: dict | None = None
     _root: str | None = None
     _config_dir: str | None = None
 
@@ -717,12 +766,15 @@ class ConfigSchema(_Section):
             name=_as_str(cfg.get("name"), "name"),
             kind=_parse_enum(ModelKind, cfg.get("kind"), "kind"),
             root=_as_str(cfg.get("root"), "root"),
+            seedname=_as_str(cfg.get("seedname"), "seedname"),
             files=_section(FilesConfig, cfg, "files"),
             spin=_section(SpinConfig, cfg, "spin"),
             drive=_section(DriveConfig, cfg, "drive"),
             numerics=_section(NumericsConfig, cfg, "numerics"),
             num_electrons=_as_int(cfg.get("num_electrons"), "num_electrons",
                                   minimum=0),
+            num_occupied_bands=_as_int(cfg.get("num_occupied_bands"),
+                                       "num_occupied_bands", minimum=0),
             num_wann=_as_int(cfg.get("num_wann"), "num_wann", minimum=1),
             nk_seg=_as_int(cfg.get("nk_seg"), "nk_seg", minimum=1),
             kpath=_as_kpath(cfg.get("kpath")),
@@ -737,6 +789,7 @@ class ConfigSchema(_Section):
             system=_section(SystemConfig, cfg, "system"),
             model=_section(ModelConfig, cfg, "model"),
             jobs=_as_int(cfg.get("jobs"), "jobs", minimum=1),
+            threads=_as_int(cfg.get("threads"), "threads", minimum=1),
             soc=copy.deepcopy(cfg.get("soc")),
             pst=copy.deepcopy(cfg.get("pst")),
             rashba_fit=copy.deepcopy(cfg.get("rashba_fit")),
@@ -756,6 +809,21 @@ class ConfigSchema(_Section):
                                          "spin_inplane_ratio", minimum=0),
             spin_plot_band=_as_int(cfg.get("spin_plot_band"),
                                    "spin_plot_band", minimum=0),
+            fermi_ev=_as_float(cfg.get("fermi_ev"), "fermi_ev"),
+            custom_ef=_as_float(cfg.get("custom_ef"), "custom_ef"),
+            energy_reference=_as_enum_member(
+                cfg.get("energy_reference"),
+                ("fermi", "vbm", "absolute", "custom"), "energy_reference"),
+            calc_mode=_as_enum_member(
+                cfg.get("calc_mode"), ("fast", "standard", "rigorous"),
+                "calc_mode"),
+            output_level=_as_enum_member(
+                cfg.get("output_level"), ("minimal", "standard", "debug"),
+                "output_level"),
+            overwrite=_as_bool(cfg.get("overwrite"), "overwrite"),
+            resume=_as_bool(cfg.get("resume"), "resume"),
+            plot=copy.deepcopy(cfg.get("plot")),
+            wannier_files=copy.deepcopy(cfg.get("wannier_files")),
             _root=_as_str(cfg.get("_root"), "_root"),
             _config_dir=_as_str(cfg.get("_config_dir"), "_config_dir"),
             _present=frozenset(cfg),

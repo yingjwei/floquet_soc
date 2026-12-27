@@ -130,23 +130,13 @@ def _git_fingerprint():
 
 # --------------------------------------------------------------- geometry
 def _kdist(kpts, lattice, labels=None, nk_seg=None):
-    """Cumulative Cartesian k-path distance; high-symmetry node indices."""
+    """Cumulative Cartesian k-path distance in Å⁻¹ (single implementation)."""
+    from ..core.geometry import kpath_distance as _distance, sym_node_indices
     k = np.asarray(kpts, float)
-    lat = np.asarray(lattice, float)
-    try:
-        bmat = 2 * np.pi * np.linalg.inv(lat).T
-        kc = k @ bmat
-    except np.linalg.LinAlgError:
-        kc = k
-    d = np.linalg.norm(np.diff(kc, axis=0), axis=1)
-    x = np.concatenate([[0.0], np.cumsum(d)])
+    x = _distance(k, lattice)
     nodes = []
     if labels:
-        n = len(labels)
-        if nk_seg is not None and (n - 1) * int(nk_seg) == len(k) - 1:
-            nodes = [j * int(nk_seg) for j in range(n)]
-        else:
-            nodes = list(range(n)) if n == len(k) else [0, len(k) - 1]
+        nodes = sym_node_indices(len(k), labels, nk_seg=nk_seg)
     return x, nodes
 
 
@@ -162,20 +152,32 @@ def _write_table(path, header_lines, rows, fmt="%.12e"):
 
 def _write_bands_dat(path, meta, kpts, x, energies, extra_cols=None,
                      extra_names=None, note=None):
+    """Self-describing band table (strict header, no column guessing)."""
     nw = energies.shape[1]
     header = [
+        "format: floquet_soc-band-v0.4-dat",
         f"run_id: {meta['run_id']}",
         f"material: {meta['material']}",
-        f"columns: ik kdist kx_fx ky_fx kz_fx" +
+        f"columns: ik kdist_inv_ang kx_fx ky_fx kz_fx" +
         "".join(f" E_{i+1}_eV" for i in range(nw)) +
         (" " + " ".join(extra_names) if extra_names else ""),
-        "k fractional (crystal), energies in eV (absolute)",
+        "k fractional (crystal); kdist in 1/Angstrom; energies absolute eV",
         f"nk: {len(kpts)}  num_wann: {nw}",
         "labels: " + " ".join(meta.get("labels") or []),
+        "node_indices: " + " ".join(str(i) for i in meta.get("nodes", [])),
         "lattice_rows_angstrom: " + json.dumps(meta["lattice"].tolist()),
     ]
     if note:
         header.append("note: " + str(note))
+    header.append("metadata_json: " + json.dumps(dict(
+        name=meta.get("material", ""), note=note or "",
+        labels=list(meta.get("labels") or []),
+        node_indices=list(meta.get("nodes", [])),
+        energy_unit="eV", x_unit="1/Angstrom",
+        energy_reference=meta.get("energy_reference", "absolute"),
+        e_ref_ev=float(meta.get("e_ref_ev", 0.0)),
+        num_bands=nw, nk=len(kpts),
+        lattice_rows_angstrom=meta["lattice"].tolist())))
     rows = []
     for ik in range(len(kpts)):
         row = [ik, float(x[ik])] + [float(v) for v in kpts[ik]]
@@ -188,84 +190,84 @@ def _write_bands_dat(path, meta, kpts, x, energies, extra_cols=None,
 
 # ------------------------------------------------------------------ style
 def _plot_bands(path, x, nodes, labels, energies, *, title, ylabel,
-                e_ref=0.0, window=None, legend=None, replicas=None):
-    """PNG-only band figure using the in-package ``band`` preset."""
+                e_ref=0.0, window=None, legend=None, replicas=None,
+                cfg=None, kpts=None, lattice=None, energy_reference="absolute"):
+    """PNG-only band figure via the unified band-plotting engine."""
+    from ..band_plot import render
+    from ..core.band_data import BandData
+    from ..core.plot_config import PlotConfig
+    pc = PlotConfig.from_config(cfg)
+    if pc.window is None and window is not None:
+        pc = pc.replaced(emin=window[0], emax=window[1])
+    pc = pc.replaced(title=bool(title and pc.title))
+    data = BandData(x=x, energies=np.asarray(energies, float),
+                    kpts=kpts, labels=list(labels or []),
+                    node_indices=list(nodes or []), lattice=lattice,
+                    energy_reference=energy_reference, e_ref=e_ref)
+    if replicas is None:
+        return render(data, None, path=path, pc=pc,
+                      mode="effective", e_ref=e_ref, title=title)
+    # Folded quasienergy replicas are a distinct diagnostic (never mixed with
+    # ordinary effective bands); draw them with the shared style baseline.
     from .. import plotting as P
-    T = P.tokens("band")
-    plt = P.plt
-    with P.apply("band"):
-        fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
-        e = np.asarray(energies, float) - e_ref
-        if replicas is not None:
-            for k, er in enumerate(replicas):
-                er = np.asarray(er, float) - e_ref
-                for ib in range(er.shape[1]):
-                    ax.plot(x, er[:, ib], color="0.72",
-                            lw=T["band_lw"] * 0.8, alpha=0.55, zorder=1)
+    T = pc.tokens()
+    with P.apply("band", **pc.rc_overrides()):
+        fig, ax = P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
+        e = data.shifted()
+        for er in replicas:
+            er = np.asarray(er, float) - e_ref
+            for ib in range(er.shape[1]):
+                ax.plot(x, er[:, ib], color="0.72",
+                        lw=pc.linewidth * 0.8, alpha=0.55, zorder=1)
         for ib in range(e.shape[1]):
-            ax.plot(x, e[:, ib], color=T["band_color"], lw=T["band_lw"],
-                    alpha=T["band_alpha"], zorder=2,
-                    label=(legend.get("curve") if (legend and ib == 0)
-                           else None))
+            ax.plot(x, e[:, ib], color=pc.effective_color, lw=pc.linewidth,
+                    zorder=2, label=(legend.get("curve")
+                                     if (legend and ib == 0) else None))
         for ik in nodes:
             ax.axvline(x[ik], color=T["kgrid_color"], ls=T["kgrid_ls"],
-                       lw=T["kgrid_lw"], alpha=T["kgrid_alpha"], zorder=0)
+                       lw=T["kgrid_lw"], zorder=0)
         if nodes and labels:
             ax.set_xticks([x[i] for i in nodes])
-            ax.set_xticklabels(labels)
+            ax.set_xticklabels([r"$\Gamma$" if str(l).upper() in
+                                ("G", "GAMMA", "Γ") else str(l)
+                                for l in labels], fontsize=pc.symsize)
         else:
             ax.set_xticks([])
         ax.set_xlim(x[0], x[-1])
         if window is not None:
             ax.set_ylim(window[0], window[1])
-        ax.set_ylabel(ylabel)
-        ax.set_title(title, fontsize=T["label_fs"] * 0.9)
+        ax.set_ylabel(ylabel, fontsize=pc.fontsize)
+        ax.axhline(0.0, color=T["ef_color"], ls="--", lw=0.8)
+        ax.grid(False)
         if legend and legend.get("entries"):
-            handles = [plt.Line2D([], [], color=c, lw=lw, ls=ls)
+            handles = [P.plt.Line2D([], [], color=c, lw=lw, ls=ls)
                        for (lab, c, lw, ls) in legend["entries"]]
             ax.legend(handles, [e[0] for e in legend["entries"]],
-                      fontsize=T["legend_fs"] * 0.85, loc="best")
+                      fontsize=pc.legend_size, loc="best")
         fig.tight_layout()
-        P.save_png(fig, path, dpi=T["dpi"])
+        P.save_png(fig, path, dpi=pc.dpi)
 
 
 def _plot_compare(path, x, nodes, labels, e_static, e_eff, *, title, ylabel,
-                  e_ref=0.0, window=None):
+                  e_ref=0.0, window=None, cfg=None, kpts=None, lattice=None,
+                  energy_reference="absolute"):
     """PNG-only overlay: static (undriven) vs effective (light-dressed)."""
-    from .. import plotting as P
-    T = P.tokens("band")
-    plt = P.plt
-    with P.apply("band"):
-        fig, ax = plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
-        es = np.asarray(e_static, float) - e_ref
-        ee = np.asarray(e_eff, float) - e_ref
-        for ib in range(es.shape[1]):
-            ax.plot(x, es[:, ib], color="0.55", lw=T["band_lw"] * 0.9,
-                    ls="--", alpha=0.9, zorder=1)
-        for ib in range(ee.shape[1]):
-            ax.plot(x, ee[:, ib], color=T["band_color"], lw=T["band_lw"],
-                    alpha=T["band_alpha"], zorder=2)
-        for ik in nodes:
-            ax.axvline(x[ik], color=T["kgrid_color"], ls=T["kgrid_ls"],
-                       lw=T["kgrid_lw"], alpha=T["kgrid_alpha"], zorder=0)
-        if nodes and labels:
-            ax.set_xticks([x[i] for i in nodes])
-            ax.set_xticklabels(labels)
-        else:
-            ax.set_xticks([])
-        ax.set_xlim(x[0], x[-1])
-        if window is not None:
-            ax.set_ylim(window[0], window[1])
-        ax.set_ylabel(ylabel)
-        ax.set_title(title, fontsize=T["label_fs"] * 0.9)
-        handles = [plt.Line2D([], [], color="0.55", lw=T["band_lw"] * 0.9,
-                              ls="--"),
-                   plt.Line2D([], [], color=T["band_color"],
-                              lw=T["band_lw"])]
-        ax.legend(handles, ["Static (undriven)", "Effective (light-dressed)"],
-                  fontsize=T["legend_fs"] * 0.85, loc="best")
-        fig.tight_layout()
-        P.save_png(fig, path, dpi=T["dpi"])
+    from ..band_plot import render
+    from ..core.band_data import BandData
+    from ..core.plot_config import PlotConfig
+    pc = PlotConfig.from_config(cfg)
+    if pc.window is None and window is not None:
+        pc = pc.replaced(emin=window[0], emax=window[1])
+    s = BandData(x=x, energies=np.asarray(e_static, float), kpts=kpts,
+                 labels=list(labels or []), node_indices=list(nodes or []),
+                 lattice=lattice, energy_reference=energy_reference,
+                 e_ref=e_ref)
+    e = BandData(x=x, energies=np.asarray(e_eff, float), kpts=kpts,
+                 labels=list(labels or []), node_indices=list(nodes or []),
+                 lattice=lattice, energy_reference=energy_reference,
+                 e_ref=e_ref)
+    return render(s, e, path=path, pc=pc, mode="overlay", e_ref=e_ref,
+                  title=title)
 
 
 # ------------------------------------------------------------- band sums
@@ -428,9 +430,10 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
         origin="first-order van Vleck high-frequency expansion (order 1)",
         reliability=("format/values only; physics validity is reported "
                      "separately in physics_validity.json"))
-    check_eff = np.load(eff_path, allow_pickle=False)
-    eff_roundtrip = float(np.max(np.abs(
-        np.asarray(check_eff["H_eff"], complex) - np.asarray(back["H"], complex))))
+    with np.load(eff_path, allow_pickle=False) as check_eff:
+        eff_roundtrip = float(np.max(np.abs(
+            np.asarray(check_eff["H_eff"], complex)
+            - np.asarray(back["H"], complex))))
 
     # ---- k path and bands ------------------------------------------------
     kpts, labels = kpath_from_cfg(cfg, nk_seg=nk_seg)
@@ -445,7 +448,26 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
     e_static = model.static_bands(kpts)
     e_eff = _bands_from_hr(back["R"], back["H"], back["ndegen"], kpts,
                            what="wannier90_hr.dat H_eff(k)")
-    meta = dict(run_id=run_id, material=name, labels=labels, lattice=lattice)
+    # Unified energy reference: static Fermi level by default, shared by
+    # static and light-dressed bands; it never alters the exported HR matrix.
+    energy_reference = str(cfg.get("energy_reference") or "absolute")
+    vbm_static = (float(e_static[:, int(nocc) - 1].max())
+                  if (nocc is not None
+                      and 0 < int(nocc) <= e_static.shape[1])
+                  else float(np.max(e_static[:, 0])))
+    if energy_reference == "fermi":
+        e_ref = (float(cfg["fermi_ev"])
+                 if cfg.get("fermi_ev") is not None else vbm_static)
+    elif energy_reference == "vbm":
+        e_ref = vbm_static
+    elif energy_reference == "custom":
+        e_ref = float(cfg["custom_ef"]) if cfg.get("custom_ef") is not None \
+            else vbm_static
+    else:
+        e_ref = 0.0
+    meta = dict(run_id=run_id, material=name, labels=labels, lattice=lattice,
+                nodes=nodes, energy_reference=energy_reference,
+                e_ref_ev=e_ref)
     _write_bands_dat(os.path.join(outdir, "static_bands.dat"), meta, kpts, x,
                      e_static)
     _write_bands_dat(os.path.join(outdir, "bands_effective.dat"), meta, kpts,
@@ -523,11 +545,7 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                         "from zero field; eps is folded (mod hw) and NOT "
                         "sorted; eps_unwrapped is continuous from zero field"))
 
-    # ---- energy reference and plots -------------------------------------
-    if nocc is not None and 0 < int(nocc) <= e_static.shape[1]:
-        e_ref = float(e_static[:, int(nocc) - 1].max())
-    else:
-        e_ref = 0.0
+    # ---- plots (single shared energy reference) --------------------------
     window = cfg.get("band_window")
     plot_status = {}
     ylab = ("E - E_VBM^static (eV)" if nocc else "Energy (eV)")
@@ -535,15 +553,20 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
         _plot_bands(os.path.join(outdir, "static_bands.png"), x,
                     nodes, labels, e_static,
                     title=f"{name}: static bands", ylabel=ylab,
-                    e_ref=e_ref, window=window)
+                    e_ref=e_ref, window=window, cfg=cfg, kpts=kpts,
+                    lattice=lattice, energy_reference=energy_reference)
         _plot_bands(os.path.join(outdir, "bands_effective.png"), x,
                     nodes, labels, e_eff,
                     title=f"{name}: effective van Vleck bands (p<={pmax})",
-                    ylabel=ylab, e_ref=e_ref, window=window)
+                    ylabel=ylab, e_ref=e_ref, window=window, cfg=cfg,
+                    kpts=kpts, lattice=lattice,
+                    energy_reference=energy_reference)
         _plot_compare(os.path.join(outdir, "bands_comparison.png"), x,
                       nodes, labels, e_static, e_eff,
                       title=f"{name}: static vs effective bands (p<={pmax})",
-                      ylabel=ylab, e_ref=e_ref, window=window)
+                      ylabel=ylab, e_ref=e_ref, window=window, cfg=cfg,
+                      kpts=kpts, lattice=lattice,
+                      energy_reference=energy_reference)
         plot_status["static_bands.png"] = dict(status="PASS")
         plot_status["bands_effective.png"] = dict(status="PASS")
         plot_status["bands_comparison.png"] = dict(status="PASS")
@@ -561,10 +584,13 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                 replicas=reps,
                 legend=dict(
                     curve="Folded quasienergies (m=0)",
-                    entries=[("Folded quasienergies", T["band_color"],
-                              T["band_lw"], "-"),
+                    entries=[("Folded quasienergies",
+                              P.tokens("band")["effective_color"],
+                              P.tokens("band")["band_lw"], "-"),
                              ("Photon replicas (m=+-1)", "0.72",
-                              T["band_lw"] * 0.8, "-")]))
+                              P.tokens("band")["band_lw"] * 0.8, "-")]),
+                cfg=cfg, kpts=kpts, lattice=lattice,
+                energy_reference=energy_reference)
             plot_status["bands_quasi.png"] = dict(status="PASS")
         plot_status["plot_style"] = dict(
             status="PASS", module="floquet_soc.plotting", preset="band",
