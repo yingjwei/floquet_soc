@@ -125,27 +125,21 @@ jobs:
           /tmp/venv-wheel/bin/floquet-soc --version
           /tmp/venv-wheel/bin/floquet-soc --help > /dev/null
           /tmp/venv-wheel/bin/floquet-soc example --outdir ex
+          /tmp/venv-wheel/bin/floquet-soc check ex/floquet.in
           /tmp/venv-wheel/bin/floquet-soc run ex/floquet.in --outdir runs
-          /tmp/venv-wheel/bin/floquet-soc plot runs/haldane_qwz/bands/bands_effective.dat
+          /tmp/venv-wheel/bin/floquet-soc plot runs --emin -2 --emax 2 --outdir replot
           /tmp/venv-wheel/bin/python - <<'PY'
           import json, pathlib
-          root = pathlib.Path("runs/haldane_qwz")
-          exp = root / "export_dressed/export"
-          assert (exp / "wannier90_hr.dat").is_file()
-          assert (exp / "model_info.json").is_file()
-          assert (exp / "bands_comparison.png").is_file()
-          assert not (exp / "effective_hr.dat").exists()
-          assert not (exp / "wt.in").exists()
-          val = json.loads((exp / "validation.json").read_text())
-          assert val["status"] == "PASS", val["status"]
-          assert val["exported_hr_file"] == "wannier90_hr.dat", val
-          assert val["model_info_file"] == "model_info.json", val
-          conv = json.loads((exp / "convergence.json").read_text())
-          assert conv["overall"]["status"] == "PASS", conv["overall"]
-          info = json.loads((exp / "model_info.json").read_text())
-          assert info["exported_hr"]["file"] == "wannier90_hr.dat", info
-          assert info["effective_hamiltonian"]["expansion_order"] == 1, info
-          assert (root / "bands/bands_effective.png").is_file()
+          root = pathlib.Path("runs")
+          res = json.loads((root / "result.json").read_text())
+          assert res["version"] == "0.4.0", res["version"]
+          assert res["export_validation"]["status"] == "PASS", res["export_validation"]
+          for name in ("wannier90_hr.dat", "result.json", "run.log",
+                       "bands_comparison.png", "bands_static.dat",
+                       "bands_effective.dat", "bands_data.npz", "gap_report.csv"):
+              assert (root / name).is_file(), name
+          assert not (root / "wt.in").exists()
+          assert (pathlib.Path("replot/bands_comparison.png")).is_file()
           png = list(root.rglob("*.png"))
           assert png, "no PNG figures produced"
           bad = [p for p in root.rglob("*") if p.suffix.lower() in {".pdf", ".svg"}]
@@ -166,7 +160,8 @@ jobs:
           cd /tmp/fs_sdist
           /tmp/venv-sdist/bin/floquet-soc --version
           /tmp/venv-sdist/bin/floquet-soc example --outdir ex
-          /tmp/venv-sdist/bin/floquet-soc validate ex/floquet.in
+          /tmp/venv-sdist/bin/floquet-soc check ex/floquet.in
+          /tmp/venv-sdist/bin/floquet-soc run ex/floquet.in --outdir runs --output-level minimal
 
       - name: Upload distributions
         uses: actions/upload-artifact@v4
