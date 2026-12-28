@@ -1,31 +1,43 @@
-# Fe_SOC_WT：真实第一性原理 bcc Fe + SOC
+# bcc Fe + SOC (real first-principles Wannier model)
 
-本目录收录 bcc Fe 含自旋轨道耦合的真实 Wannier90 算例的**输入、参考输出与图**（Floquet-SOC 0.4.7）。数据来自 WannierTools 官方 Fe 示例（与 Wannier90 tutorial 17 同体系 DFT+SOC 结果）：`a = 2.87 Ang`、`NumOccupied = 8`、`E_F = 9.1839 eV`、16 个旋量 Wannier 函数。Fe 是金属，本算例用于检验真实材料的代数自洽性与第三方交叉核对，不要求绝缘带隙或非零陈数。
+Source: WannierTools official Fe example (same DFT+SOC dataset as Wannier90
+tutorial 17): `a = 2.87 Ang`, 16 spinor Wannier functions, `NumOccupied = 8`,
+`E_F = 9.1839 eV`. Fe is metallic; this example validates zero-field recovery,
+light dressing and HR export/read-back, not an insulating gap or Chern number.
 
-## 目录内容
+## Wannier centres (incomplete)
 
-| 路径 | 内容 |
-| --- | --- |
-| `floquet.in` | 完整中文注释输入，圆偏振 `hw = 20 eV`、`kA = 0.05 1/Ang`、高对称路径 `G-H-N` |
-| `data/wannier90.win` | 晶格、轨道与占据信息（355 B） |
-| `results/bands_comparison.png` | 静态（黑色虚线）与光场（红色实线）能带对比，横轴为高对称点标签 `G / H / N` |
-| `results/bands_static.dat`、`bands_effective.dat`、`bands_data.npz` | 静态与光场能带数值数据 |
-| `results/gap_report.csv`、`result.json`、`run.log` | 带隙报告、完整运行元数据、运行日志 |
+No original 16-WF `wannier90_centres.xyz`, `wannier90.wout` or matching
+`wannier90.chk` is available locally (the `Fe.chk` found in legacy checkpoints
+belongs to a different 28-WF dataset and was deliberately not used). Atomic
+coordinates are not substituted for true Wannier centres. The model uses
+Bravais R-vector geometry with explicit status tags:
 
-## 实测结果（0.4.7）
+`peierls_geometry = BRAVAIS_ONLY`,
+`wannier_centres_status = MISSING`,
+`physical_validation = LIMITED`.
 
-- `check` / `run`：**PASS**
-- `G-H-N` 路径最小直接带隙：静态 `2.3368 meV`，光场 `1.9321 meV`
-- 零场恢复：`0.0 eV`；静态 Hermiticity：`8.91e-15 eV`
-- 随机 k 点导出 HR 傅里叶重建 vs k 空间 `H_eff`：`3.09e-12 eV`
-- 与仓库外独立编译 WannierTools（gfortran + OpenBLAS）的 Γ 点 16 带最大差：`4.96e-10 eV`
-- `output_files` 与磁盘一致：True
+`floquet-soc check` and `run` warn explicitly; full physical validation asks
+the user to supply the original centres or a matching `wout`/`chk` file. HR
+read-back PASS does not remove this geometry approximation.
 
-## 大数据文件说明
+## 0.4.8 measured results
 
-为避免仓库和安装包过大，以下数据文件**未随本目录分发**：
+- `check` / `run`: PASS; `hw = 20 eV`, `kA = 0.05 1/Ang`, `pmax = 3`,
+  `m_sp = 4`, `n_step = 150`, `use_ws_distance = false` (explicit).
+- G-H-N path minimum direct gap: static `2.3368 meV`, dressed `1.9321 meV`
+  (unchanged from 0.4.7 on the frozen core).
+- Zero-field recovery: `0.0 eV`; static Hermiticity `8.91e-15 eV`.
+- Independent HR read-back: `PASS`, matrix `2.185e-13 eV`, spectrum
+  `1.279e-13 eV`, Hermiticity `6.515e-14 eV`.
+- External WannierTools 2.7.1 Gamma-point 16-band comparison (0.4.6, relevant
+  core unchanged): max |dE| `4.96e-10 eV`.
+- Export resource estimate: 680.86 MB disk, 1773.14 MB peak array memory,
+  0 strictly zero R blocks, R/-R paired, `decimals = 15`, `ndegen = 1`.
 
-- `data/wannier90_hr.dat`（17.5 MB，输入含 SOC 实空间哈密顿量）
-- `results/wannier90_hr.dat`（680 MB，光场有效哈密顿量导出结果）
-
-`result.json` 的 `output_files` 如实保留完整运行时清单，因此会列出未在仓库中出现的导出 HR 文件。如需重跑 `floquet-soc check floquet.in` / `floquet-soc run floquet.in --outdir results`，请从 `floquet_soc_v0.4.7_test_systems.zip` 的 `systems/Fe_SOC_WT/` 取回 `data/wannier90_hr.dat` 放入本目录 `data/` 下；`results/wannier90_hr.dat` 可由 `run` 重新生成。
+Large data files are intentionally distributed in
+`floquet_soc_v0.4.8_test_systems.zip` rather than the source tree:
+`data/wannier90_hr.dat` (17.5 MB) and the generated dressed
+`results/wannier90_hr.dat` (680.86 MB, regenerable by `run`).
+`results/bands_comparison.png` is the single representative figure (Arial,
+600 dpi, black static, dark-red dressed).

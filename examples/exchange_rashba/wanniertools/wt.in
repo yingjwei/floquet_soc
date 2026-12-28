@@ -1,0 +1,74 @@
+&TB_FILE
+Hrfile = "wannier90_hr.dat"
+/
+
+!> Independent WannierTools 2.7.1 verification of Floquet-SOC 0.4.8
+!> exchange_rashba effective Hamiltonian.
+&CONTROL
+BulkBand_calc         = T
+BulkBand_plane_calc   = F
+SlabBand_calc         = F
+SlabSS_calc           = F
+Wanniercenter_calc    = F
+Chern_3D_calc         = T
+BerryCurvature_calc   = F
+/
+
+&SYSTEM
+NSLAB = 20
+NumOccupied = 2
+SOC = 0
+E_FERMI = 0.0
+/
+
+&PARAMETERS
+Eta_Arc = 0.01
+E_arc = 0.0
+OmegaNum = 1000
+OmegaMin = -5.0
+OmegaMax = 5.0
+Nk1 = 121
+Nk2 = 201
+NP = 1
+/
+
+LATTICE
+Angstrom
+1.2297560733739028   2.1300000000   0.0000000000
+-1.2297560733739028  2.1300000000   0.0000000000
+0.0000000000         0.0000000000  20.0000000000
+
+ATOM_POSITIONS
+2
+Direct
+A 0.000000 0.000000 0.000000
+B 0.333333 0.333333 0.000000
+
+PROJECTORS
+2 2
+A s
+B s
+
+SURFACE
+ 0  0  1
+ 1  0  0
+ 0  1  0
+
+KPATH_BULK
+2
+  A   0.293333333333 -0.293333333333 0.00000   K   0.333333333333 -0.333333333333 0.00000
+  K   0.333333333333 -0.333333333333 0.00000   B   0.373333333333 -0.333333333333 0.00000
+
+KPATH_SLAB
+1
+0 0.0 0.0 1 0. 1.0
+
+KPLANE_SLAB
+-0.5 -0.5
+ 1.0  0.0
+ 0.0  1.0
+
+KPLANE_BULK
+ 0.00  0.00  0.00
+ 1.00  0.00  0.00
+ 0.00  1.00  0.00

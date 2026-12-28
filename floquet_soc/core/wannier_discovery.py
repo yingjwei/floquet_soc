@@ -135,8 +135,21 @@ def resolve_wannier_files(cfg):
                    "the WS distance vectors")
             warnings.append(msg)
     if not (files.get("centres") and os.path.isfile(files["centres"])):
-        warnings.append(
+        msg = (
             "Wannier centres (_centres.xyz) missing: no atomic-position "
             "approximation is applied; Peierls phases use Bravais R vectors "
-            "unless centres are supplied")
+            "unless centres are supplied. "
+            "peierls_geometry = BRAVAIS_ONLY; "
+            "wannier_centres_status = MISSING; "
+            "physical_validation = LIMITED (HR read-back PASS does not "
+            "remove this geometry approximation)")
+        rigorous = str(cfg.get("calc_mode", "")).lower() in ("rigorous", "strict")
+        if rigorous:
+            msg += (
+                ". Full physical validation mode: this model may have "
+                "multiple distinct Wannier centres; please supply the "
+                "original wannier90_centres.xyz (or wannier90.wout / "
+                "wannier90.chk from which the centres can be recovered) "
+                "before topological interpretation")
+        warnings.append(msg)
     return dict(root=root, seedname=seed, files=status, warnings=warnings)

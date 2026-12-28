@@ -1,0 +1,160 @@
+[    0.0s] floquet-soc 0.4.8 | algorithm vv1-peierls-ndegen-wsvec-0.4.7
+[    0.0s] phase: model | num_wann=22, fingerprint=25e001c841bb89cbc9b4
+[    0.0s] WARNING: Wannier centres (_centres.xyz) missing: no atomic-position approximation is applied; Peierls phases use Bravais R vectors unless centres are supplied
+[    0.0s] phase: static_bands | 61 k-points x 22 bands
+[    0.0s] static_bands | 1/5 stages (20%) | elapsed=0.0s | eta=0.1s | cache=MISS
+[    0.0s] phase: effective_bands | 61 k-points x 22 bands, hw=20 eV, kA=0.05 1/Ang, pmax=3
+[    0.4s] effective_bands | sampling 20/61 k-points (33%) | hw=20, kA=0.05
+[    0.5s] effective_bands | sampling 40/61 k-points (66%) | hw=20, kA=0.05
+[    0.6s] effective_bands | sampling 60/61 k-points (98%) | hw=20, kA=0.05
+[    0.6s] effective_bands | sampling 61/61 k-points (100%) | hw=20, kA=0.05
+[    0.6s] effective_bands | 2/5 stages (40%) | elapsed=0.6s | eta=0.9s | cache=MISS | hw=20, kA=0.05, nw=22
+[    0.6s] phase: plots | mode=overlay, level=standard
+[    1.1s] plots | 3/5 stages (60%) | elapsed=1.1s | eta=0.7s | cache=MISS
+[    1.4s] phase: effective_hr_export | wannier90_hr.dat + read-back
+[    6.9s] effective_hr_export | 4/5 stages (80%) | elapsed=6.9s | eta=1.7s | cache=MISS | readback=PASS
+[    6.9s] phase: physics_validity | independent from format validation
+[    8.2s] physics_validity | 5/5 stages (100%) | elapsed=8.2s | eta=0.0s | cache=MISS | physics=NOT_VALIDATED
+[    8.3s] done: results
+
+--- STDERR ---
+peierls.py:479: TruncationWarning: Peierls Bessel truncation at pmax=3 discards an RMS phase weight of 2.990e-02 (g_max=1.747, Parseval tail): the driven H(k,t) is unreliable. Raise the photon order (m_sp / pmax) or lower the drive strength.
+  warnings.warn(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00248 eV vs smallest non-degenerate level spacing 0.00136 eV (ratio 1.82, marginal); vs hbar*omega 20 eV (ratio 0.00012, ok) (marginal); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00244 eV vs smallest non-degenerate level spacing 0.00119 eV (ratio 2.05, invalid); vs hbar*omega 20 eV (ratio 0.00012, ok) (invalid); 3 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00234 eV vs smallest non-degenerate level spacing 0.00156 eV (ratio 1.50, marginal); vs hbar*omega 20 eV (ratio 0.00012, ok) (marginal); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00222 eV vs smallest non-degenerate level spacing 0.0014 eV (ratio 1.59, marginal); vs hbar*omega 20 eV (ratio 0.00011, ok) (marginal); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00212 eV vs smallest non-degenerate level spacing 0.0015 eV (ratio 1.41, marginal); vs hbar*omega 20 eV (ratio 0.00011, ok) (marginal); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00207 eV vs smallest non-degenerate level spacing 0.00103 eV (ratio 2.01, invalid); vs hbar*omega 20 eV (ratio 0.0001, ok) (invalid); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00206 eV vs smallest non-degenerate level spacing 0.00105 eV (ratio 1.96, marginal); vs hbar*omega 20 eV (ratio 0.0001, ok) (marginal); 6 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00209 eV vs smallest non-degenerate level spacing 0.00113 eV (ratio 1.84, marginal); vs hbar*omega 20 eV (ratio 0.0001, ok) (marginal); 6 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00214 eV vs smallest non-degenerate level spacing 0.00106 eV (ratio 2.01, invalid); vs hbar*omega 20 eV (ratio 0.00011, ok) (invalid); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0022 eV vs smallest non-degenerate level spacing 0.00116 eV (ratio 1.90, marginal); vs hbar*omega 20 eV (ratio 0.00011, ok) (marginal); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00225 eV vs smallest non-degenerate level spacing 0.00103 eV (ratio 2.18, invalid); vs hbar*omega 20 eV (ratio 0.00011, ok) (invalid); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00229 eV vs smallest non-degenerate level spacing 0.00101 eV (ratio 2.26, invalid); vs hbar*omega 20 eV (ratio 0.00011, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00253 eV vs smallest non-degenerate level spacing 0.00113 eV (ratio 2.24, invalid); vs hbar*omega 20 eV (ratio 0.00013, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0028 eV vs smallest non-degenerate level spacing 0.00106 eV (ratio 2.65, invalid); vs hbar*omega 20 eV (ratio 0.00014, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00308 eV vs smallest non-degenerate level spacing 0.00124 eV (ratio 2.49, invalid); vs hbar*omega 20 eV (ratio 0.00015, ok) (invalid); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00337 eV vs smallest non-degenerate level spacing 0.00143 eV (ratio 2.35, invalid); vs hbar*omega 20 eV (ratio 0.00017, ok) (invalid); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00365 eV vs smallest non-degenerate level spacing 0.00156 eV (ratio 2.34, invalid); vs hbar*omega 20 eV (ratio 0.00018, ok) (invalid); 5 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00394 eV vs smallest non-degenerate level spacing 0.00101 eV (ratio 3.91, invalid); vs hbar*omega 20 eV (ratio 0.0002, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00423 eV vs smallest non-degenerate level spacing 0.00107 eV (ratio 3.97, invalid); vs hbar*omega 20 eV (ratio 0.00021, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00445 eV vs smallest non-degenerate level spacing 0.00117 eV (ratio 3.82, invalid); vs hbar*omega 20 eV (ratio 0.00022, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00455 eV vs smallest non-degenerate level spacing 0.00125 eV (ratio 3.63, invalid); vs hbar*omega 20 eV (ratio 0.00023, ok) (invalid); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0045 eV vs smallest non-degenerate level spacing 0.00553 eV (ratio 0.81, marginal); vs hbar*omega 20 eV (ratio 0.00023, ok) (marginal); 1 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00439 eV vs smallest non-degenerate level spacing 0.00267 eV (ratio 1.64, marginal); vs hbar*omega 20 eV (ratio 0.00022, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00422 eV vs smallest non-degenerate level spacing 0.00654 eV (ratio 0.65, marginal); vs hbar*omega 20 eV (ratio 0.00021, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.004 eV vs smallest non-degenerate level spacing 0.0148 eV (ratio 0.27, weak); vs hbar*omega 20 eV (ratio 0.0002, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00372 eV vs smallest non-degenerate level spacing 0.0195 eV (ratio 0.19, weak); vs hbar*omega 20 eV (ratio 0.00019, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0034 eV vs smallest non-degenerate level spacing 0.00545 eV (ratio 0.62, marginal); vs hbar*omega 20 eV (ratio 0.00017, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00306 eV vs smallest non-degenerate level spacing 0.0153 eV (ratio 0.20, weak); vs hbar*omega 20 eV (ratio 0.00015, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0027 eV vs smallest non-degenerate level spacing 0.0191 eV (ratio 0.14, weak); vs hbar*omega 20 eV (ratio 0.00014, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00234 eV vs smallest non-degenerate level spacing 0.00959 eV (ratio 0.24, weak); vs hbar*omega 20 eV (ratio 0.00012, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00232 eV vs smallest non-degenerate level spacing 0.00844 eV (ratio 0.27, weak); vs hbar*omega 20 eV (ratio 0.00012, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00254 eV vs smallest non-degenerate level spacing 0.0171 eV (ratio 0.15, weak); vs hbar*omega 20 eV (ratio 0.00013, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00274 eV vs smallest non-degenerate level spacing 0.00571 eV (ratio 0.48, weak); vs hbar*omega 20 eV (ratio 0.00014, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0029 eV vs smallest non-degenerate level spacing 0.00116 eV (ratio 2.49, invalid); vs hbar*omega 20 eV (ratio 0.00015, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00302 eV vs smallest non-degenerate level spacing 0.00256 eV (ratio 1.18, marginal); vs hbar*omega 20 eV (ratio 0.00015, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00311 eV vs smallest non-degenerate level spacing 0.00238 eV (ratio 1.30, marginal); vs hbar*omega 20 eV (ratio 0.00016, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00309 eV vs smallest non-degenerate level spacing 0.00172 eV (ratio 1.80, marginal); vs hbar*omega 20 eV (ratio 0.00015, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00304 eV vs smallest non-degenerate level spacing 0.00669 eV (ratio 0.45, weak); vs hbar*omega 20 eV (ratio 0.00015, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00295 eV vs smallest non-degenerate level spacing 0.00926 eV (ratio 0.32, weak); vs hbar*omega 20 eV (ratio 0.00015, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00304 eV vs smallest non-degenerate level spacing 0.00237 eV (ratio 1.29, marginal); vs hbar*omega 20 eV (ratio 0.00015, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00307 eV vs smallest non-degenerate level spacing 0.0195 eV (ratio 0.16, weak); vs hbar*omega 20 eV (ratio 0.00015, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.003 eV vs smallest non-degenerate level spacing 0.0146 eV (ratio 0.21, weak); vs hbar*omega 20 eV (ratio 0.00015, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00284 eV vs smallest non-degenerate level spacing 0.00298 eV (ratio 0.95, marginal); vs hbar*omega 20 eV (ratio 0.00014, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0026 eV vs smallest non-degenerate level spacing 0.00664 eV (ratio 0.39, weak); vs hbar*omega 20 eV (ratio 0.00013, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0023 eV vs smallest non-degenerate level spacing 0.00601 eV (ratio 0.38, weak); vs hbar*omega 20 eV (ratio 0.00011, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.002 eV vs smallest non-degenerate level spacing 0.00121 eV (ratio 1.65, marginal); vs hbar*omega 20 eV (ratio 0.0001, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00185 eV vs smallest non-degenerate level spacing 0.00525 eV (ratio 0.35, weak); vs hbar*omega 20 eV (ratio 9.3e-05, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00182 eV vs smallest non-degenerate level spacing 0.00376 eV (ratio 0.48, weak); vs hbar*omega 20 eV (ratio 9.1e-05, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00181 eV vs smallest non-degenerate level spacing 0.0142 eV (ratio 0.13, weak); vs hbar*omega 20 eV (ratio 9.1e-05, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00174 eV vs smallest non-degenerate level spacing 0.0168 eV (ratio 0.10, weak); vs hbar*omega 20 eV (ratio 8.7e-05, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0016 eV vs smallest non-degenerate level spacing 0.00934 eV (ratio 0.17, weak); vs hbar*omega 20 eV (ratio 8e-05, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00168 eV vs smallest non-degenerate level spacing 0.00495 eV (ratio 0.34, weak); vs hbar*omega 20 eV (ratio 8.4e-05, ok) (weak)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00183 eV vs smallest non-degenerate level spacing 0.00238 eV (ratio 0.77, marginal); vs hbar*omega 20 eV (ratio 9.2e-05, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00202 eV vs smallest non-degenerate level spacing 0.00203 eV (ratio 1.00, marginal); vs hbar*omega 20 eV (ratio 0.0001, ok) (marginal); 2 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00223 eV vs smallest non-degenerate level spacing 0.00249 eV (ratio 0.90, marginal); vs hbar*omega 20 eV (ratio 0.00011, ok) (marginal); 2 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:1070: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00241 eV vs smallest non-degenerate level spacing 0.00116 eV (ratio 2.07, invalid); vs hbar*omega 20 eV (ratio 0.00012, ok) (invalid); 3 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00197 eV vs smallest non-degenerate level spacing 0.00189 eV (ratio 1.04, marginal); vs hbar*omega 20 eV (ratio 9.9e-05, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00226 eV vs smallest non-degenerate level spacing 0.00393 eV (ratio 0.58, marginal); vs hbar*omega 20 eV (ratio 0.00011, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00191 eV vs smallest non-degenerate level spacing 0.0101 eV (ratio 0.19, weak); vs hbar*omega 20 eV (ratio 9.6e-05, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00291 eV vs smallest non-degenerate level spacing 0.0113 eV (ratio 0.26, weak); vs hbar*omega 20 eV (ratio 0.00015, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00344 eV vs smallest non-degenerate level spacing 0.014 eV (ratio 0.24, weak); vs hbar*omega 20 eV (ratio 0.00017, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00206 eV vs smallest non-degenerate level spacing 0.0142 eV (ratio 0.14, weak); vs hbar*omega 20 eV (ratio 0.0001, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00285 eV vs smallest non-degenerate level spacing 0.00419 eV (ratio 0.68, marginal); vs hbar*omega 20 eV (ratio 0.00014, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0023 eV vs smallest non-degenerate level spacing 0.00582 eV (ratio 0.40, weak); vs hbar*omega 20 eV (ratio 0.00012, ok) (weak); 1 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00337 eV vs smallest non-degenerate level spacing 0.0173 eV (ratio 0.20, weak); vs hbar*omega 20 eV (ratio 0.00017, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00328 eV vs smallest non-degenerate level spacing 0.0267 eV (ratio 0.12, weak); vs hbar*omega 20 eV (ratio 0.00016, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00217 eV vs smallest non-degenerate level spacing 0.00406 eV (ratio 0.53, marginal); vs hbar*omega 20 eV (ratio 0.00011, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+v040.py:618: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00248 eV vs smallest non-degenerate level spacing 0.00136 eV (ratio 1.82, marginal); vs hbar*omega 20 eV (ratio 0.00012, ok) (marginal); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+validity_diag.py:87: HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00248 eV vs smallest non-degenerate level spacing 0.00136 eV (ratio 1.82, marginal); vs hbar*omega 20 eV (ratio 0.00012, ok) (marginal); 4 near-degenerate level splitting(s) <= 0.001 eV excluded from the gap criterion (degenerate target subspace: governed by the 1/omega ratio and photon-resonance diagnostics); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(model, drive, k, vv_order=1,

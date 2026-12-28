@@ -418,10 +418,31 @@ def inspect_wannier_input(cfg: dict, model=None) -> dict:
         except Exception as exc:                          # noqa: BLE001
             centres["wrap"] = dict(available=False, reason=str(exc), modified=False)
     if not centres["available"]:
-        issue("CENTRES_MISSING", "warn",
-              "wannier90_centres.xyz is missing or not configured; Wannier "
-              "centres fall back to atom positions and the Peierls phase "
-              "A.(R+tau_j-tau_i) is approximate")
+        n_distinct = 0
+        if model is not None and getattr(model, "tau", None) is not None:
+            tau_arr = np.asarray(model.tau, float).reshape(-1, 3)
+            if tau_arr.size:
+                n_distinct = len({tuple(np.round(row, 6)) for row in tau_arr})
+        rigorous = str(cfg.get("calc_mode", "")).lower() in ("rigorous", "strict")
+        detail = (
+            "wannier90_centres.xyz is missing or not configured; Wannier "
+            "centres fall back to atom positions and the Peierls phase "
+            "A.(R+tau_j-tau_i) is approximate. "
+            "peierls_geometry = BRAVAIS_ONLY; "
+            "wannier_centres_status = MISSING; "
+            "physical_validation = LIMITED")
+        if n_distinct > 1:
+            detail += (
+                f" ({n_distinct} distinct fallback centres for "
+                f"{num_wann} Wannier functions; atomic positions must not "
+                "be used as true Wannier centres)")
+            if rigorous:
+                detail += (
+                    ". Full physical validation mode: please supply the "
+                    "original wannier90_centres.xyz (or a wout/chk from which "
+                    "the centres can be recovered) before topological "
+                    "interpretation")
+        issue("CENTRES_MISSING", "warn", detail)
     elif centres["wrap"] and centres["wrap"].get("n_outside_home_cell", 0):
         issue("CENTRES_OUTSIDE_CELL", "info",
               f"{centres['wrap']['n_outside_home_cell']} Wannier centres lie "

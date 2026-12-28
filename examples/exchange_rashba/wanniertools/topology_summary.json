@@ -1,0 +1,235 @@
+{
+  "static": {
+    "hr_source": "wannier90_hr.dat",
+    "wt_returncode": 0,
+    "n_bulk_kpoints": 0,
+    "chern": [
+      [
+        "k1=0.0, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k1=0.5, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.0, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.5, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k3=0.0, k1-k2 plane",
+        "-2"
+      ],
+      [
+        "k3=0.5, k1-k2 plane",
+        "-2"
+      ]
+    ],
+    "chern_tail": [
+      "  WannierTools : An open-source software package for novel topological materials",
+      "  QuanSheng Wu and ShengNan Zhang and Hai-Feng Song and Matthias Troyer and Alexey A. Soluyanov",
+      "  Computer Physics Communications 224, 405 (2018)",
+      "j.cpc.2017.09.033",
+      "  ",
+      "  For bugs, please report to wuquansheng@gmail.com                   ",
+      "  or wanniertools@groups.google.com.                 ",
+      "  More information could find on www.wanniertools.com            ",
+      "  See you next time :)",
+      "  ======================================================================="
+    ]
+  },
+  "dressed_plus": {
+    "hr_source": "wannier90_hr.dat",
+    "wt_returncode": 0,
+    "n_bulk_kpoints": 0,
+    "chern": [
+      [
+        "k1=0.0, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k1=0.5, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.0, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.5, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k3=0.0, k1-k2 plane",
+        "-2"
+      ],
+      [
+        "k3=0.5, k1-k2 plane",
+        "-2"
+      ]
+    ],
+    "chern_tail": [
+      "  WannierTools : An open-source software package for novel topological materials",
+      "  QuanSheng Wu and ShengNan Zhang and Hai-Feng Song and Matthias Troyer and Alexey A. Soluyanov",
+      "  Computer Physics Communications 224, 405 (2018)",
+      "j.cpc.2017.09.033",
+      "  ",
+      "  For bugs, please report to wuquansheng@gmail.com                   ",
+      "  or wanniertools@groups.google.com.                 ",
+      "  More information could find on www.wanniertools.com            ",
+      "  See you next time :)",
+      "  ======================================================================="
+    ]
+  },
+  "dressed_minus": {
+    "hr_source": "wannier90_hr.dat",
+    "wt_returncode": 0,
+    "n_bulk_kpoints": 0,
+    "chern": [
+      [
+        "k1=0.0, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k1=0.5, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.0, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.5, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k3=0.0, k1-k2 plane",
+        "-2"
+      ],
+      [
+        "k3=0.5, k1-k2 plane",
+        "-2"
+      ]
+    ],
+    "chern_tail": [
+      "  WannierTools : An open-source software package for novel topological materials",
+      "  QuanSheng Wu and ShengNan Zhang and Hai-Feng Song and Matthias Troyer and Alexey A. Soluyanov",
+      "  Computer Physics Communications 224, 405 (2018)",
+      "j.cpc.2017.09.033",
+      "  ",
+      "  For bugs, please report to wuquansheng@gmail.com                   ",
+      "  or wanniertools@groups.google.com.                 ",
+      "  More information could find on www.wanniertools.com            ",
+      "  See you next time :)",
+      "  ======================================================================="
+    ]
+  },
+  "dressed_plus_Mrev": {
+    "hr_source": "dressed_plus_Mrev_hr.dat",
+    "wt_returncode": 0,
+    "n_bulk_kpoints": 0,
+    "chern": [
+      [
+        "k1=0.0, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k1=0.5, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.0, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.5, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k3=0.0, k1-k2 plane",
+        "2"
+      ],
+      [
+        "k3=0.5, k1-k2 plane",
+        "2"
+      ]
+    ],
+    "chern_tail": [
+      "  WannierTools : An open-source software package for novel topological materials",
+      "  QuanSheng Wu and ShengNan Zhang and Hai-Feng Song and Matthias Troyer and Alexey A. Soluyanov",
+      "  Computer Physics Communications 224, 405 (2018)",
+      "j.cpc.2017.09.033",
+      "  ",
+      "  For bugs, please report to wuquansheng@gmail.com                   ",
+      "  or wanniertools@groups.google.com.                 ",
+      "  More information could find on www.wanniertools.com            ",
+      "  See you next time :)",
+      "  ======================================================================="
+    ]
+  },
+  "dressed_minus_Mrev": {
+    "hr_source": "dressed_minus_Mrev_hr.dat",
+    "wt_returncode": 0,
+    "n_bulk_kpoints": 0,
+    "chern": [
+      [
+        "k1=0.0, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k1=0.5, k2-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.0, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k2=0.5, k1-k3 plane",
+        "0"
+      ],
+      [
+        "k3=0.0, k1-k2 plane",
+        "2"
+      ],
+      [
+        "k3=0.5, k1-k2 plane",
+        "2"
+      ]
+    ],
+    "chern_tail": [
+      "  WannierTools : An open-source software package for novel topological materials",
+      "  QuanSheng Wu and ShengNan Zhang and Hai-Feng Song and Matthias Troyer and Alexey A. Soluyanov",
+      "  Computer Physics Communications 224, 405 (2018)",
+      "j.cpc.2017.09.033",
+      "  ",
+      "  For bugs, please report to wuquansheng@gmail.com                   ",
+      "  or wanniertools@groups.google.com.                 ",
+      "  More information could find on www.wanniertools.com            ",
+      "  See you next time :)",
+      "  ======================================================================="
+    ]
+  },
+  "slab_dressed_plus": {
+    "wt_returncode": 0,
+    "has_slabek": true,
+    "slabek_lines": 9761
+  },
+  "wt_version": "2.7.1 (external compiled wt.x)",
+  "floquet_soc_version": "0.4.8",
+  "conventions": "Wilson-loop Chern signs follow WannierTools orientation; |C|=2 with fixed M; flipping light helicity alone does not flip C; reversing both M and helicity gives the time-reversed Chern sign.",
+  "bulk_band_agreement_A_to_K": {
+    "n_kpoints": 121,
+    "max_abs_diff_ev": 4.969999967130434e-10
+  },
+  "edge_states": {
+    "method": "WannierTools SlabBand_calc, NSLAB=20",
+    "figure": "edge_states.png",
+    "bulk_data": "slabek.dat",
+    "surface_weight_threshold": 0.35
+  }
+}

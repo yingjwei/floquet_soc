@@ -1,9 +1,9 @@
 {
-  "version": "0.4.7",
-  "release": "Release 0.4.7: scientific-correctness patch decoupling the explicit Fourier/Bessel truncation pmax from the Sambe photon window m_sp across all first-order van Vleck paths (bands, field scans, HR export, read-back, convergence and diagnostics), restoring HR export consistency on real materials, with reproducible example roots, unified handedness definition, resource estimates and explicit wsvec configuration.",
+  "version": "0.4.8",
+  "release": "Release 0.4.8: material-validation and release-stability patch on the frozen 0.4.7 physics core. Integrates the MoS2, WS2 and exchange_rashba reference models with their true Wannier centres, recovers real Wannier centres where original wannier90.wout data exist, makes missing-centre Bravais-only geometry explicit, completes dressed-HR export/read-back checks on real semiconductors, clarifies high-frequency validity limits and publishes the final layered verification report.",
   "algorithm_version": "vv1-peierls-ndegen-wsvec-0.4.7",
   "input": "floquet.in",
-  "input_sha256": "4585f2c4967dd66458367a1715bed534360b1d0c321aaf15f6467050cdf9eb0f",
+  "input_sha256": "6fe46f2c1649072f98660a04f9c97aeeee695545e64c614a1798cd3b24ac81b3",
   "name": "graphene",
   "root": ".",
   "seedname": "wannier90",

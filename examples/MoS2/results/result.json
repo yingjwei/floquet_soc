@@ -1,0 +1,3112 @@
+{
+  "version": "0.4.8",
+  "release": "Release 0.4.8: material-validation and release-stability patch on the frozen 0.4.7 physics core. Integrates the MoS2, WS2 and exchange_rashba reference models with their true Wannier centres, recovers real Wannier centres where original wannier90.wout data exist, makes missing-centre Bravais-only geometry explicit, completes dressed-HR export/read-back checks on real semiconductors, clarifies high-frequency validity limits and publishes the final layered verification report.",
+  "algorithm_version": "vv1-peierls-ndegen-wsvec-0.4.7",
+  "input": "floquet.in",
+  "input_sha256": "fb1c463e8f49b472fbc3c31fe106276d18b25e88e1efba32f4ed914b293bf477",
+  "name": "MoS2",
+  "root": ".",
+  "seedname": "wannier90",
+  "model_fingerprint": "534dc2e0aefe06bf4158",
+  "output_level": "standard",
+  "calc_mode": "standard",
+  "solver_settings": {
+    "mode": "standard",
+    "pmax": 4,
+    "n_step": 300,
+    "m_sp": 8,
+    "nk_seg": 120,
+    "do_exact": false,
+    "do_quasi": false,
+    "exact_n_harm": 3,
+    "solver": "first-order van Vleck",
+    "n_photons": 4
+  },
+  "threads": {
+    "requested": 4,
+    "env_set": true,
+    "controlled": [
+      "libscipy_openblas64_-ed4f167a5330424524f45258e7ca2c8d.dll:scipy_openblas_set_num_threads64_"
+    ],
+    "native": true
+  },
+  "model": {
+    "kind": "wannier90",
+    "num_wann": 6,
+    "num_occupied_bands": 2,
+    "num_electrons": 2,
+    "fermi_ev": 0.8,
+    "energy_reference": "fermi",
+    "lattice_rows_angstrom": [
+      [
+        3.19,
+        0.0,
+        0.0
+      ],
+      [
+        1.595,
+        2.7626210380723593,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        20.0
+      ]
+    ],
+    "wannier_centres": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "tau_source": "wannier90_centres.xyz",
+    "orbital_order": "Wannier90 .win/.hr basis order; no reordering applied",
+    "spinor_model": true,
+    "spinors": true,
+    "spinors_source": "win spinors",
+    "spin_degeneracy_factor": 1
+  },
+  "wannier_files": [
+    {
+      "file": "win",
+      "path": "wannier90.win",
+      "exists": true,
+      "origin": "explicit",
+      "expected": "wannier90.win"
+    },
+    {
+      "file": "hr",
+      "path": "wannier90_hr.dat",
+      "exists": true,
+      "origin": "explicit",
+      "expected": "wannier90_hr.dat"
+    },
+    {
+      "file": "centres",
+      "path": "wannier90_centres.xyz",
+      "exists": true,
+      "origin": "explicit",
+      "expected": "wannier90_centres.xyz"
+    },
+    {
+      "file": "wsvec",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90_wsvec.dat"
+    },
+    {
+      "file": "chk",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.chk"
+    },
+    {
+      "file": "eig",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.eig"
+    },
+    {
+      "file": "spn",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.spn"
+    },
+    {
+      "file": "wout",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.wout"
+    },
+    {
+      "file": "amn",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90_amn.dat"
+    },
+    {
+      "file": "mmn",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90_mmn.dat"
+    }
+  ],
+  "warnings": [],
+  "drive": {
+    "hw": 20.0,
+    "omega": 20.0,
+    "gamma": 0.1595,
+    "A0": 0.05,
+    "q0": 0.05,
+    "e_peak": 10.0,
+    "a_ref": 3.19,
+    "polarization": "circular",
+    "ratio": 1.0,
+    "phi": 1.5707963267948966,
+    "sign": 1,
+    "e1": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "e2": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "period": 0.3141592653589793
+  },
+  "calcs": [
+    "bands",
+    "export_dressed"
+  ],
+  "tasks_executed": [
+    "bands",
+    "export_dressed"
+  ],
+  "topology_status": "NOT_COMPUTED",
+  "status": "OK",
+  "energy_reference": {
+    "name": "fermi",
+    "e_ref_ev": 0.8,
+    "shared_by_static_and_effective": true
+  },
+  "figures": [
+    "bands_comparison.png"
+  ],
+  "output_files": [
+    "bands_comparison.png",
+    "result.json",
+    "run.log",
+    "bands_static.dat",
+    "bands_data.npz",
+    "bands_effective.dat",
+    "gap_report.csv",
+    "wannier90_hr.dat"
+  ],
+  "gaps": [
+    {
+      "kind": "path_static",
+      "scope": "high-symmetry k path only (not a global BZ gap)",
+      "mesh": "kpath:nk_seg=120",
+      "num_occupied_bands": 2,
+      "min_direct_gap_ev": 1.589799518874842,
+      "indirect_gap_ev": 1.589799518874842,
+      "min_gap_k_frac": [
+        0.666666666667,
+        0.333333333333,
+        0.0
+      ],
+      "vbm_k_frac": [
+        0.666666666667,
+        0.333333333333,
+        0.0
+      ],
+      "cbm_k_frac": [
+        0.666666666667,
+        0.333333333333,
+        0.0
+      ],
+      "vbm_ev": 0.008200481125158254,
+      "cbm_ev": 1.598,
+      "truncation_status": "PASS",
+      "physics_status": "NOT_VALIDATED",
+      "exact_status": "NOT_REQUESTED",
+      "elapsed_s": null,
+      "cache_key": "",
+      "hw_ev": 20.0,
+      "kA_inv_ang": 0.05,
+      "gamma": 0.1595,
+      "E0_v_nm": 10.0,
+      "sign": 1,
+      "polarization": "circular",
+      "ellipticity": 1.0,
+      "phi_rad": 1.5707963267948966,
+      "exact_solver_status": "NOT_REQUESTED",
+      "validity_status": "NOT_VALIDATED",
+      "exact_validation_scope": "not requested"
+    },
+    {
+      "kind": "path_effective",
+      "scope": "high-symmetry k path only (not a global BZ gap)",
+      "mesh": "kpath:nk_seg=120",
+      "num_occupied_bands": 2,
+      "min_direct_gap_ev": 1.5682467958045394,
+      "indirect_gap_ev": 1.5682467958045394,
+      "min_gap_k_frac": [
+        0.333333333333,
+        0.666666666667,
+        0.0
+      ],
+      "vbm_k_frac": [
+        0.333333333333,
+        0.666666666667,
+        0.0
+      ],
+      "cbm_k_frac": [
+        0.333333333333,
+        0.666666666667,
+        0.0
+      ],
+      "vbm_ev": 0.024243559987675523,
+      "cbm_ev": 1.592490355792215,
+      "truncation_status": "PASS",
+      "physics_status": "NOT_VALIDATED",
+      "exact_status": "NOT_REQUESTED",
+      "elapsed_s": null,
+      "cache_key": "",
+      "hw_ev": 20.0,
+      "kA_inv_ang": 0.05,
+      "gamma": 0.1595,
+      "E0_v_nm": 10.0,
+      "sign": 1,
+      "polarization": "circular",
+      "ellipticity": 1.0,
+      "phi_rad": 1.5707963267948966,
+      "exact_solver_status": "NOT_REQUESTED",
+      "validity_status": "NOT_VALIDATED",
+      "exact_validation_scope": "not requested"
+    }
+  ],
+  "gap_scope_note": "path gaps are sampled on the high-symmetry k path only and are not global Brillouin-zone gaps; direct-gap closure is not evidence of a topological phase transition",
+  "export_validation": {
+    "status": "PASS",
+    "method": "independent read-back of wannier90_hr.dat vs k-space H_eff",
+    "max_matrix_abs_diff_ev": 3.1087136933630337e-15,
+    "max_spectral_abs_diff_ev": 3.9968028886505635e-15,
+    "max_hermiticity_ev": 4.47545209131181e-16,
+    "n_kpoints": 13,
+    "resource_estimate": {
+      "num_wann": 6,
+      "n_rpoints": 25,
+      "decimals": 15,
+      "estimated_file_bytes": 66678,
+      "estimated_file_mb": 0.064,
+      "estimated_peak_memory_bytes": 211278,
+      "estimated_peak_memory_mb": 0.201,
+      "strictly_zero_r_blocks": 0,
+      "potential_compaction_savings_bytes": 0,
+      "r_minus_r_paired": true,
+      "compaction_enabled": false,
+      "lossy_truncation_enabled": false,
+      "note": "diagnostic estimate only; exported wannier90_hr.dat always keeps full precision (decimals=15), ndegen=1, R/-R pairing, Hermiticity and Fourier read-back"
+    },
+    "n_rpoints": 25,
+    "num_wann": 6,
+    "ndegen_all_one": true
+  },
+  "validity_diagnostics": {
+    "mode": "standard",
+    "bessel": {
+      "truncation_residual": 3.942476676500724e-08,
+      "truncation_residual_actual": 3.942476676500724e-08,
+      "truncation_tail_weight_actual": 1.5543122344752192e-15,
+      "gmax": 0.1595,
+      "pmax": 4
+    },
+    "pmax_eigen_diff_ev": 6.106226635438361e-16,
+    "kgrid_gap_diff_ev": null,
+    "kgrid_details": null,
+    "wannier_diff_ev": null,
+    "hr_readback": {
+      "status": "PASS",
+      "max_matrix_abs_diff_ev": 3.1087136933630337e-15,
+      "max_spectral_abs_diff_ev": 3.9968028886505635e-15,
+      "max_hermiticity_ev": 4.47545209131181e-16,
+      "note": "HR export read-back error (file format check); not a DFT-to-Wannier fitting error"
+    },
+    "exact_solvers": null,
+    "exact_kpoints": null,
+    "rigorous_convergence": null,
+    "wannier_notes": [
+      "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked",
+      "KMESH_UNVERIFIED: Gamma presence on the original k mesh could not be verified"
+    ],
+    "kpath_gap_diff_ev": 0.0,
+    "kpath_details": {
+      "source": "k-path nk_seg refinement (1D sampling proxy)",
+      "nk_seg": [
+        120,
+        240
+      ]
+    }
+  },
+  "exact_solvers": {
+    "do_quasi": false,
+    "do_exact": false,
+    "quasi_status": "NOT_REQUESTED",
+    "exact_status": "NOT_REQUESTED",
+    "n_kpoints": 0
+  },
+  "physics_validity": {
+    "status": "NOT_VALIDATED",
+    "report": {
+      "schema": "floquet_soc.physics_validity/1",
+      "physics_status": "NOT_VALIDATED",
+      "physics_valid": false,
+      "description": "not all error sources were evaluated (k_mesh_discretization, wannier_interpolation); cannot claim validity",
+      "components": {
+        "harmonic_truncation": {
+          "status": "PASS",
+          "bessel_tail_at_gmax": 3.942476676500724e-08,
+          "bessel_tail_actual_bonds": 3.942476676500724e-08,
+          "bessel_tail_weight_actual": 1.5543122344752192e-15,
+          "gmax": 0.1595,
+          "pmax": 4,
+          "pmax_eigen_diff_ev": 6.106226635438361e-16,
+          "pmax_check_status": "PASS",
+          "thresholds": {
+            "tail_warn": 0.001,
+            "tail_fail": 0.01,
+            "pmax_eig_warn_ev": 0.0001,
+            "pmax_eig_fail_ev": 0.001
+          },
+          "note": "harmonic convergence of the Fourier/Bessel series is NOT by itself evidence that the 1/omega expansion is valid"
+        },
+        "photon_resonance": {
+          "status": "PASS",
+          "worst_status": "NEAR_DEGENERATE",
+          "resonance_valid": true,
+          "n_strong_resonance_channels": 0,
+          "n_near_degenerate_pairs": 2,
+          "max_ratio_significant": 0.01179954466220589,
+          "resonance_points_checked": 8,
+          "reference": "eigenbasis of time-averaged H_0(k)",
+          "near_degenerate_note": "near-degenerate pairs are reported separately as a degenerate-subspace diagnostic; only strong or significant resonant channels affect this status",
+          "thresholds": {
+            "detuning_ev": 0.05,
+            "coupling_ev": 0.01,
+            "ratio_warn": 0.1,
+            "ratio_fail": 0.5
+          },
+          "details": [
+            {
+              "k": [
+                0.666666666667,
+                0.333333333333,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 12,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 1,
+              "near_degenerate_pairs": [
+                {
+                  "bands_1based": [
+                    3,
+                    4
+                  ],
+                  "splitting_ev": 0.0
+                }
+              ],
+              "max_matrix_element_ev": 0.21571310955851702,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.009999438358241278,
+              "status": "NEAR_DEGENERATE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.660911179424403,
+              "min_energy_gap_ev": 0.0,
+              "top_channels": [
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": 1,
+                  "detuning_ev": 21.5725225588027,
+                  "matrix_element_ev": 0.215713109558517,
+                  "ratio": 0.009999438358241278,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": -1,
+                  "detuning_ev": -21.572522558802703,
+                  "matrix_element_ev": 0.21571310955851694,
+                  "ratio": 0.009999438358241275,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": 1,
+                  "detuning_ev": 21.7185225588027,
+                  "matrix_element_ev": 0.21571310955851702,
+                  "ratio": 0.00993221840824926,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": -1,
+                  "detuning_ev": -21.718522558802704,
+                  "matrix_element_ev": 0.215713109558517,
+                  "ratio": 0.009932218408249259,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 5,
+                  "partner_band_1based": 4,
+                  "p": -1,
+                  "detuning_ev": -21.771771625941962,
+                  "matrix_element_ev": 0.08046552608399234,
+                  "ratio": 0.0036958648779924896,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 21.7185225588027,
+                    "matrix_element_ev": 0.21571310955851702,
+                    "ratio": 0.00993221840824926,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -16.36370581525534,
+                    "matrix_element_ev": 0.033252679876300824,
+                    "ratio": 0.0020320995898924347,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 21.5725225588027,
+                    "matrix_element_ev": 0.215713109558517,
+                    "ratio": 0.009999438358241278,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -16.655705815255338,
+                    "matrix_element_ev": 0.03325267987630081,
+                    "ratio": 0.001996473775722187,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -21.718522558802704,
+                    "matrix_element_ev": 0.215713109558517,
+                    "ratio": 0.009932218408249259,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.91777162594196,
+                    "matrix_element_ev": 0.0804655260839923,
+                    "ratio": 0.003671245756970703,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -21.572522558802703,
+                    "matrix_element_ev": 0.21571310955851694,
+                    "ratio": 0.009999438358241275,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.77177162594196,
+                    "matrix_element_ev": 0.08046552608399228,
+                    "ratio": 0.0036958648779924874,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.771771625941962,
+                    "matrix_element_ev": 0.08046552608399234,
+                    "ratio": 0.0036958648779924896,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 16.655705815255338,
+                    "matrix_element_ev": 0.03325267987630081,
+                    "ratio": 0.001996473775722187,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.91777162594196,
+                    "matrix_element_ev": 0.08046552608399234,
+                    "ratio": 0.0036712457569707054,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 16.363705815255337,
+                    "matrix_element_ev": 0.03325267987630082,
+                    "ratio": 0.0020320995898924347,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.6194444444446834,
+                0.38055555555531667,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 26,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 0,
+              "near_degenerate_pairs": [],
+              "max_matrix_element_ev": 0.19595476565707692,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.008877901706757787,
+              "status": "NO_STRONG_RESONANCE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6673642511104003,
+              "min_energy_gap_ev": 0.01904834960373636,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": 1,
+                  "detuning_ev": 22.07219364773072,
+                  "matrix_element_ev": 0.19595476565707692,
+                  "ratio": 0.008877901706757787,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": -1,
+                  "detuning_ev": -22.07219364773072,
+                  "matrix_element_ev": 0.1959547656570769,
+                  "ratio": 0.008877901706757785,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": -1,
+                  "detuning_ev": -21.97096386305887,
+                  "matrix_element_ev": 0.19371914115696326,
+                  "ratio": 0.008817052468174833,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": 1,
+                  "detuning_ev": 21.97096386305887,
+                  "matrix_element_ev": 0.19371914115696326,
+                  "ratio": 0.008817052468174833,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 5,
+                  "p": 1,
+                  "detuning_ev": 21.500134932121945,
+                  "matrix_element_ev": 0.0818087552405877,
+                  "ratio": 0.0038050345032189818,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 22.07219364773072,
+                    "matrix_element_ev": 0.19595476565707692,
+                    "ratio": 0.008877901706757787,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -16.26929658666427,
+                    "matrix_element_ev": 0.05237301552046442,
+                    "ratio": 0.0032191321389637637,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.030192842418181463,
+                    "ratio": 0.0015096421209090732,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.03019284241818143,
+                    "ratio": 0.0015096421209090717,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 21.97096386305887,
+                    "matrix_element_ev": 0.19371914115696326,
+                    "ratio": 0.008817052468174833,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -16.528901204819185,
+                    "matrix_element_ev": 0.053556879286131925,
+                    "ratio": 0.0032401959829318127,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.03553646250991713,
+                    "ratio": 0.0017768231254958564,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.035536462509917106,
+                    "ratio": 0.0017768231254958553,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -18.02903613694113,
+                    "matrix_element_ev": 0.010827566740929282,
+                    "ratio": 0.0006005627066631596,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -22.07219364773072,
+                    "matrix_element_ev": 0.1959547656570769,
+                    "ratio": 0.008877901706757785,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.658509765605007,
+                    "matrix_element_ev": 0.08061194686383177,
+                    "ratio": 0.0037219526059843835,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.04451909373065554,
+                    "ratio": 0.002225954686532777,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.044519093730655525,
+                    "ratio": 0.0022259546865327764,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.341490234394993,
+                    "matrix_element_ev": 0.03804972483751223,
+                    "ratio": 0.0020745165388011523,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -21.97096386305887,
+                    "matrix_element_ev": 0.19371914115696326,
+                    "ratio": 0.008817052468174833,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.500134932121945,
+                    "matrix_element_ev": 0.0818087552405877,
+                    "ratio": 0.0038050345032189818,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.04755454354375884,
+                    "ratio": 0.002377727177187942,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.047554543543758834,
+                    "ratio": 0.002377727177187942,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.499865067878055,
+                    "matrix_element_ev": 0.037027067310838664,
+                    "ratio": 0.002001477695917362,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.500134932121945,
+                    "matrix_element_ev": 0.08180875524058769,
+                    "ratio": 0.003805034503218981,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 16.528901204819185,
+                    "matrix_element_ev": 0.05355687928613194,
+                    "ratio": 0.0032401959829318136,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.499865067878055,
+                    "matrix_element_ev": 0.0370270673108387,
+                    "ratio": 0.002001477695917364,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.658509765605007,
+                    "matrix_element_ev": 0.08061194686383179,
+                    "ratio": 0.003721952605984384,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 16.26929658666427,
+                    "matrix_element_ev": 0.05237301552046442,
+                    "ratio": 0.0032191321389637637,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.341490234394993,
+                    "matrix_element_ev": 0.03804972483751225,
+                    "ratio": 0.0020745165388011528,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.570833333333475,
+                0.42916666666652503,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 34,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 0,
+              "near_degenerate_pairs": [],
+              "max_matrix_element_ev": 0.1652879380333705,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.0073271056120987185,
+              "status": "NO_STRONG_RESONANCE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6804513961750953,
+              "min_energy_gap_ev": 0.023176595743313655,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": 1,
+                  "detuning_ev": 22.55842167205049,
+                  "matrix_element_ev": 0.1652879380333705,
+                  "ratio": 0.0073271056120987185,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": -1,
+                  "detuning_ev": -22.558421672050493,
+                  "matrix_element_ev": 0.1652879380333705,
+                  "ratio": 0.007327105612098718,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": 1,
+                  "detuning_ev": 22.505106112598767,
+                  "matrix_element_ev": 0.16109940510437187,
+                  "ratio": 0.0071583490563586144,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": -1,
+                  "detuning_ev": -22.505106112598767,
+                  "matrix_element_ev": 0.16109940510437182,
+                  "ratio": 0.007158349056358612,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 5,
+                  "p": -1,
+                  "detuning_ev": -16.275595367745513,
+                  "matrix_element_ev": 0.0890188518267196,
+                  "ratio": 0.005469468232365527,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 22.55842167205049,
+                    "matrix_element_ev": 0.1652879380333705,
+                    "ratio": 0.0073271056120987185,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -16.099434461612123,
+                    "matrix_element_ev": 0.08793643239193275,
+                    "ratio": 0.005462082075094655,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 23.900565538387877,
+                    "matrix_element_ev": 0.044375929484045354,
+                    "ratio": 0.0018566895169392953,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.019982193782804247,
+                    "ratio": 0.0009991096891402123,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.019982193782804233,
+                    "ratio": 0.0009991096891402117,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 22.505106112598767,
+                    "matrix_element_ev": 0.16109940510437187,
+                    "ratio": 0.0071583490563586144,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -16.275595367745513,
+                    "matrix_element_ev": 0.0890188518267196,
+                    "ratio": 0.005469468232365527,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 23.724404632254487,
+                    "matrix_element_ev": 0.05150476699112599,
+                    "ratio": 0.002170961412498535,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.026105725727790425,
+                    "ratio": 0.0013052862863895212,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.0261057257277904,
+                    "ratio": 0.00130528628638952,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -22.558421672050493,
+                    "matrix_element_ev": 0.1652879380333705,
+                    "ratio": 0.007327105612098718,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.342143866337388,
+                    "matrix_element_ev": 0.0758880123405949,
+                    "ratio": 0.0035557820627519906,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.657856133662612,
+                    "matrix_element_ev": 0.06141683625981123,
+                    "ratio": 0.003291741335115272,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.021884769891798453,
+                    "ratio": 0.0010942384945899226,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.021884769891798425,
+                    "ratio": 0.0010942384945899213,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -22.505106112598767,
+                    "matrix_element_ev": 0.16109940510437182,
+                    "ratio": 0.007158349056358612,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.21929851965572,
+                    "matrix_element_ev": 0.07828310598349111,
+                    "ratio": 0.0036892409949827714,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.78070148034428,
+                    "matrix_element_ev": 0.05885360930191103,
+                    "ratio": 0.003133727958112039,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.019782197390962368,
+                    "ratio": 0.0009891098695481184,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.01978219739096234,
+                    "ratio": 0.000989109869548117,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 16.275595367745513,
+                    "matrix_element_ev": 0.08901885182671959,
+                    "ratio": 0.005469468232365526,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.21929851965572,
+                    "matrix_element_ev": 0.07828310598349114,
+                    "ratio": 0.0036892409949827727,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.78070148034428,
+                    "matrix_element_ev": 0.05885360930191105,
+                    "ratio": 0.00313372795811204,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -23.724404632254487,
+                    "matrix_element_ev": 0.05150476699112597,
+                    "ratio": 0.0021709614124985344,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.01133877755623075,
+                    "ratio": 0.0005669388778115376,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 16.099434461612123,
+                    "matrix_element_ev": 0.08793643239193276,
+                    "ratio": 0.005462082075094656,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.342143866337388,
+                    "matrix_element_ev": 0.07588801234059492,
+                    "ratio": 0.0035557820627519915,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.657856133662612,
+                    "matrix_element_ev": 0.06141683625981124,
+                    "ratio": 0.0032917413351152723,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -23.900565538387877,
+                    "matrix_element_ev": 0.044375929484045354,
+                    "ratio": 0.0018566895169392953,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.5236111111111583,
+                0.4763888888888417,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 28,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 0,
+              "near_degenerate_pairs": [],
+              "max_matrix_element_ev": 0.12534175514805046,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.00635348271886761,
+              "status": "NO_STRONG_RESONANCE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6897421643979689,
+              "min_energy_gap_ev": 0.0052331870646495915,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 6,
+                  "p": -1,
+                  "detuning_ev": -15.966393848822594,
+                  "matrix_element_ev": 0.10144220740112847,
+                  "ratio": 0.00635348271886761,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 6,
+                  "partner_band_1based": 1,
+                  "p": 1,
+                  "detuning_ev": 15.966393848822594,
+                  "matrix_element_ev": 0.10144220740112846,
+                  "ratio": 0.006353482718867609,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 5,
+                  "partner_band_1based": 2,
+                  "p": 1,
+                  "detuning_ev": 16.02581182430191,
+                  "matrix_element_ev": 0.09794967099525413,
+                  "ratio": 0.006111994329467976,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 5,
+                  "p": -1,
+                  "detuning_ev": -16.02581182430191,
+                  "matrix_element_ev": 0.09794967099525412,
+                  "ratio": 0.006111994329467975,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": -1,
+                  "detuning_ev": -22.705402832807536,
+                  "matrix_element_ev": 0.12534175514805046,
+                  "ratio": 0.005520349322626481,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -15.966393848822594,
+                    "matrix_element_ev": 0.10144220740112847,
+                    "ratio": 0.00635348271886761,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 22.705402832807536,
+                    "matrix_element_ev": 0.12534175514805046,
+                    "ratio": 0.005520349322626481,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -17.294597167192464,
+                    "matrix_element_ev": 0.06721280471211556,
+                    "ratio": 0.0038863469361181207,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 24.033606151177406,
+                    "matrix_element_ev": 0.08217523378318534,
+                    "ratio": 0.0034191803454830094,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -16.02581182430191,
+                    "matrix_element_ev": 0.09794967099525412,
+                    "ratio": 0.006111994329467975,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 22.683543625664853,
+                    "matrix_element_ev": 0.11843120299223757,
+                    "ratio": 0.005221018591567893,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -17.316456374335147,
+                    "matrix_element_ev": 0.07478173117720499,
+                    "ratio": 0.0043185354763483575,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 23.97418817569809,
+                    "matrix_element_ev": 0.08949908307216851,
+                    "ratio": 0.0037331434297696487,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.010377229432485579,
+                    "ratio": 0.0005188614716242789,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -22.705402832807536,
+                    "matrix_element_ev": 0.12534175514805046,
+                    "ratio": 0.005520349322626481,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 17.294597167192464,
+                    "matrix_element_ev": 0.06721280471211555,
+                    "ratio": 0.00388634693611812,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.67179668163013,
+                    "matrix_element_ev": 0.057547521947724174,
+                    "ratio": 0.0030820559439971376,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.32820331836987,
+                    "matrix_element_ev": 0.05785410785842059,
+                    "ratio": 0.0027125635945429664,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -22.683543625664853,
+                    "matrix_element_ev": 0.11843120299223757,
+                    "ratio": 0.005221018591567893,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 17.316456374335147,
+                    "matrix_element_ev": 0.07478173117720502,
+                    "ratio": 0.004318535476348359,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.709355449966765,
+                    "matrix_element_ev": 0.05303465951523794,
+                    "ratio": 0.0028346598928576214,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.290644550033235,
+                    "matrix_element_ev": 0.0602542017180705,
+                    "ratio": 0.0028300787971201388,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 16.02581182430191,
+                    "matrix_element_ev": 0.09794967099525413,
+                    "ratio": 0.006111994329467976,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -23.97418817569809,
+                    "matrix_element_ev": 0.08949908307216851,
+                    "ratio": 0.0037331434297696487,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.709355449966765,
+                    "matrix_element_ev": 0.05303465951523795,
+                    "ratio": 0.0028346598928576214,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.290644550033235,
+                    "matrix_element_ev": 0.06025420171807051,
+                    "ratio": 0.0028300787971201396,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.013742891340183071,
+                    "ratio": 0.0006871445670091536,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 15.966393848822594,
+                    "matrix_element_ev": 0.10144220740112846,
+                    "ratio": 0.006353482718867609,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -24.033606151177406,
+                    "matrix_element_ev": 0.08217523378318534,
+                    "ratio": 0.0034191803454830094,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.67179668163013,
+                    "matrix_element_ev": 0.05754752194772418,
+                    "ratio": 0.003082055943997138,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.32820331836987,
+                    "matrix_element_ev": 0.0578541078584206,
+                    "ratio": 0.0027125635945429664,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.4763888888888417,
+                0.5236111111111583,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 28,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 0,
+              "near_degenerate_pairs": [],
+              "max_matrix_element_ev": 0.12534175514805046,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.007247451555901023,
+              "status": "NO_STRONG_RESONANCE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6897421643979689,
+              "min_energy_gap_ev": 0.005233187064649147,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": -1,
+                  "detuning_ev": -17.294597167192464,
+                  "matrix_element_ev": 0.12534175514805046,
+                  "ratio": 0.007247451555901023,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": 1,
+                  "detuning_ev": 17.294597167192464,
+                  "matrix_element_ev": 0.12534175514805046,
+                  "ratio": 0.007247451555901023,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": -1,
+                  "detuning_ev": -17.316456374335147,
+                  "matrix_element_ev": 0.11843120299223758,
+                  "ratio": 0.006839228559935934,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": 1,
+                  "detuning_ev": 17.316456374335147,
+                  "matrix_element_ev": 0.11843120299223758,
+                  "ratio": 0.006839228559935934,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 5,
+                  "partner_band_1based": 2,
+                  "p": 1,
+                  "detuning_ev": 16.02581182430191,
+                  "matrix_element_ev": 0.08949908307216851,
+                  "ratio": 0.005584683263062533,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -17.294597167192464,
+                    "matrix_element_ev": 0.12534175514805046,
+                    "ratio": 0.007247451555901023,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -15.966393848822594,
+                    "matrix_element_ev": 0.08217523378318516,
+                    "ratio": 0.00514676229092551,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 24.033606151177406,
+                    "matrix_element_ev": 0.10144220740112847,
+                    "ratio": 0.004220848372193151,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 22.705402832807536,
+                    "matrix_element_ev": 0.06721280471211546,
+                    "ratio": 0.002960211946338966,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -17.316456374335147,
+                    "matrix_element_ev": 0.11843120299223758,
+                    "ratio": 0.006839228559935934,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -16.02581182430191,
+                    "matrix_element_ev": 0.0894990830721685,
+                    "ratio": 0.005584683263062532,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 23.97418817569809,
+                    "matrix_element_ev": 0.09794967099525417,
+                    "ratio": 0.004085630357007992,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 22.683543625664853,
+                    "matrix_element_ev": 0.07478173117720498,
+                    "ratio": 0.0032967393636237083,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.010377229432485603,
+                    "ratio": 0.0005188614716242801,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 17.294597167192464,
+                    "matrix_element_ev": 0.12534175514805046,
+                    "ratio": 0.007247451555901023,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.67179668163013,
+                    "matrix_element_ev": 0.05785410785842057,
+                    "ratio": 0.003098475676705454,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -22.705402832807536,
+                    "matrix_element_ev": 0.06721280471211548,
+                    "ratio": 0.0029602119463389663,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.32820331836987,
+                    "matrix_element_ev": 0.057547521947724146,
+                    "ratio": 0.002698188923309765,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 17.316456374335147,
+                    "matrix_element_ev": 0.11843120299223758,
+                    "ratio": 0.006839228559935934,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -22.683543625664853,
+                    "matrix_element_ev": 0.07478173117720499,
+                    "ratio": 0.003296739363623709,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.709355449966765,
+                    "matrix_element_ev": 0.060254201718070555,
+                    "ratio": 0.0032205386165870074,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.290644550033235,
+                    "matrix_element_ev": 0.053034659515238,
+                    "ratio": 0.0024909842156542513,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 16.02581182430191,
+                    "matrix_element_ev": 0.08949908307216851,
+                    "ratio": 0.005584683263062533,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -23.97418817569809,
+                    "matrix_element_ev": 0.09794967099525417,
+                    "ratio": 0.004085630357007992,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.709355449966765,
+                    "matrix_element_ev": 0.06025420171807057,
+                    "ratio": 0.0032205386165870082,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.290644550033235,
+                    "matrix_element_ev": 0.05303465951523802,
+                    "ratio": 0.002490984215654252,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.013742891340183076,
+                    "ratio": 0.0006871445670091538,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 15.966393848822594,
+                    "matrix_element_ev": 0.08217523378318514,
+                    "ratio": 0.005146762290925509,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -24.033606151177406,
+                    "matrix_element_ev": 0.10144220740112846,
+                    "ratio": 0.004220848372193151,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.67179668163013,
+                    "matrix_element_ev": 0.05785410785842059,
+                    "ratio": 0.0030984756767054554,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.32820331836987,
+                    "matrix_element_ev": 0.05754752194772415,
+                    "ratio": 0.002698188923309765,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.42916666666652503,
+                0.570833333333475,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 34,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 0,
+              "near_degenerate_pairs": [],
+              "max_matrix_element_ev": 0.16528793803337044,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.00947666174044022,
+              "status": "NO_STRONG_RESONANCE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6804513961750953,
+              "min_energy_gap_ev": 0.023176595743314987,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": -1,
+                  "detuning_ev": -17.44157832794951,
+                  "matrix_element_ev": 0.16528793803337044,
+                  "ratio": 0.00947666174044022,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": 1,
+                  "detuning_ev": 17.44157832794951,
+                  "matrix_element_ev": 0.1652879380333704,
+                  "ratio": 0.009476661740440219,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": -1,
+                  "detuning_ev": -17.494893887401233,
+                  "matrix_element_ev": 0.16109940510437193,
+                  "ratio": 0.009208367089347481,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": 1,
+                  "detuning_ev": 17.494893887401233,
+                  "matrix_element_ev": 0.16109940510437193,
+                  "ratio": 0.009208367089347481,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 5,
+                  "partner_band_1based": 4,
+                  "p": 1,
+                  "detuning_ev": 18.78070148034428,
+                  "matrix_element_ev": 0.07828310598349111,
+                  "ratio": 0.004168273803053711,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -17.44157832794951,
+                    "matrix_element_ev": 0.16528793803337044,
+                    "ratio": 0.00947666174044022,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 23.900565538387877,
+                    "matrix_element_ev": 0.08793643239193275,
+                    "ratio": 0.003679261574404744,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -16.099434461612123,
+                    "matrix_element_ev": 0.04437592948404537,
+                    "ratio": 0.002756365733830986,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.01998219378280418,
+                    "ratio": 0.000999109689140209,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.019982193782804143,
+                    "ratio": 0.0009991096891402071,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -17.494893887401233,
+                    "matrix_element_ev": 0.16109940510437193,
+                    "ratio": 0.009208367089347481,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 23.724404632254487,
+                    "matrix_element_ev": 0.08901885182671958,
+                    "ratio": 0.003752205933365936,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -16.275595367745513,
+                    "matrix_element_ev": 0.05150476699112605,
+                    "ratio": 0.0031645396575290053,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.02610572572779041,
+                    "ratio": 0.0013052862863895205,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.026105725727790404,
+                    "ratio": 0.0013052862863895203,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 17.44157832794951,
+                    "matrix_element_ev": 0.1652879380333704,
+                    "ratio": 0.009476661740440219,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.657856133662612,
+                    "matrix_element_ev": 0.0758880123405949,
+                    "ratio": 0.004067348992131916,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.342143866337388,
+                    "matrix_element_ev": 0.0614168362598113,
+                    "ratio": 0.002877725716987742,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.021884769891798366,
+                    "ratio": 0.0010942384945899183,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.021884769891798366,
+                    "ratio": 0.0010942384945899183,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 17.494893887401233,
+                    "matrix_element_ev": 0.16109940510437193,
+                    "ratio": 0.009208367089347481,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.78070148034428,
+                    "matrix_element_ev": 0.0782831059834911,
+                    "ratio": 0.0041682738030537105,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.21929851965572,
+                    "matrix_element_ev": 0.0588536093019111,
+                    "ratio": 0.002773588827519167,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.019782197390962257,
+                    "ratio": 0.000989109869548113,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.01978219739096225,
+                    "ratio": 0.0009891098695481125,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.78070148034428,
+                    "matrix_element_ev": 0.07828310598349111,
+                    "ratio": 0.004168273803053711,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -23.724404632254487,
+                    "matrix_element_ev": 0.08901885182671958,
+                    "ratio": 0.003752205933365936,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 16.275595367745513,
+                    "matrix_element_ev": 0.05150476699112604,
+                    "ratio": 0.003164539657529005,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.21929851965572,
+                    "matrix_element_ev": 0.05885360930191109,
+                    "ratio": 0.002773588827519166,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.0113387775562308,
+                    "ratio": 0.00056693887781154,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.657856133662612,
+                    "matrix_element_ev": 0.0758880123405949,
+                    "ratio": 0.004067348992131916,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -23.900565538387877,
+                    "matrix_element_ev": 0.08793643239193275,
+                    "ratio": 0.003679261574404744,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.342143866337388,
+                    "matrix_element_ev": 0.0614168362598113,
+                    "ratio": 0.002877725716987742,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 16.099434461612123,
+                    "matrix_element_ev": 0.044375929484045354,
+                    "ratio": 0.0027563657338309853,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.38055555555531667,
+                0.6194444444446834,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 26,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 0,
+              "near_degenerate_pairs": [],
+              "max_matrix_element_ev": 0.19595476565707695,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.010930214316615108,
+              "status": "NO_STRONG_RESONANCE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6673642511104003,
+              "min_energy_gap_ev": 0.01904834960373636,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": -1,
+                  "detuning_ev": -17.92780635226928,
+                  "matrix_element_ev": 0.19595476565707695,
+                  "ratio": 0.010930214316615108,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": 1,
+                  "detuning_ev": 17.92780635226928,
+                  "matrix_element_ev": 0.19595476565707695,
+                  "ratio": 0.010930214316615108,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": -1,
+                  "detuning_ev": -18.02903613694113,
+                  "matrix_element_ev": 0.19371914115696337,
+                  "ratio": 0.01074484180327515,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": 1,
+                  "detuning_ev": 18.02903613694113,
+                  "matrix_element_ev": 0.19371914115696337,
+                  "ratio": 0.01074484180327515,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 5,
+                  "partner_band_1based": 4,
+                  "p": 1,
+                  "detuning_ev": 18.499865067878055,
+                  "matrix_element_ev": 0.08180875524058767,
+                  "ratio": 0.004422127131220811,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -17.92780635226928,
+                    "matrix_element_ev": 0.19595476565707695,
+                    "ratio": 0.010930214316615108,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 23.73070341333573,
+                    "matrix_element_ev": 0.052373015520464444,
+                    "ratio": 0.0022069727394187924,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.03019284241818143,
+                    "ratio": 0.0015096421209090717,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.030192842418181428,
+                    "ratio": 0.0015096421209090714,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -18.02903613694113,
+                    "matrix_element_ev": 0.19371914115696337,
+                    "ratio": 0.01074484180327515,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 23.471098795180815,
+                    "matrix_element_ev": 0.05355687928613194,
+                    "ratio": 0.0022818224128956614,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.035536462509917086,
+                    "ratio": 0.0017768231254958542,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.03553646250991708,
+                    "ratio": 0.001776823125495854,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 21.97096386305887,
+                    "matrix_element_ev": 0.01082756674092928,
+                    "ratio": 0.0004928125506197901,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 17.92780635226928,
+                    "matrix_element_ev": 0.19595476565707695,
+                    "ratio": 0.010930214316615108,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.341490234394993,
+                    "matrix_element_ev": 0.08061194686383177,
+                    "ratio": 0.004395059825218766,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.04451909373065554,
+                    "ratio": 0.002225954686532777,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.04451909373065552,
+                    "ratio": 0.002225954686532776,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 21.658509765605007,
+                    "matrix_element_ev": 0.03804972483751226,
+                    "ratio": 0.0017568025339369134,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 18.02903613694113,
+                    "matrix_element_ev": 0.19371914115696337,
+                    "ratio": 0.01074484180327515,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.499865067878055,
+                    "matrix_element_ev": 0.08180875524058764,
+                    "ratio": 0.004422127131220809,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 20.0,
+                    "matrix_element_ev": 0.047554543543758813,
+                    "ratio": 0.0023777271771879406,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -20.0,
+                    "matrix_element_ev": 0.04755454354375881,
+                    "ratio": 0.00237772717718794,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 21.500134932121945,
+                    "matrix_element_ev": 0.03702706731083874,
+                    "ratio": 0.0017221783690073043,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.499865067878055,
+                    "matrix_element_ev": 0.08180875524058767,
+                    "ratio": 0.004422127131220811,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -23.471098795180815,
+                    "matrix_element_ev": 0.05355687928613194,
+                    "ratio": 0.0022818224128956614,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -21.500134932121945,
+                    "matrix_element_ev": 0.03702706731083874,
+                    "ratio": 0.0017221783690073043,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.341490234394993,
+                    "matrix_element_ev": 0.08061194686383179,
+                    "ratio": 0.004395059825218767,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -23.73070341333573,
+                    "matrix_element_ev": 0.052373015520464444,
+                    "ratio": 0.0022069727394187924,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -21.658509765605007,
+                    "matrix_element_ev": 0.03804972483751226,
+                    "ratio": 0.0017568025339369134,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            },
+            {
+              "k": [
+                0.333333333333,
+                0.666666666667,
+                0.0
+              ],
+              "drive_hw_ev": 20.0,
+              "p_range": [
+                -3,
+                3
+              ],
+              "reference_basis": "eigenbasis of time-averaged H_0(k)",
+              "target_bands_1based": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "n_target_bands": 6,
+              "n_significant_channels": 12,
+              "n_strong_resonance_channels": 0,
+              "n_near_resonant_insignificant_channels": 0,
+              "n_near_degenerate_pairs": 1,
+              "near_degenerate_pairs": [
+                {
+                  "bands_1based": [
+                    3,
+                    4
+                  ],
+                  "splitting_ev": 0.0
+                }
+              ],
+              "max_matrix_element_ev": 0.215713109558517,
+              "min_abs_detuning_strong_ev": null,
+              "max_ratio_significant": 0.01179954466220589,
+              "status": "NEAR_DEGENERATE",
+              "resonance_valid": true,
+              "thresholds_used": {
+                "detuning_ev": 0.05,
+                "coupling_ev": 0.01,
+                "ratio_warn": 0.1,
+                "floor_ev": 0.02,
+                "near_degenerate_ev": 0.001
+              },
+              "mean_energy_ev": 1.6609111794244027,
+              "min_energy_gap_ev": 0.0,
+              "top_channels": [
+                {
+                  "target_band_1based": 1,
+                  "partner_band_1based": 3,
+                  "p": -1,
+                  "detuning_ev": -18.2814774411973,
+                  "matrix_element_ev": 0.21571310955851697,
+                  "ratio": 0.01179954466220589,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 3,
+                  "partner_band_1based": 1,
+                  "p": 1,
+                  "detuning_ev": 18.2814774411973,
+                  "matrix_element_ev": 0.21571310955851697,
+                  "ratio": 0.01179954466220589,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 2,
+                  "partner_band_1based": 4,
+                  "p": -1,
+                  "detuning_ev": -18.427477441197297,
+                  "matrix_element_ev": 0.215713109558517,
+                  "ratio": 0.011706057448550125,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 4,
+                  "partner_band_1based": 2,
+                  "p": 1,
+                  "detuning_ev": 18.427477441197297,
+                  "matrix_element_ev": 0.21571310955851697,
+                  "ratio": 0.011706057448550123,
+                  "strong_resonance": false
+                },
+                {
+                  "target_band_1based": 6,
+                  "partner_band_1based": 3,
+                  "p": 1,
+                  "detuning_ev": 18.082228374058037,
+                  "matrix_element_ev": 0.08046552608399234,
+                  "ratio": 0.004449978421876007,
+                  "strong_resonance": false
+                }
+              ],
+              "channels_by_band": {
+                "1": [
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 3,
+                    "p": -1,
+                    "detuning_ev": -18.2814774411973,
+                    "matrix_element_ev": 0.21571310955851697,
+                    "ratio": 0.01179954466220589,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 1,
+                    "partner_band_1based": 6,
+                    "p": 1,
+                    "detuning_ev": 23.636294184744663,
+                    "matrix_element_ev": 0.033252679876300824,
+                    "ratio": 0.0014068482824081097,
+                    "strong_resonance": false
+                  }
+                ],
+                "2": [
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 4,
+                    "p": -1,
+                    "detuning_ev": -18.427477441197297,
+                    "matrix_element_ev": 0.215713109558517,
+                    "ratio": 0.011706057448550125,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 2,
+                    "partner_band_1based": 5,
+                    "p": 1,
+                    "detuning_ev": 23.344294184744665,
+                    "matrix_element_ev": 0.033252679876300824,
+                    "ratio": 0.0014244457173621132,
+                    "strong_resonance": false
+                  }
+                ],
+                "3": [
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 1,
+                    "p": 1,
+                    "detuning_ev": 18.2814774411973,
+                    "matrix_element_ev": 0.21571310955851697,
+                    "ratio": 0.01179954466220589,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 3,
+                    "partner_band_1based": 6,
+                    "p": -1,
+                    "detuning_ev": -18.082228374058037,
+                    "matrix_element_ev": 0.0804655260839923,
+                    "ratio": 0.004449978421876005,
+                    "strong_resonance": false
+                  }
+                ],
+                "4": [
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 2,
+                    "p": 1,
+                    "detuning_ev": 18.427477441197297,
+                    "matrix_element_ev": 0.21571310955851697,
+                    "ratio": 0.011706057448550123,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 4,
+                    "partner_band_1based": 5,
+                    "p": -1,
+                    "detuning_ev": -18.228228374058038,
+                    "matrix_element_ev": 0.0804655260839923,
+                    "ratio": 0.004414336074399245,
+                    "strong_resonance": false
+                  }
+                ],
+                "5": [
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 4,
+                    "p": 1,
+                    "detuning_ev": 18.228228374058038,
+                    "matrix_element_ev": 0.08046552608399234,
+                    "ratio": 0.004414336074399248,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 5,
+                    "partner_band_1based": 2,
+                    "p": -1,
+                    "detuning_ev": -23.344294184744665,
+                    "matrix_element_ev": 0.03325267987630081,
+                    "ratio": 0.0014244457173621127,
+                    "strong_resonance": false
+                  }
+                ],
+                "6": [
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 3,
+                    "p": 1,
+                    "detuning_ev": 18.082228374058037,
+                    "matrix_element_ev": 0.08046552608399234,
+                    "ratio": 0.004449978421876007,
+                    "strong_resonance": false
+                  },
+                  {
+                    "target_band_1based": 6,
+                    "partner_band_1based": 1,
+                    "p": -1,
+                    "detuning_ev": -23.636294184744663,
+                    "matrix_element_ev": 0.03325267987630082,
+                    "ratio": 0.0014068482824081095,
+                    "strong_resonance": false
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "high_frequency_expansion": {
+          "status": "WARN",
+          "correction_size_ev": 0.002004467919101813,
+          "max_corr_over_hw": 0.00010022339595509066,
+          "max_corr_over_gap": 0.1671153456693306,
+          "n_points_near_degenerate_subspace": 2,
+          "thresholds": {
+            "ratio_hw_warn": 0.1,
+            "ratio_hw_fail": 0.5,
+            "ratio_gap_warn": 0.1,
+            "ratio_gap_fail": 0.5,
+            "near_degenerate_ev": 0.001
+          },
+          "details": [
+            {
+              "correction_ev": 0.002004467919101813,
+              "correction_norm_over_hw": 0.00010022339595509066,
+              "ratio_hw": 0.00010022339595509066,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.14599999999999902,
+              "ratio_gap": 0.01372923232261525,
+              "gap_ratio_status": "PASS",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": true,
+              "near_degenerate_splittings_ev": [
+                0.0
+              ],
+              "hermiticity_residual_ev": 6.50839557726316e-19,
+              "status": "PASS"
+            },
+            {
+              "correction_ev": 0.0018219915114748792,
+              "correction_norm_over_hw": 9.109957557374396e-05,
+              "ratio_hw": 9.109957557374396e-05,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.01904834960373636,
+              "ratio_gap": 0.09565088573959674,
+              "gap_ratio_status": "PASS",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": false,
+              "near_degenerate_splittings_ev": [],
+              "hermiticity_residual_ev": 4.370558682921689e-19,
+              "status": "PASS"
+            },
+            {
+              "correction_ev": 0.001263879596216384,
+              "correction_norm_over_hw": 6.31939798108192e-05,
+              "ratio_hw": 6.31939798108192e-05,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.023176595743314543,
+              "ratio_gap": 0.0545325814979087,
+              "gap_ratio_status": "PASS",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": false,
+              "near_degenerate_splittings_ev": [],
+              "hermiticity_residual_ev": 1.6263032587282567e-19,
+              "status": "PASS"
+            },
+            {
+              "correction_ev": 0.0008745458652609634,
+              "correction_norm_over_hw": 4.372729326304817e-05,
+              "ratio_hw": 4.372729326304817e-05,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.0052331870646495915,
+              "ratio_gap": 0.16711534566928804,
+              "gap_ratio_status": "WARN",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": false,
+              "near_degenerate_splittings_ev": [],
+              "hermiticity_residual_ev": 1.5804826780124357e-19,
+              "status": "WARN"
+            },
+            {
+              "correction_ev": 0.0008745458652609634,
+              "correction_norm_over_hw": 4.372729326304817e-05,
+              "ratio_hw": 4.372729326304817e-05,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.005233187064648259,
+              "ratio_gap": 0.1671153456693306,
+              "gap_ratio_status": "WARN",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": false,
+              "near_degenerate_splittings_ev": [],
+              "hermiticity_residual_ev": 2.384610745389749e-19,
+              "status": "WARN"
+            },
+            {
+              "correction_ev": 0.001263879596216384,
+              "correction_norm_over_hw": 6.31939798108192e-05,
+              "ratio_hw": 6.31939798108192e-05,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.0231765957433141,
+              "ratio_gap": 0.05453258149790974,
+              "gap_ratio_status": "PASS",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": false,
+              "near_degenerate_splittings_ev": [],
+              "hermiticity_residual_ev": 4.33701953293707e-19,
+              "status": "PASS"
+            },
+            {
+              "correction_ev": 0.0018219915114748796,
+              "correction_norm_over_hw": 9.109957557374398e-05,
+              "ratio_hw": 9.109957557374398e-05,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.01904834960373636,
+              "ratio_gap": 0.09565088573959676,
+              "gap_ratio_status": "PASS",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": false,
+              "near_degenerate_splittings_ev": [],
+              "hermiticity_residual_ev": 2.42434975903054e-19,
+              "status": "PASS"
+            },
+            {
+              "correction_ev": 0.002004467919101813,
+              "correction_norm_over_hw": 0.00010022339595509066,
+              "ratio_hw": 0.00010022339595509066,
+              "hw_ev": 20.0,
+              "hw_ratio_status": "PASS",
+              "level_spacing_min_ev": 0.14599999999999955,
+              "ratio_gap": 0.013729232322615201,
+              "gap_ratio_status": "PASS",
+              "gap_criterion": "checked",
+              "near_degenerate_subspace": true,
+              "near_degenerate_splittings_ev": [
+                0.0
+              ],
+              "hermiticity_residual_ev": 2.1721178647975e-19,
+              "status": "PASS"
+            }
+          ],
+          "note": "||H_eff - H_0|| must be small compared with hbar*omega and with the smallest non-degenerate level spacing; zero or near-degenerate splittings inside a target subspace (<= near_degenerate_ev) are excluded from the gap criterion and treated as a degenerate-subspace diagnostic, not as a high-frequency failure; a converged harmonic truncation does not test this"
+        },
+        "k_mesh_discretization": {
+          "status": "NOT_EVALUATED",
+          "reason": "no coarse/fine grid gap comparison supplied"
+        },
+        "wannier_interpolation": {
+          "status": "NOT_EVALUATED",
+          "reason": "DFT-to-Wannier fit error was not supplied; the exported-HR read-back residual is a separate format check in export_validation and is not a fit error",
+          "static_or_effective_diff_ev": null,
+          "notes": [
+            "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked",
+            "KMESH_UNVERIFIED: Gamma presence on the original k mesh could not be verified"
+          ]
+        },
+        "exact_solver_check": {
+          "status": "NOT_REQUESTED",
+          "metrics": {},
+          "match_status": {},
+          "unverified_reasons": {},
+          "n_kpoints": 0,
+          "exact_kpoints": [],
+          "thresholds": {
+            "warn_ev": 0.0005,
+            "fail_ev": 0.002
+          },
+          "note": "do_quasi/do_exact was not requested"
+        }
+      },
+      "failed_or_warning": [
+        "high_frequency_expansion"
+      ],
+      "not_evaluated": [
+        "k_mesh_discretization",
+        "wannier_interpolation"
+      ],
+      "thresholds": {
+        "bessel_tail_warn": 0.001,
+        "bessel_tail_fail": 0.01,
+        "pmax_eig_warn_ev": 0.0001,
+        "pmax_eig_fail_ev": 0.001,
+        "hf_ratio_warn": 0.1,
+        "hf_ratio_fail": 0.5,
+        "hf_gap_ratio_warn": 0.1,
+        "hf_gap_ratio_fail": 0.5,
+        "resonance_detuning_ev": 0.05,
+        "resonance_coupling_ev": 0.01,
+        "resonance_floor_ev": 0.02,
+        "resonance_ratio_warn": 0.1,
+        "resonance_ratio_fail": 0.5,
+        "near_degenerate_ev": 0.001,
+        "kgrid_gap_warn_ev": 0.0005,
+        "kgrid_gap_fail_ev": 0.002,
+        "wannier_warn_ev": 0.001,
+        "wannier_fail_ev": 0.01,
+        "exact_solver_warn_ev": 0.0005,
+        "exact_solver_fail_ev": 0.002,
+        "tracking_min_overlap": 0.5,
+        "tracking_margin": 0.05
+      },
+      "notes": [
+        "harmonic convergence is checked separately from the high-frequency expansion validity"
+      ],
+      "topology_status": "NOT_EVALUATED: topology is not computed by this package"
+    }
+  }
+}

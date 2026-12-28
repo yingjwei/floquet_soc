@@ -1,4 +1,4 @@
-# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.7)
+# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.8)
 
 A two-band Wannier90 model of graphene driven by circularly polarized light.
 The first-order van Vleck (high-frequency) effective Hamiltonian acquires a

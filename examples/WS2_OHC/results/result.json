@@ -1,9 +1,9 @@
 {
-  "version": "0.4.7",
-  "release": "Release 0.4.7: scientific-correctness patch decoupling the explicit Fourier/Bessel truncation pmax from the Sambe photon window m_sp across all first-order van Vleck paths (bands, field scans, HR export, read-back, convergence and diagnostics), restoring HR export consistency on real materials, with reproducible example roots, unified handedness definition, resource estimates and explicit wsvec configuration.",
+  "version": "0.4.8",
+  "release": "Release 0.4.8: material-validation and release-stability patch on the frozen 0.4.7 physics core. Integrates the MoS2, WS2 and exchange_rashba reference models with their true Wannier centres, recovers real Wannier centres where original wannier90.wout data exist, makes missing-centre Bravais-only geometry explicit, completes dressed-HR export/read-back checks on real semiconductors, clarifies high-frequency validity limits and publishes the final layered verification report.",
   "algorithm_version": "vv1-peierls-ndegen-wsvec-0.4.7",
   "input": "floquet.in",
-  "input_sha256": "f5de577856f2573e535138ea5407bac4022dda6cd5b2f9d3db9ab1e0d7fd1060",
+  "input_sha256": "1b39857b3681210f071922c301db2d78a8e62a451705655db3912de514593ce3",
   "name": "WS2_OHC",
   "root": ".",
   "seedname": "wannier90",
@@ -190,9 +190,9 @@
     },
     {
       "file": "centres",
-      "path": "wannier90_centres.xyz",
+      "path": null,
       "exists": false,
-      "origin": "explicit",
+      "origin": "auto",
       "expected": "wannier90_centres.xyz"
     },
     {
@@ -273,10 +273,12 @@
     "period": 0.3141592653589793
   },
   "calcs": [
-    "bands"
+    "bands",
+    "export_dressed"
   ],
   "tasks_executed": [
-    "bands"
+    "bands",
+    "export_dressed"
   ],
   "topology_status": "NOT_COMPUTED",
   "status": "OK",
@@ -295,7 +297,8 @@
     "bands_static.dat",
     "bands_data.npz",
     "bands_effective.dat",
-    "gap_report.csv"
+    "gap_report.csv",
+    "wannier90_hr.dat"
   ],
   "gaps": [
     {
@@ -382,6 +385,32 @@
     }
   ],
   "gap_scope_note": "path gaps are sampled on the high-symmetry k path only and are not global Brillouin-zone gaps; direct-gap closure is not evidence of a topological phase transition",
+  "export_validation": {
+    "status": "PASS",
+    "method": "independent read-back of wannier90_hr.dat vs k-space H_eff",
+    "max_matrix_abs_diff_ev": 4.529710411947251e-14,
+    "max_spectral_abs_diff_ev": 3.9968028886505635e-14,
+    "max_hermiticity_ev": 9.327360194171538e-15,
+    "n_kpoints": 13,
+    "resource_estimate": {
+      "num_wann": 22,
+      "n_rpoints": 2205,
+      "decimals": 15,
+      "estimated_file_bytes": 78976678,
+      "estimated_file_mb": 75.318,
+      "estimated_peak_memory_bytes": 215633758,
+      "estimated_peak_memory_mb": 205.644,
+      "strictly_zero_r_blocks": 0,
+      "potential_compaction_savings_bytes": 0,
+      "r_minus_r_paired": true,
+      "compaction_enabled": false,
+      "lossy_truncation_enabled": false,
+      "note": "diagnostic estimate only; exported wannier90_hr.dat always keeps full precision (decimals=15), ndegen=1, R/-R pairing, Hermiticity and Fourier read-back"
+    },
+    "n_rpoints": 2205,
+    "num_wann": 22,
+    "ndegen_all_one": true
+  },
   "validity_diagnostics": {
     "mode": "standard",
     "bessel": {
@@ -395,12 +424,18 @@
     "kgrid_gap_diff_ev": null,
     "kgrid_details": null,
     "wannier_diff_ev": null,
-    "hr_readback": null,
+    "hr_readback": {
+      "status": "PASS",
+      "max_matrix_abs_diff_ev": 4.529710411947251e-14,
+      "max_spectral_abs_diff_ev": 3.9968028886505635e-14,
+      "max_hermiticity_ev": 9.327360194171538e-15,
+      "note": "HR export read-back error (file format check); not a DFT-to-Wannier fitting error"
+    },
     "exact_solvers": null,
     "exact_kpoints": null,
     "rigorous_convergence": null,
     "wannier_notes": [
-      "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate",
+      "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate. peierls_geometry = BRAVAIS_ONLY; wannier_centres_status = MISSING; physical_validation = LIMITED (3 distinct fallback centres for 22 Wannier functions; atomic positions must not be used as true Wannier centres)",
       "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked",
       "KMESH_UNVERIFIED: Gamma presence on the original k mesh could not be verified"
     ],
@@ -4414,7 +4449,7 @@
           "reason": "DFT-to-Wannier fit error was not supplied; the exported-HR read-back residual is a separate format check in export_validation and is not a fit error",
           "static_or_effective_diff_ev": null,
           "notes": [
-            "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate",
+            "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate. peierls_geometry = BRAVAIS_ONLY; wannier_centres_status = MISSING; physical_validation = LIMITED (3 distinct fallback centres for 22 Wannier functions; atomic positions must not be used as true Wannier centres)",
             "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked",
             "KMESH_UNVERIFIED: Gamma presence on the original k mesh could not be verified"
           ]

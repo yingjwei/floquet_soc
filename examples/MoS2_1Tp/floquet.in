@@ -1,18 +1,16 @@
 # =====================================================================
-# Floquet-SOC 0.4.7 经典模型算例：1T'-MoS2（WannierTools 官方 DFT+SOC 示例，48 旋量 WF）
-# 模型：honeycomb 紧束缚，t = 2.7 eV，C-C = 1.42 Angstrom，2 个 Wannier 轨道
-# 参考：Oka & Aoki, Phys. Rev. B 79, 081406 (2009)
-# 参数：gamma = 0.3（kA = 0.1219754 1/Ang），hw = 20 eV
-# 解析高频结果：带隙 = 2 (v_F A0)^2 / hw = 49.21 meV（本算例数值 48.79 meV）
-# k 路径：以 K 点为中心的短线 A-K-B（A/B 为 K 两侧各偏移 0.02 分数坐标，约 0.102 1/Ang），
-#         高密度采样用于分辨 49 meV 的 Floquet 带隙；能带窗口取 +/-0.6 eV
-# 用法：在本目录执行 `floquet-soc run`（结果写入 results/）
+# Floquet-SOC 0.4.8 真实材料算例：1T'-MoS2（WannierTools 官方 DFT+SOC 示例，48 旋量 WF）
+# 模型来源：WannierTools 官方 MoS2-1Tp 示例（GGA+SOC，Mo:s,d / S:p 投影）
+# Wannier 中心：从同套原始 wannier90.wout 的 Final State 恢复 48 个真实中心，
+#               已写入 data/wannier90_centres.xyz（peierls_geometry = WANNIER_CENTRES）
+# 任务：bands export_dressed（零场恢复、静态/光场能带、HR 导出与独立回读）
+# 用法：在本目录执行 `floquet-soc check floquet.in` 与 `floquet-soc run floquet.in`
 # 说明：所有路径均为相对路径；带 "#" 的行尾文字为中文说明，解析器会忽略
 # =====================================================================
 
 # -------------------- 1. 基本计算设置 --------------------
 
-calc = bands        # 计算任务：能带 + 有效 HR 导出（可选 validate bands export_dressed field_scan）
+calc = bands export_dressed        # 计算任务：能带 + 有效 HR 导出（可选 validate bands export_dressed field_scan）
 name = MoS2_1Tp                    # 体系名称（写入 result.json / 日志）
 kind = wannier90                   # 输入模型类型：wannier90（解析模型用 analytic）
 root = data                           # Wannier 输入文件所在目录（相对本文件）
@@ -31,7 +29,7 @@ centres = wannier90_centres.xyz    # Wannier 中心坐标文件（相对 root）
 # eig = wannier90.eig              # 可选：Wannier90 本征值文件
 # spn = wannier90.spn              # 可选：自旋算符文件
 # wsvec = wannier90_wsvec.dat      # 可选：Wannier90 wsvec 文件
-# wout = wannier90.wout            # 可选：Wannier90 输出文件（用于收敛审计）
+wout = wannier90.wout              # Wannier90 输出文件（真实 Wannier 中心与收敛审计来源）
 # use_ws_distance = false          # 可选：是否使用 ws_distance 约定（默认 false）
 num_occupied = 28                  # 占据能带数（WannierTools NumOccupied）
 # num_electrons = 1                # 兼容旧别名，与 num_occupied 等价，勿同时启用

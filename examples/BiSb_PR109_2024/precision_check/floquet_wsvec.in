@@ -23,8 +23,8 @@ resume = false                     # 是否启用断点续算（仅对 field_sca
 
 win = wannier90.win                # 晶格与投影配置文件（相对 root）
 hr = wannier90_hr.dat              # 实空间含 SOC 哈密顿量（相对 root）
-centres = wannier90_centres.xyz
-wsvec = wannier90_wsvec.dat
+centres = wannier90_centres.xyz    # 真实 Wannier 中心坐标（相对 root，Angstrom）
+wsvec = wannier90_wsvec.dat        # Wannier90 wsvec 位移文件（启用 wsvec 展开）
 use_ws_distance = true    # 显式启用 Wannier90 use_ws_distance，不依赖文件自动发现
 # chk = wannier90.chk              # 可选：Wannier90 检查点文件，仅在需要自旋算符时使用
 # eig = wannier90.eig              # 可选：Wannier90 本征值文件

@@ -394,7 +394,7 @@ def test_example_e0_comment_and_template_keywords(tmp_path):
     out = write_init_template(str(tmp_path / "tpl"), full=True)
     ftxt = open(out["path"], encoding="utf-8").read()
     assert "mnosp" not in ftxt
-    assert "Floquet-SOC 0.4.7" in ftxt
+    assert "Floquet-SOC 0.4.8" in ftxt
     for line in ftxt.splitlines():
         s = line.strip()
         if not s or s.startswith("#"):

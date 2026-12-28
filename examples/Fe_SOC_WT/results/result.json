@@ -1,9 +1,9 @@
 {
-  "version": "0.4.7",
-  "release": "Release 0.4.7: scientific-correctness patch decoupling the explicit Fourier/Bessel truncation pmax from the Sambe photon window m_sp across all first-order van Vleck paths (bands, field scans, HR export, read-back, convergence and diagnostics), restoring HR export consistency on real materials, with reproducible example roots, unified handedness definition, resource estimates and explicit wsvec configuration.",
+  "version": "0.4.8",
+  "release": "Release 0.4.8: material-validation and release-stability patch on the frozen 0.4.7 physics core. Integrates the MoS2, WS2 and exchange_rashba reference models with their true Wannier centres, recovers real Wannier centres where original wannier90.wout data exist, makes missing-centre Bravais-only geometry explicit, completes dressed-HR export/read-back checks on real semiconductors, clarifies high-frequency validity limits and publishes the final layered verification report.",
   "algorithm_version": "vv1-peierls-ndegen-wsvec-0.4.7",
   "input": "floquet.in",
-  "input_sha256": "e9f51a51e838359eeaa93d8c7595736f67b22693dd216bb9468f76cf7c03bb5a",
+  "input_sha256": "851292b8c817a4593e9e976acdfc1f54d6a9c7a0c2094a84594af6063ea56876",
   "name": "bcc_Fe_soc",
   "root": ".",
   "seedname": "wannier90",
@@ -216,7 +216,7 @@
     }
   ],
   "warnings": [
-    "Wannier centres (_centres.xyz) missing: no atomic-position approximation is applied; Peierls phases use Bravais R vectors unless centres are supplied"
+    "Wannier centres (_centres.xyz) missing: no atomic-position approximation is applied; Peierls phases use Bravais R vectors unless centres are supplied. peierls_geometry = BRAVAIS_ONLY; wannier_centres_status = MISSING; physical_validation = LIMITED (HR read-back PASS does not remove this geometry approximation)"
   ],
   "drive": {
     "hw": 20.0,
@@ -405,7 +405,7 @@
     "exact_kpoints": null,
     "rigorous_convergence": null,
     "wannier_notes": [
-      "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate",
+      "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate. peierls_geometry = BRAVAIS_ONLY; wannier_centres_status = MISSING; physical_validation = LIMITED",
       "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked"
     ],
     "kpath_gap_diff_ev": null,
@@ -4352,7 +4352,7 @@
           "reason": "DFT-to-Wannier fit error was not supplied; the exported-HR read-back residual is a separate format check in export_validation and is not a fit error",
           "static_or_effective_diff_ev": null,
           "notes": [
-            "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate",
+            "CENTRES_MISSING: wannier90_centres.xyz is missing or not configured; Wannier centres fall back to atom positions and the Peierls phase A.(R+tau_j-tau_i) is approximate. peierls_geometry = BRAVAIS_ONLY; wannier_centres_status = MISSING; physical_validation = LIMITED",
             "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked"
           ]
         },

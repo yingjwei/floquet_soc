@@ -1,4 +1,4 @@
-# Input reference (v0.4.7)
+# Input reference (v0.4.8)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or

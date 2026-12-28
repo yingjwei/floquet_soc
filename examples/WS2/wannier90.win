@@ -1,0 +1,9 @@
+num_wann = 6
+num_bands = 6
+spinors = .true.
+begin unit_cell_cart
+Angstrom
+3.191 0.0 0.0
+1.5955 2.7634870634761435 0.0
+0.0 0.0 20.0
+end unit_cell_cart

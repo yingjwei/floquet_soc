@@ -1,7 +1,11 @@
 # =====================================================================
-# Floquet-SOC 0.4.6 体系测试：bcc Fe with SOC（真实第一性原理 Wannier 模型）
+# Floquet-SOC 0.4.8 真实材料算例：bcc Fe with SOC（真实第一性原理 Wannier 模型）
 # 模型来源：WannierTools 官方 Fe 示例（源于 Wannier90 tutorial 17 同体系 DFT+SOC）
 # 数据：16 个旋量 Wannier 函数，a = 2.87 Ang，SOC = .true.，E_F = 9.1839 eV
+# Wannier 中心：本机未找到与 16 WF 匹配的原始 centres/wout/chk；
+#               peierls_geometry = BRAVAIS_ONLY；wannier_centres_status = MISSING；
+#               physical_validation = LIMITED；HR 回读 PASS 不能掩盖中心近似。
+#               完整物理验证时请补充原始中心文件（或 wout/chk）。
 # 说明：Fe 为金属，不要求绝缘带隙或非零陈数；仅验证零场恢复、光场与 HR 导出回读
 # 用法：在本目录执行 `floquet-soc check floquet.in` 与 `floquet-soc run floquet.in --outdir results`
 # 所有路径均为相对路径；行尾 "#" 之后为中文说明，解析器忽略

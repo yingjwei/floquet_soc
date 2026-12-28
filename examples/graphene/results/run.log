@@ -1,4 +1,4 @@
-[    0.0s] floquet-soc 0.4.7 | algorithm vv1-peierls-ndegen-wsvec-0.4.7
+[    0.0s] floquet-soc 0.4.8 | algorithm vv1-peierls-ndegen-wsvec-0.4.7
 [    0.0s] phase: model | num_wann=2, fingerprint=dada01a9f1300f6fbe50
 [    0.0s] phase: static_bands | 241 k-points x 2 bands
 [    0.0s] static_bands | 1/5 stages (20%) | elapsed=0.0s | eta=0.0s | cache=MISS
@@ -9,9 +9,9 @@
 [    0.0s] effective_bands | sampling 80/241 k-points (33%) | hw=20, kA=0.122
 [    0.0s] effective_bands | sampling 100/241 k-points (41%) | hw=20, kA=0.122
 [    0.0s] effective_bands | sampling 120/241 k-points (50%) | hw=20, kA=0.122
-[    0.1s] effective_bands | sampling 140/241 k-points (58%) | hw=20, kA=0.122
-[    0.1s] effective_bands | sampling 160/241 k-points (66%) | hw=20, kA=0.122
-[    0.1s] effective_bands | sampling 180/241 k-points (75%) | hw=20, kA=0.122
+[    0.0s] effective_bands | sampling 140/241 k-points (58%) | hw=20, kA=0.122
+[    0.0s] effective_bands | sampling 160/241 k-points (66%) | hw=20, kA=0.122
+[    0.0s] effective_bands | sampling 180/241 k-points (75%) | hw=20, kA=0.122
 [    0.1s] effective_bands | sampling 200/241 k-points (83%) | hw=20, kA=0.122
 [    0.1s] effective_bands | sampling 220/241 k-points (91%) | hw=20, kA=0.122
 [    0.1s] effective_bands | sampling 240/241 k-points (100%) | hw=20, kA=0.122

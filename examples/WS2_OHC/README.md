@@ -1,24 +1,38 @@
-# 单层 WS2（WannierTools 官方 OHC 示例）
+# Monolayer WS2 (WannierTools official OHC example, 22 spinor WFs)
 
-数据来源：WannierTools master/examples/OHC/WS2（22 旋量 WF，NumOccupied=14，E_F=-1.0165 eV；wannier90.win 由官方 wt.in 晶格/投影构造）
+Source: WannierTools `examples/OHC/WS2` (22 spinor WFs, `NumOccupied = 14`,
+`E_F = -1.0165 eV`; `wannier90.win` reconstructed from the official `wt.in`
+lattice and projections W:d / S:p).
 
-本目录收录完整中文逐参数注释 `floquet.in`、Wannier90 输入 `data/wannier90.win` 与
-`data/wannier90_hr.dat`、单张静态/光场对比图 `results/bands_comparison.png` 以及精简
-`reference.csv`（不重复存储中间产物）。
+## Wannier centres (incomplete)
 
-## 0.4.7 实测
+No original `wannier90_centres.xyz`, `wannier90.wout` or `wannier90.chk` for
+this 22-WF dataset is available locally. Atomic coordinates must **not** be
+substituted for true Wannier centres. The model therefore uses Bravais R-vector
+geometry with explicit status tags:
 
-- 静态路径最小直接带隙：`1.54977767 eV`；光场路径最小直接带隙：`1.54379888 eV`
-- 参数：`hw = 20.0 eV`、`kA = 0.05 1/Ang`、`sign = 1`、`pmax = 3`、
-  `m_sp = 8`、`n_step = 150`、`use_ws_distance = false`（显式）
-- 高频近似与物理有效性：`truncation_status = FAIL`、`physics_status = NOT_VALIDATED`（不将代数/格式检查当作物理有效性 PASS）
+`peierls_geometry = BRAVAIS_ONLY`,
+`wannier_centres_status = MISSING`,
+`physical_validation = LIMITED`.
 
-## 说明
+`floquet-soc check` and `run` warn explicitly, and full physical-validation
+(`calc_mode = rigorous`) asks the user to supply the original centres or a
+`wout`/`chk` file. HR read-back PASS does not remove this geometry limitation.
 
-缺少 *_centres.xyz；Peierls 相位使用 Bravais R 向量近似，并在 check 中明确警告。
+## 0.4.8 measured results
 
-偏振手性统一定义：`A(t)=A0[e1 cos(ωt)+e2 cos(ωt+φ)]`，`φ=sign×π/2`；
-传播 `+k̂`（右手基底 `e1×e2=k̂`），迎光沿 `-k̂` 观察，`sign=+1` 顺时针右旋、`sign=-1` 逆时针左旋。
+`calc = bands export_dressed`, `hw = 20.0 eV`, `kA = 0.05 1/Ang`, `sign = 1`,
+`pmax = 3`, `m_sp = 8`, `n_step = 150`, `use_ws_distance = false` (explicit).
 
-本算例并非桌面 `Floquet_SOC_045_examples.zip` 中的原始算例（该压缩包未提供）；
-此处数值为本机 0.4.7 独立运行结果，未声称通过外部 Linux v0.4.6 wheel 验收。
+- Zero-field recovery: max |dH| = 0.0 eV against `model.Hk(k)`.
+- Static minimum direct gap along the path: `1.5497776727 eV`; dressed:
+  `1.5437988818 eV`.
+- HR export/read-back: `PASS`, matrix `4.530e-14 eV`, spectrum `3.997e-14 eV`,
+  Hermiticity `9.327e-15 eV`; exported HR size ≈ 75.318 MB (not packaged).
+- Harmonic truncation on 5 representative k points vs `pmax = 6`:
+  `pmax = 2: 7.50e-9 eV`, `3: 8.86e-11 eV`, `4: 2.46e-13 eV`, `5: 2.66e-15 eV`.
+- `truncation_status = FAIL`, `physics_status = NOT_VALIDATED`.
+
+The large `wannier90_hr.dat` input is supplied in
+`floquet_soc_v0.4.8_test_systems.zip`. `results/bands_comparison.png` is the
+single representative figure (Arial, 600 dpi, black static, dark-red dressed).

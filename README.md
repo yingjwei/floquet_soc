@@ -140,10 +140,21 @@ extra figure modes. Existing result directories are never overwritten without
   physics validity remains honestly `NOT_VALIDATED`; see the directory README.
 - `examples/MoS2_1Tp/` and `examples/WS2_OHC/` — classic 1T'-MoS2 and monolayer
   WS2 Wannier90 DFT+SOC models from the official WannierTools examples, with
-  fully commented Chinese inputs, comparison figures and a compact
-  `reference.csv`. These are NOT the missing
-  `Floquet_SOC_045_examples.zip` cases; the exchange_rashba model and its
-  WannierTools Chern cross-check remain `NOT_VALIDATED`.
+  fully commented Chinese inputs, `calc = bands export_dressed`, comparison
+  figures and measured HR read-back results. MoS2_1Tp uses 48 true Wannier
+  centres recovered from the original `wannier90.wout`; WS2_OHC has no
+  original centres available and is explicitly marked
+  `peierls_geometry = BRAVAIS_ONLY`, `wannier_centres_status = MISSING`,
+  `physical_validation = LIMITED`.
+- `examples/MoS2/`, `examples/WS2/` — three-orbital + SOC six-band tight-binding
+  semiconductor models with true Wannier centres, `reference.csv` and freshly
+  executed dressed HR export/read-back.
+- `examples/exchange_rashba/` — four-band magnetic topological model with true
+  A/B sublattice centres and an independent WannierTools directory
+  (`wanniertools/`: Wilson-loop Chern numbers for static, dressed,
+  helicity-reversed and magnetization-reversed Hamiltonians, slab edge states,
+  numerical summary and a single PNG). WannierTools is an external tool and is
+  not called by Floquet-SOC.
 - `examples/scenarios/` — two directly runnable regression cases on the small
   graphene model: `field_scan_dedup/` (physical-drive deduplication, 12 unique
   drives and plots) and `status_csv/` (CSV/JSON exact-status consistency).
@@ -151,9 +162,9 @@ extra figure modes. Existing result directories are never overwritten without
 Large Wannier90 Hamiltonian data (`data/wannier90_hr.dat`,
 `data/wannier90_wsvec.dat`) and exported HR results are deliberately excluded
 from the repository and installation packages; each case README states which
-files to restore from `floquet_soc_v0.4.7_test_systems.zip` (`systems/` and
-`models/`) to reproduce a run. The included figures, band data, CSVs, JSONs and
-logs are the actual 0.4.7 reference outputs.
+files to restore from `floquet_soc_v0.4.8_test_systems.zip` (`systems/`) to
+reproduce a run. The included figures, band data, CSVs, JSONs and logs are the
+actual 0.4.8 reference outputs.
 
 WannierTools is used there only as an external cross-check: it is not a
 dependency, its source and binary are not part of the repository or

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.7 scientific-correctness regression tests.
+"""v0.4.7 scientific-correctness regression tests (frozen in 0.4.8).
 
 Covers:
 * explicit ``pmax`` is independent of ``m_sp`` / ``n_harm`` and ``n_step``
@@ -77,7 +77,7 @@ def test_sambe_construction_keeps_independent_completeness_rule(tmp_path):
 
 
 def test_algorithm_and_fingerprint_versions_bumped():
-    assert __version__ == "0.4.7"
+    assert __version__ == "0.4.8"
     assert ALGORITHM_VERSION == "vv1-peierls-ndegen-wsvec-0.4.7"
     assert FP_VERSION == "floquet_soc.effective_hr.sha256.v3"
 
@@ -132,4 +132,4 @@ def test_workflow_end_to_end_pmax_not_overridden_by_m_sp(tmp_path):
     res = run_v040(cfg, str(tmp_path / "results"))
     assert res["solver_settings"]["pmax"] == 2
     assert res["solver_settings"]["m_sp"] == 32
-    assert res["version"] == "0.4.7"
+    assert res["version"] == "0.4.8"

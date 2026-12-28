@@ -1,24 +1,30 @@
-# 1T'-MoS2（WannierTools 官方 DFT+SOC 示例）
+# 1T'-MoS2 (WannierTools official DFT+SOC example, 48 spinor WFs)
 
-数据来源：WannierTools master/examples/MoS2-1Tp（48 旋量 WF，NumOccupied=28，E_F=-3.60 eV）
+Source: WannierTools `examples/MoS2-1Tp` (GGA+SOC, Mo:s,d / S:p projections;
+`NumOccupied = 28`, `E_F = -3.60 eV`).
 
-本目录收录完整中文逐参数注释 `floquet.in`、Wannier90 输入 `data/wannier90.win` 与
-`data/wannier90_hr.dat`、单张静态/光场对比图 `results/bands_comparison.png` 以及精简
-`reference.csv`（不重复存储中间产物）。
+## Wannier centres (complete)
 
-## 0.4.7 实测
+The 48 true Wannier centres were recovered from the `Final State` block of the
+original `wannier90.wout` shipped with this dataset and are stored in
+`data/wannier90_centres.xyz`; `data/wannier90.wout` is retained for provenance.
+`peierls_geometry = WANNIER_CENTRES`, `wannier_centres_status = AVAILABLE`.
 
-- 静态路径最小直接带隙：`0.0894348579 eV`；光场路径最小直接带隙：`0.0807954698 eV`
-- 参数：`hw = 20.0 eV`、`kA = 0.05 1/Ang`、`sign = 1`、`pmax = 3`、
-  `m_sp = 8`、`n_step = 150`、`use_ws_distance = false`（显式）
-- 高频近似与物理有效性：`truncation_status = UNVERIFIED`、`physics_status = NOT_VALIDATED`（不将代数/格式检查当作物理有效性 PASS）
+## 0.4.8 measured results
 
-## 说明
+`calc = bands export_dressed`, `hw = 20.0 eV`, `kA = 0.05 1/Ang`, `sign = 1`,
+`pmax = 3`, `m_sp = 8`, `n_step = 150`, `use_ws_distance = false` (explicit).
 
-缺少 *_centres.xyz；Peierls 相位使用 Bravais R 向量近似，并在 check 中明确警告。
+- Zero-field recovery: max |dH| = 0.0 eV against `model.Hk(k)`.
+- Static minimum direct gap along the path: `0.0894348579 eV`; dressed:
+  `0.0886661086 eV`.
+- HR export/read-back: `PASS`, matrix `1.821e-14 eV`, spectrum `2.398e-14 eV`,
+  Hermiticity `2.921e-15 eV`; exported HR size ≈ 24.878 MB (not packaged).
+- Harmonic truncation on 5 representative k points vs `pmax = 6`:
+  `pmax = 2: 1.27e-8 eV`, `3: 1.64e-10 eV`, `4: 1.12e-12 eV`, `5: 6.22e-15 eV`.
+- `truncation_status = UNVERIFIED`, `physics_status = NOT_VALIDATED`;
+  HR format agreement is not converted into a physical-validity PASS.
 
-偏振手性统一定义：`A(t)=A0[e1 cos(ωt)+e2 cos(ωt+φ)]`，`φ=sign×π/2`；
-传播 `+k̂`（右手基底 `e1×e2=k̂`），迎光沿 `-k̂` 观察，`sign=+1` 顺时针右旋、`sign=-1` 逆时针左旋。
-
-本算例并非桌面 `Floquet_SOC_045_examples.zip` 中的原始算例（该压缩包未提供）；
-此处数值为本机 0.4.7 独立运行结果，未声称通过外部 Linux v0.4.6 wheel 验收。
+`results/bands_comparison.png` is the single representative figure (Arial,
+600 dpi, black static, dark-red dressed). The large `wannier90_hr.dat` input is
+supplied in `floquet_soc_v0.4.8_test_systems.zip`, not in the source tree.
