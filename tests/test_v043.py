@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.3 final-defect regression tests (kept for v0.4.5).
+"""v0.4.3 final-defect regression tests (kept for v0.4.6).
 
 Covers the ten requested fixes that are not already locked by v0.4.1/v0.4.2:
 safe output handling, gamma -> kA conversion and cache invalidation, scalar
@@ -357,15 +357,15 @@ def test_field_scan_exact_once_and_refined_diagnostics(tmp_path, monkeypatch):
     res = run_v040(load_v040_input(inp), str(d / "exact_out"))
     row = res["field_scan"]["rows"][0]
     assert row["exact_status"] == "EXECUTED"
-    assert row["exact_solver_status"] in ("PASS", "WARN", "FAIL",
-                                          "NOT_EVALUATED")
+    assert row["exact_solver_status"] in ("PASS", "FAIL",
+                                          "UNVERIFIED", "NOT_EVALUATED")
     assert row["refined_mesh"] == "8x8x1"
     assert row["refined_exact_status"] == "EXECUTED"
     assert row["refined_exact_solvers"]["exact_status"] == "EXECUTED"
     assert row["refined_exact_kpoints"]
     assert row["refined_physics_status"]
     assert row["refined_exact_solver_status"] in (
-        "PASS", "WARN", "FAIL", "NOT_EVALUATED")
+        "PASS", "FAIL", "UNVERIFIED", "NOT_EVALUATED")
     # one exact-solver call for the coarse point, one for the refined point;
     # evaluate_validity must never repeat the call.
     assert calls["vd"] == 0
@@ -394,7 +394,7 @@ def test_example_e0_comment_and_template_keywords(tmp_path):
     out = write_init_template(str(tmp_path / "tpl"), full=True)
     ftxt = open(out["path"], encoding="utf-8").read()
     assert "mnosp" not in ftxt
-    assert "Floquet-SOC 0.4.5" in ftxt
+    assert "Floquet-SOC 0.4.6" in ftxt
     for line in ftxt.splitlines():
         s = line.strip()
         if not s or s.startswith("#"):

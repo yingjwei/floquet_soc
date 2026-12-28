@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Floquet-SOC framework version information."""
-__version__ = "0.4.5"
+__version__ = "0.4.6"
 #: Bumped whenever the physics/solver algorithm changes.  Cache keys and
 #: scan checkpoints include this tag; the v0.3.2 physics core is frozen.
 ALGORITHM_VERSION = "vv1-peierls-ndegen-wsvec-0.3.2"
 __release__ = (
-    "Release 0.4.5: final maintenance patch on the frozen v0.3.2 physics core - "
-    "correct polarization/handedness grouping and visible single-point markers "
-    "in field-scan plots, complete scan/occupancy/mesh preflight shared by "
-    "check and run with concise input errors, accurate output_files "
-    "bookkeeping with physical gap-map names, bounded stage progress separated "
-    "from k-point sampling, and a self-contained server example package.")
+    "Release 0.4.6: validation and simplification patch on the frozen v0.3.2 "
+    "physics core - physical-drive deduplication in field scans (linear "
+    "polarization independent of handedness, equivalent circular/elliptical "
+    "drives merged consistently across cache, progress, resume and outputs), "
+    "CSV/JSON status ordering with one explicit status vocabulary and "
+    "local exact-k-point scope, and expanded public example coverage.")

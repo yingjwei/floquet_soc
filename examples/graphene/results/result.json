@@ -1,9 +1,9 @@
 {
-  "version": "0.4.5",
-  "release": "Release 0.4.5: final maintenance patch on the frozen v0.3.2 physics core - correct polarization/handedness grouping and visible single-point markers in field-scan plots, complete scan/occupancy/mesh preflight shared by check and run with concise input errors, accurate output_files bookkeeping with physical gap-map names, bounded stage progress separated from k-point sampling, and a self-contained server example package.",
+  "version": "0.4.6",
+  "release": "Release 0.4.6: validation and simplification patch on the frozen v0.3.2 physics core - physical-drive deduplication in field scans (linear polarization independent of handedness, equivalent circular/elliptical drives merged consistently across cache, progress, resume and outputs), CSV/JSON status ordering with one explicit status vocabulary and local exact-k-point scope, and expanded public example coverage.",
   "algorithm_version": "vv1-peierls-ndegen-wsvec-0.3.2",
   "input": "floquet.in",
-  "input_sha256": "10c981b28d6cfcbbea62b1343c26f5dcedce15c645330876d90b441df4827718",
+  "input_sha256": "e45033651b30ee28792073a872489f6eee3d5953a8ed93691c9f87ecbd3115cd",
   "name": "graphene",
   "root": ".",
   "seedname": "wannier90",
@@ -26,7 +26,7 @@
     "requested": 4,
     "env_set": true,
     "controlled": [
-      "libscipy_openblas64_-ed4f167a5330424524f45258e7ca2c8d.dll:scipy_openblas_set_num_threads64_"
+      "libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll:scipy_openblas_set_num_threads64_"
     ],
     "native": true
   },
@@ -223,9 +223,9 @@
       ],
       "vbm_ev": -9.794529631790283e-10,
       "cbm_ev": 9.794529631790283e-10,
-      "truncation_status": "NOT_EVALUATED",
-      "physics_status": "NOT_EVALUATED",
-      "exact_status": "NOT_EVALUATED",
+      "truncation_status": "PASS",
+      "physics_status": "NOT_VALIDATED",
+      "exact_status": "NOT_REQUESTED",
       "elapsed_s": null,
       "cache_key": "",
       "hw_ev": 20.0,
@@ -235,7 +235,10 @@
       "sign": 1,
       "polarization": "circular",
       "ellipticity": 1.0,
-      "phi_rad": 1.5707963267948966
+      "phi_rad": 1.5707963267948966,
+      "exact_solver_status": "NOT_REQUESTED",
+      "validity_status": "NOT_VALIDATED",
+      "exact_validation_scope": "not requested"
     },
     {
       "kind": "path_effective",
@@ -261,9 +264,9 @@
       ],
       "vbm_ev": -0.02439684659133932,
       "cbm_ev": 0.02439684659133932,
-      "truncation_status": "NOT_EVALUATED",
-      "physics_status": "NOT_EVALUATED",
-      "exact_status": "NOT_EVALUATED",
+      "truncation_status": "PASS",
+      "physics_status": "NOT_VALIDATED",
+      "exact_status": "NOT_REQUESTED",
       "elapsed_s": null,
       "cache_key": "",
       "hw_ev": 20.0,
@@ -273,7 +276,10 @@
       "sign": 1,
       "polarization": "circular",
       "ellipticity": 1.0,
-      "phi_rad": 1.5707963267948966
+      "phi_rad": 1.5707963267948966,
+      "exact_solver_status": "NOT_REQUESTED",
+      "validity_status": "NOT_VALIDATED",
+      "exact_validation_scope": "not requested"
     }
   ],
   "gap_scope_note": "path gaps are sampled on the high-symmetry k path only and are not global Brillouin-zone gaps; direct-gap closure is not evidence of a topological phase transition",
@@ -1962,6 +1968,19 @@
           "notes": [
             "WOUT_MISSING: wannier90 .wout file not available: disentanglement and localisation convergence not checked"
           ]
+        },
+        "exact_solver_check": {
+          "status": "NOT_REQUESTED",
+          "metrics": {},
+          "match_status": {},
+          "unverified_reasons": {},
+          "n_kpoints": 0,
+          "exact_kpoints": [],
+          "thresholds": {
+            "warn_ev": 0.0005,
+            "fail_ev": 0.002
+          },
+          "note": "do_quasi/do_exact was not requested"
         }
       },
       "failed_or_warning": [

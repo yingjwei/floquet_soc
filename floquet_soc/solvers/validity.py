@@ -31,8 +31,16 @@ collapsed into a single "harmonic convergence" flag:
     separately (``export_validation`` / ``validity_diagnostics.hr_readback``);
     when no fit error is supplied this component stays ``NOT_EVALUATED``.
 ``exact_solver_check``
-    Optional time-evolution / Sambe vs van Vleck cross-check at the requested
-    candidate k points (``do_quasi`` / ``do_exact``); absent when not run.
+    Optional time-evolution / Sambe vs van Vleck cross-check at the listed
+    ``exact_kpoints`` (``do_quasi`` / ``do_exact``); ``NOT_REQUESTED`` when
+    not run.  This is a local verification at those k points only, never a
+    whole-Brillouin-zone PASS.
+
+Shared status vocabulary (used by JSON and ``gap_report.csv`` alike):
+``NOT_REQUESTED`` (option off), ``NOT_EVALUATED`` (requested but no metric
+computed), ``EXECUTED`` (solver actually ran; execution flag, not a verdict),
+``PASS``, ``FAIL``, ``UNVERIFIED`` (matching/grading inconclusive), and
+``NOT_VALIDATED`` (overall physics validity not established).
 
 All thresholds live in :class:`ValidityThresholds` and can be overridden from
 the config ``validity`` block.  :func:`build_validity_report` returns an
@@ -50,7 +58,35 @@ __all__ = [
     "ValidityThresholds",
     "photon_resonance_diagnostics",
     "build_validity_report",
+    "STATUS_VOCABULARY",
+    "normalize_status",
 ]
+
+#: Canonical status vocabulary shared by result.json and gap_report.csv.
+STATUS_VOCABULARY = (
+    "NOT_REQUESTED", "NOT_EVALUATED", "EXECUTED", "PASS", "FAIL",
+    "UNVERIFIED", "NOT_VALIDATED",
+)
+
+
+def normalize_status(value):
+    """Map a component/match status into :data:`STATUS_VOCABULARY`.
+
+    ``WARN`` and unrecognized inconclusive verdicts become ``UNVERIFIED``;
+    ``NOT_EVALUATED`` / ``NOT_REQUESTED`` / ``PASS`` / ``FAIL`` /
+    ``NOT_VALIDATED`` are preserved.  ``VALIDATED_NONRESONANT`` (the legacy
+    overall physics_status) is kept verbatim so existing consumers remain
+    compatible; use ``validity_status`` for the normalized PASS/NOT_VALIDATED
+    verdict.
+    """
+    if value is None:
+        return "NOT_EVALUATED"
+    s = str(value).split(":")[0].strip().upper()
+    if s in STATUS_VOCABULARY or s == "VALIDATED_NONRESONANT":
+        return s
+    if s == "WARN":
+        return "UNVERIFIED"
+    return "UNVERIFIED"
 
 
 @dataclass(frozen=True)
@@ -441,12 +477,14 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
         for val in metrics.values():
             statuses.append(_grade(val, th.exact_solver_warn_ev,
                                    th.exact_solver_fail_ev))
+        unverified_match = any(str(x).startswith("UNVERIFIED")
+                               for x in match_status.values())
         if not statuses or any(x == "NOT_EVALUATED" for x in statuses):
             st_exact = "NOT_EVALUATED"
+        elif unverified_match or any(x == "WARN" for x in statuses):
+            st_exact = "UNVERIFIED"
         elif any(x == "FAIL" for x in statuses):
             st_exact = "FAIL"
-        elif any(x == "WARN" for x in statuses):
-            st_exact = "WARN"
         else:
             st_exact = "PASS"
         comps["exact_solver_check"] = dict(
@@ -455,16 +493,29 @@ def build_validity_report(*, model=None, drive=None, kpoints=None, n_occ=None,
             match_status=match_status,
             unverified_reasons=unverified_reasons,
             n_kpoints=exact_solvers.get("n_kpoints"),
+            exact_kpoints=exact_solvers.get("exact_kpoints") or [],
             thresholds=dict(warn_ev=th.exact_solver_warn_ev,
                             fail_ev=th.exact_solver_fail_ev),
-            note=("exact time-evolution/Sambe cross-check at the requested "
-                  "candidate k points; evaluated only when do_quasi/do_exact "
-                  "is enabled; unreliable spectrum matches stay "
+            note=("exact time-evolution/Sambe cross-check at the listed "
+                  "exact_kpoints only (local verification, never a whole "
+                  "Brillouin-zone PASS); evaluated only when do_quasi/"
+                  "do_exact is enabled; unreliable spectrum matches stay "
                   "NOT_EVALUATED/UNVERIFIED"))
+    else:
+        comps["exact_solver_check"] = dict(
+            status="NOT_REQUESTED",
+            metrics={}, match_status={}, unverified_reasons={},
+            n_kpoints=0, exact_kpoints=[],
+            thresholds=dict(warn_ev=th.exact_solver_warn_ev,
+                            fail_ev=th.exact_solver_fail_ev),
+            note="do_quasi/do_exact was not requested")
 
     bad = [k for k, v in comps.items() if v["status"] in ("FAIL", "WARN")]
     not_eval = [k for k, v in comps.items() if v["status"] == "NOT_EVALUATED"]
-    all_pass = all(v["status"] == "PASS" for v in comps.values())
+    evaluated = {k: v for k, v in comps.items()
+                 if v["status"] != "NOT_REQUESTED"}
+    all_pass = bool(evaluated) and all(
+        v["status"] == "PASS" for v in evaluated.values())
     physics_valid = bool(all_pass and
                          comps["photon_resonance"].get("resonance_valid", True))
     if physics_valid:

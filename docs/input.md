@@ -1,4 +1,4 @@
-# Input reference (v0.4.5)
+# Input reference (v0.4.6)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -187,7 +187,7 @@ floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode overlay \
 | `scan_kA` | Field amplitudes: list or range in 1/Å (e.g. `0.00:0.10:0.02`) |
 | `scan_gamma`, `scan_E0`, `scan_sign`, `scan_polarization` | Optional additional axes (dimensionless / V/nm / ±1 / names) |
 | `scan_ellipticity` (alias `scan_ratio`), `scan_phi`, `scan_phi_deg` | Optional polarization-ratio and phase axes |
-| `scan_mode` | `fixed_kA` (default) or `fixed_E0`; every requested axis is combined as a full Cartesian product |
+| `scan_mode` | `fixed_kA` (default) or `fixed_E0`; requested axes form a Cartesian product that is then deduplicated by the physical drive `A(t)` |
 | `scan_nk` | Scan k mesh `n1 n2 n3` (default `24 24 1`) |
 | `refine_nk` | Denser k mesh used for small-gap candidates |
 | `candidate_gap` | Direct-gap threshold (eV) triggering `refine_nk` |
@@ -203,6 +203,10 @@ requires `num_occupied` (or legacy `num_electrons`). Ordinary bands and HR
 export with a non-VBM reference do not require an occupied-band count. The
 same preflight runs for `floquet-soc check` and `floquet-soc run`; invalid
 input exits with a concise error before any result is deleted or created.
+Computationally identical drives are evaluated once: linear polarization
+ignores `scan_sign` and phase, and circular/elliptical drives sharing the same
+amplitude, ellipticity and phase are merged before cache keys, progress totals,
+resume checkpoints and output lists are constructed.
 
 The cache key is a SHA-256 digest of the complete canonical calculation
 parameters: model content fingerprint (including `HR_full`/`Rlist_full` and

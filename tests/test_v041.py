@@ -203,10 +203,11 @@ def test_polarization_params_reach_solver(tmp_path):
              "scan_polarization = circular, elliptical\n"
              "scan_ellipticity = 0.2, 0.8\n")
     rows = r["field_scan"]["rows"]
-    assert len(rows) == 8  # 2 pol x 2 phi x 2 ellip
-    # Circular ignores ellipticity/phi by definition, so 4 circular rows
-    # collapse to one canonical drive plus 4 distinct elliptical drives.
+    # Deduplicated by physical drive: circular ignores r/phi so its 4 label
+    # combinations collapse to 1; the 4 elliptical drives stay distinct.
+    assert len(rows) == 5
     assert len({x["cache_key"] for x in rows}) == 5
+    assert sum(1 for x in rows if x["polarization"] == "circular") == 1
     assert len({x["polarization"] for x in rows}) == 2
     assert len({x["ellipticity"] for x in rows}) >= 2
     assert len({x["phi_rad"] for x in rows}) == 2

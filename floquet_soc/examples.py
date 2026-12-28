@@ -24,7 +24,7 @@ from .core.wannier import write_hr
 
 HALDANE_NAME = "haldane_qwz"
 
-#: Minimal v0.4.5 template written by ``floquet-soc init``.
+#: Minimal v0.4.6 template written by ``floquet-soc init``.
 V040_MINIMAL_TEMPLATE = """# Floquet-SOC minimal input (one file: floquet.in)
 # Replace REQUIRED values with your model's real occupation and static Fermi level.
 # Run: floquet-soc check   (fast input/model check)
@@ -74,9 +74,9 @@ plot_effective_color = "#C62828"
 output_level = standard
 """
 
-#: Complete v0.4.5 template with English descriptions for every group.
+#: Complete v0.4.6 template with English descriptions for every group.
 V040_FULL_TEMPLATE = """# =====================================================================
-# Floquet-SOC 0.4.5 complete input reference (all comments in English)
+# Floquet-SOC 0.4.6 complete input reference (all comments in English)
 # =====================================================================
 # Units: energies eV (meV accepted), kA in 1/Angstrom, E0 in V/nm,
 #        gamma dimensionless, lengths Angstrom, plot size inches.

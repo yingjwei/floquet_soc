@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.5 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.6 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -32,7 +32,7 @@ from ..drives.peierls import (Drive, DriveConfigError, drive_from_cfg,
                              peierls_hr_components, resolve_a_ref)
 from ..solvers.effective import effective_hamiltonian
 from ..solvers.effective_hr import effective_real_space
-from ..solvers.validity import ValidityThresholds
+from ..solvers.validity import ValidityThresholds, normalize_status
 from ..band_plot import render, mode_filename
 from ..version import __version__, __release__, ALGORITHM_VERSION
 from .dressed_export import _bands_from_hr, _gap_metrics, DEFAULT_FALLBACK_KPATH
@@ -649,7 +649,7 @@ GAP_CSV_COLS = [
     "min_gap_k_frac", "vbm_k_frac", "cbm_k_frac", "vbm_ev", "cbm_ev",
     "truncation_status", "physics_status", "exact_status",
     "exact_solver_status", "validity_status", "exact_kpoints",
-    "elapsed_s", "cache_key",
+    "exact_validation_scope", "elapsed_s", "cache_key",
 ]
 
 
@@ -682,6 +682,38 @@ def _gap_row(kind, scope, mesh, gm, occ, extra=None):
         exact_status="NOT_EVALUATED", elapsed_s=None, cache_key="")
     if extra:
         row.update(extra)
+    return row
+
+
+def _finalize_gap_status(row, rep, exact_info=None):
+    """Finalize JSON/CSV status fields with one shared status vocabulary.
+
+    ``exact_status`` is an execution flag (``EXECUTED`` / ``NOT_REQUESTED``);
+    ``exact_solver_status`` is the graded verdict (``PASS`` / ``FAIL`` /
+    ``UNVERIFIED`` / ``NOT_EVALUATED`` / ``NOT_REQUESTED``).  Exact checks
+    are local to ``exact_kpoints`` and never claim a whole-BZ PASS.
+    """
+    comps = (rep or {}).get("components") or {}
+    ex_comp = comps.get("exact_solver_check") or {}
+    ex = exact_info or {}
+    executed = (ex.get("exact_status") == "EXECUTED"
+                or ex.get("quasi_status") == "EXECUTED")
+    row["exact_status"] = "EXECUTED" if executed else "NOT_REQUESTED"
+    row["exact_solver_status"] = normalize_status(
+        ex_comp.get("status", "NOT_REQUESTED"))
+    tr_comp = (comps.get("harmonic_truncation")
+               or comps.get("photon_resonance") or {})
+    row["truncation_status"] = normalize_status(
+        tr_comp.get("status", "NOT_EVALUATED"))
+    row["physics_status"] = (rep or {}).get("physics_status", "NOT_VALIDATED")
+    row["validity_status"] = ("PASS" if (rep or {}).get("physics_valid")
+                              else "NOT_VALIDATED")
+    kps = ex.get("exact_kpoints") or ex_comp.get("exact_kpoints") or []
+    if kps:
+        row["exact_kpoints"] = kps
+    row["exact_validation_scope"] = (
+        "listed exact_kpoints only (local verification, not whole "
+        "Brillouin-zone PASS)" if executed else "not requested")
     return row
 
 
@@ -748,7 +780,7 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.5 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.6 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
     if "field_scan" in calcs and any(c != "field_scan" for c in calcs):
@@ -1107,7 +1139,8 @@ def run_v040(cfg, outdir, *, progress_stream=None):
             if gm_e is not None:
                 gap_rows.append(_gap_row(
                     "path_effective", scope, mesh, gm_e, occ, common))
-        _gap_report_csv(os.path.join(outdir, "gap_report.csv"), gap_rows)
+        # gap_report.csv is written only after the physics validity stage,
+        # so CSV status columns match the final result.json.
         results["output_files"].append("gap_report.csv")
         results["gaps"] = gap_rows
         results["gap_scope_note"] = (
@@ -1214,6 +1247,15 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                 ["physics_validity.json", "convergence.json"])
         prog.update(detail=f"physics={pstat}")
 
+    # Final CSV write: after all validity/exact-solver stages have completed.
+    if results.get("gaps") is not None:
+        pv = results.get("physics_validity") or {}
+        for grow in results["gaps"]:
+            _finalize_gap_status(grow, pv.get("report"),
+                                 results.get("exact_solvers"))
+        _gap_report_csv(os.path.join(outdir, "gap_report.csv"),
+                        results["gaps"])
+
     prog.finish()
     _dump_json(os.path.join(outdir, "result.json"), results)
     prog.log(f"done: {outdir} (level={level}, mode={params['mode']})")
@@ -1285,7 +1327,9 @@ def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
     d.pop("e0_v_nm", None)
     d["hw"] = float(hw)
     d["polarization"] = str(polarization)
-    d["sign"] = int(sign)
+    # For linear/elliptical drives the sign only labels a redundant branch
+    # (A(t) is set by ratio and phi), so canonicalize it to +1.
+    d["sign"] = int(sign) if str(polarization).lower() == "circular" else 1
     if ellipticity is not None:
         d["ellipticity"] = float(ellipticity)
         d.pop("ratio", None)
@@ -1312,11 +1356,31 @@ def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
     return out
 
 
+def _drive_physical_key(d):
+    """Fingerprint of the actual time-dependent drive (not its UI labels).
+
+    ``A(t) = A0 [cos(wt) e1 + r cos(wt + phi) e2]`` is independent of the
+    ``sign`` label except through ``phi`` for circular polarization, and
+    ``phi`` is irrelevant when ``r = 0`` (linear).  Circular (r=1,
+    phi=sign*pi/2) and equivalent elliptical drives therefore share one key.
+    """
+    ratio = float(d["ratio"])
+    phi = 0.0 if ratio < 1e-12 else float(d["phi"]) % (2.0 * np.pi)
+    return (round(float(d["hw"]), 10), round(float(d["q0"]), 12),
+            round(ratio, 10), round(phi, 9),
+            tuple(round(float(x), 10) for x in d["e1"]),
+            tuple(round(float(x), 10) for x in d["e2"]))
+
+
 def _scan_combinations(cfg, model):
-    """Full Cartesian product of all requested scan parameters.
+    """Cartesian product of requested scan parameters, deduplicated by drive.
 
     Every scan axis is validated here (non-empty, finite, physical range)
-    before any output file or high-cost calculation is touched.
+    before any output file or high-cost calculation is touched.  Drives with
+    identical physical ``A(t)`` (e.g. linear polarization for both signs,
+    or circular/elliptical with the same ratio and phase) are computed once;
+    cache keys, progress totals, resume and output lists all use this
+    deduplicated task list.
     """
     fs = dict(cfg.get("field_scan") or {})
     drv = dict(cfg.get("drive") or {})
@@ -1449,7 +1513,14 @@ def _scan_combinations(cfg, model):
     if not combos:
         raise V040Error(
             "field_scan produced 0 scan points; check the scan axes")
-    return combos, mode
+    seen = {}
+    unique = []
+    for item in combos:
+        key = _drive_physical_key(item[-1])
+        if key not in seen:
+            seen[key] = True
+            unique.append(item)
+    return unique, mode
 
 
 def _as_list(value, fallback, name):
@@ -1515,11 +1586,8 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
                        "refine_nk / rigorous convergence is requested"],
         exact_solvers=exact, exact_kpoints=exact_ks)
     rep = vres["report"]
-    comps = rep.get("components") or {}
-    trunc = comps.get("harmonic_truncation", {}).get("status", "NOT_EVALUATED")
-    phys = rep.get("physics_status", "NOT_VALIDATED")
-    exact_check_status = comps.get("exact_solver_check", {}).get(
-        "status", "NOT_EVALUATED")
+    used_kpoints = ((exact or {}).get("exact_kpoints")
+                    or exact_ks.tolist())
     row = dict(
         hw_ev=float(drive.hw), kA_inv_ang=float(drive.q0),
         gamma=float(drive.gamma), E0_v_nm=float(drive.e_peak),
@@ -1530,19 +1598,16 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
         min_gap_k_frac=gm.get("direct_gap_k"),
         vbm_k_frac=gm.get("vbm_k"), cbm_k_frac=gm.get("cbm_k"),
         vbm_ev=gm.get("vbm_ev"), cbm_ev=gm.get("cbm_ev"),
-        truncation_status=trunc, physics_status=phys,
-        exact_status=(exact.get("exact_status") if exact else "NOT_REQUESTED"),
-        exact_solver_status=exact_check_status,
-        validity_status=phys,
-        exact_kpoints=exact_ks.tolist(),
-        elapsed_s=time.perf_counter() - t0)
+        elapsed_s=time.perf_counter() - t0,
+        exact_kpoints=used_kpoints)
+    _finalize_gap_status(row, rep, exact)
     if exact:
         row["exact_solvers"] = exact
     return row
 
 
 def _load_scan_cache(cache_path):
-    """Load only schema-compatible v0.4.5 checkpoints; ignore legacy caches."""
+    """Load only schema-compatible scan checkpoints; ignore legacy caches."""
     if not os.path.isfile(cache_path):
         return {}
     try:
@@ -1567,14 +1632,18 @@ def _param_tag(value):
 
 
 def _map_group_key(row):
-    """Physical grouping key for a 2D gap map (circular ignores r and phi)."""
+    """Physical grouping key for a 2D gap map.
+
+    Handedness matters only for circular drive; linear drive ignores both
+    sign and phase; elliptical drive is distinguished by ratio and phase.
+    """
     pol = str(row.get("polarization") or "").lower()
     sign = int(row.get("sign")) if row.get("sign") is not None else 0
     if pol == "circular":
         return (sign, pol, None, None)
     if pol == "linear":
-        return (sign, pol, None, row.get("phi_rad"))
-    return (sign, pol, row.get("ellipticity"), row.get("phi_rad"))
+        return (0, pol, None, None)
+    return (0, pol, row.get("ellipticity"), row.get("phi_rad"))
 
 
 def _curve_group_key(row):
@@ -1589,21 +1658,54 @@ def _gap_map_filename(gkey, all_keys):
     sign, pol, rat, phi = gkey
     pol_s = str(pol)
     parts = [pol_s]
-    signs = {k[0] for k in all_keys}
+    same_pol = [k for k in all_keys if k[1] == pol_s]
+    signs = {k[0] for k in same_pol}
     if pol_s == "circular" or len(signs) > 1:
         parts.append("plus" if float(sign) > 0 else "minus")
     if pol_s == "elliptical":
-        rats = {round(float(k[2]), 8) for k in all_keys
-                if k[1] == pol_s and k[2] is not None}
+        rats = {round(float(k[2]), 8) for k in same_pol
+                if k[2] is not None}
         if len(rats) > 1 and rat is not None:
             parts.append("r" + _param_tag(rat))
-    if pol_s != "circular":
-        phis = {round(float(k[3]), 8) for k in all_keys
-                if k[1] == pol_s and k[3] is not None}
+        phis = {round(float(k[3]), 8) for k in same_pol
+                if k[3] is not None}
         if len(phis) > 1 and phi is not None:
             deg = float(phi) * 180.0 / np.pi
             parts.append("phi" + _param_tag(round(deg, 6)) + "deg")
     return "gap_map_" + "_".join(parts) + ".png"
+
+
+def _scan_exact_summary(fs, rows):
+    """Consistent exact-solver status across cache, JSON and CSV."""
+    do_quasi = bool(fs.get("do_quasi"))
+    do_exact = bool(fs.get("do_exact"))
+    solved = [r.get("exact_solvers") or {} for r in rows
+              if r.get("exact_solvers")]
+    ex_ok = do_exact and any(x.get("exact_status") == "EXECUTED"
+                             for x in solved)
+    qu_ok = do_quasi and any(x.get("quasi_status") == "EXECUTED"
+                             for x in solved)
+    exact_status = ("EXECUTED" if ex_ok else
+                    ("NOT_REQUESTED" if not do_exact else "NOT_EVALUATED"))
+    quasi_status = ("EXECUTED" if qu_ok else
+                    ("NOT_REQUESTED" if not do_quasi else "NOT_EVALUATED"))
+    status = ("EXECUTED" if (ex_ok or qu_ok) else
+              ("NOT_REQUESTED" if not (do_exact or do_quasi)
+               else "NOT_EVALUATED"))
+    kpoints = []
+    for r in rows:
+        for k in r.get("exact_kpoints") or []:
+            if k not in kpoints:
+                kpoints.append(k)
+    return dict(do_quasi=do_quasi, do_exact=do_exact,
+                status=status, exact_status=exact_status,
+                quasi_status=quasi_status,
+                n_points=len(solved), exact_kpoints=kpoints,
+                exact_solver_status=(normalize_status(
+                    rows[0].get("exact_solver_status"))
+                    if rows and status == "EXECUTED" else status),
+                note=("listed exact_kpoints only (local verification, not "
+                      "whole Brillouin-zone PASS)"))
 
 
 def run_field_scan_v040(cfg, model, outdir, prog, results=None):
@@ -1685,7 +1787,8 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
                           "vbm_ev", "cbm_ev", "truncation_status",
                           "physics_status", "exact_status",
                           "exact_solver_status", "validity_status",
-                          "exact_kpoints", "exact_solvers"):
+                          "exact_kpoints", "exact_validation_scope",
+                          "exact_solvers"):
                 row["refined_" + field] = ref.get(field)
             row["refined_mesh"] = ref["mesh"]
             row["refined_cache_key"] = r_key
@@ -1711,7 +1814,7 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
             for field in ("truncation_status", "physics_status",
                           "exact_status", "exact_solver_status",
                           "validity_status", "exact_kpoints",
-                          "exact_solvers"):
+                          "exact_validation_scope", "exact_solvers"):
                 ref[field] = r.get("refined_" + field)
             ref["cache_key"] = r.get("refined_cache_key")
             csv_rows.append(ref)
@@ -1738,7 +1841,10 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
             by_x[float(r[x_field])] = (np.nan if val is None
                                        else float(val))
         xs_sorted = sorted(by_x)
-        bits = [f"ħω={float(hw):g} eV", f"s={int(sign):+d}", str(pol)]
+        bits = [f"ħω={float(hw):g} eV"]
+        if int(sign) != 0:
+            bits.append(f"s={int(sign):+d}")
+        bits.append(str(pol))
         if pol == "elliptical" and rat is not None:
             bits.append(f"r={float(rat):g}")
         if pol in ("elliptical", "linear") and phi is not None:
@@ -1811,15 +1917,7 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
                           "algorithm_version + num_occupied_bands + "
                           "normalized_drive + solver_settings + "
                           "validity_thresholds + mesh + purpose)"),
-        exact_solvers=(dict(do_quasi=bool(fs.get("do_quasi")),
-                            do_exact=bool(fs.get("do_exact")),
-                            status=("EXECUTED" if (fs.get("do_quasi")
-                                                  or fs.get("do_exact"))
-                                    else "NOT_REQUESTED"))
-                       if not any("exact_solvers" in r for r in rows) else
-                       dict(status="EXECUTED",
-                            n_points=sum(1 for r in rows
-                                         if "exact_solvers" in r))),
+        exact_solvers=_scan_exact_summary(fs, rows),
         csv=csv_path, cache=cache_path, rows=rows)
     prog.finish()
     if results is not None:

@@ -1,4 +1,4 @@
-# Output reference (v0.4.5)
+# Output reference (v0.4.6)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into
@@ -94,6 +94,26 @@ additionally contains one row per parameter combination with photon energy
 polarization, ellipticity and phase, truncation/physics/exact statuses,
 timing and cache key. A closed direct gap is reported as a numerical result
 only; it is not evidence of a topological phase transition.
+
+The CSV is written only after the physics-validity and exact-solver stages
+finish, so every status column agrees with `result.json`. Statuses use one
+vocabulary: `NOT_REQUESTED` (diagnostic not enabled), `NOT_EVALUATED`
+(requested but no metric computed), `EXECUTED` (solver ran; an execution flag,
+not a verdict), `PASS`, `FAIL`, `UNVERIFIED` (inconclusive spectrum match or
+borderline grade), and `NOT_VALIDATED` (overall physics validity not
+established; `physics_status` additionally keeps the legacy value
+`VALIDATED_NONRESONANT` when evaluated components pass at the sampled points).
+`exact_status`/`exact_solver_status` are distinct: the former records execution,
+the latter the graded verdict. `exact_kpoints` and `exact_validation_scope`
+state the actual k points checked; an exact-solver check is a local verification
+at those k points and never a whole-Brillouin-zone `PASS`.
+
+Field scans deduplicate tasks by the physical vector potential `A(t)`: linear
+polarization is computed once regardless of `scan_sign`, and circular/elliptical
+combinations with the same amplitude, ellipticity and phase share one task.
+Cache keys, progress totals, resume checkpoints, CSV rows and `output_files`
+all follow the deduplicated task list, and polarization figures are likewise
+generated only for distinct physical drives.
 
 ## Figures
 

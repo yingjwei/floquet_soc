@@ -129,11 +129,12 @@ def compute_exact_solvers(model, drive, kpoints, *, pmax, n_step,
         do_quasi=bool(do_quasi), do_exact=bool(do_exact),
         quasi_status="EXECUTED" if do_quasi else "NOT_REQUESTED",
         exact_status="EXECUTED" if do_exact else "NOT_REQUESTED",
-        n_kpoints=0, n_harm=int(n_harm), n_step=int(n_step),
-        pmax=int(pmax))
+        n_kpoints=0, exact_kpoints=[], n_harm=int(n_harm),
+        n_step=int(n_step), pmax=int(pmax))
     if not (do_quasi or do_exact):
         return out
     ks = _sample_kpoints(kpoints, max_points)
+    out["exact_kpoints"] = [k.tolist() for k in ks]
     sambe_vs_evo = []
     sambe_statuses = []
     sambe_unverified = []
