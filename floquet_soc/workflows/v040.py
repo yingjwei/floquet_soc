@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.8 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.9 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -784,7 +784,7 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.8 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.9 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
     if "field_scan" in calcs and any(c != "field_scan" for c in calcs):

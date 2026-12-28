@@ -162,9 +162,9 @@ extra figure modes. Existing result directories are never overwritten without
 Large Wannier90 Hamiltonian data (`data/wannier90_hr.dat`,
 `data/wannier90_wsvec.dat`) and exported HR results are deliberately excluded
 from the repository and installation packages; each case README states which
-files to restore from `floquet_soc_v0.4.8_test_systems.zip` (`systems/`) to
+files to restore from `floquet_soc_v0.4.9_test_systems.zip` (`systems/`) to
 reproduce a run. The included figures, band data, CSVs, JSONs and logs are the
-actual 0.4.8 reference outputs.
+actual 0.4.9 reference outputs.
 
 WannierTools is used there only as an external cross-check: it is not a
 dependency, its source and binary are not part of the repository or

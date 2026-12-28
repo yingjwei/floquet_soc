@@ -132,7 +132,7 @@ jobs:
           import json, pathlib
           root = pathlib.Path("runs")
           res = json.loads((root / "result.json").read_text())
-          assert res["version"] == "0.4.8", res["version"]
+          assert res["version"] == "0.4.9", res["version"]
           assert res["export_validation"]["status"] == "PASS", res["export_validation"]
           for name in ("wannier90_hr.dat", "result.json", "run.log",
                        "bands_comparison.png", "bands_static.dat",
