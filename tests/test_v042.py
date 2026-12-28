@@ -12,7 +12,7 @@ These tests lock in the release requirements:
 * WannierTools verification data lives only inside the public example
   directory; the main package contains no WannierTools source/binary, never
   generates ``wt.in`` and exposes no Chern/Berry/Wilson/edge-state feature.
-* version metadata is consistent at 0.4.6 with the frozen physics core.
+* version metadata is consistent at 0.4.7 with the frozen physics core.
 """
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def test_example_runs_end_to_end_single_png(tmp_path):
         shutil.copy2(os.path.join(EXAMPLE, fn), work / fn)
     cfg = load_v040_input(str(work / "floquet.in"))
     res = run_v040(cfg, str(work / "results"))
-    assert res["version"] == "0.4.6"
+    assert res["version"] == "0.4.7"
     assert res["figures"] == ["bands_comparison.png"]
     produced = sorted(os.listdir(work / "results"))
     pngs = [f for f in produced if f.lower().endswith(".png")]
@@ -145,7 +145,7 @@ def test_example_readme_and_wt_readme_exist():
         assert os.path.isfile(p)
         txt = open(p, encoding="utf-8").read()
         assert "WannierTools" in txt
-        assert "0.4.6" in txt or "0.4.5" in txt
+        assert any(v in txt for v in ("0.4.7", "0.4.6", "0.4.2"))
 
 
 # --------------------------------------------------------------- single fig
@@ -242,7 +242,8 @@ def test_topology_summary_values():
     s = json.load(open(os.path.join(WT_DIR, "topology_summary.json"),
                        encoding="utf-8"))
     assert s["floquet_soc"]["version"] == "0.4.2"
-    assert s["floquet_soc"]["algorithm_version"] == ALGORITHM_VERSION
+    # Historical 0.4.2 / WannierTools 2.7.1 provenance is immutable.
+    assert s["floquet_soc"]["algorithm_version"] == "vv1-peierls-ndegen-wsvec-0.3.2"
     assert s["parameters"]["num_occupied_bands"] == 1
     assert s["parameters"]["sign"] == 1
     assert s["parameters"]["hw_eV"] == 20.0
@@ -296,11 +297,11 @@ def test_package_has_no_topology_calculation_api():
         assert not banned.search(txt), path
 
 
-def test_version_metadata_is_0_4_6():
-    assert __version__ == "0.4.6"
-    assert ALGORITHM_VERSION == "vv1-peierls-ndegen-wsvec-0.3.2"
+def test_version_metadata_is_0_4_7():
+    assert __version__ == "0.4.7"
+    assert ALGORITHM_VERSION == "vv1-peierls-ndegen-wsvec-0.4.7"
     cff = open(os.path.join(ROOT, "CITATION.cff"), encoding="utf-8").read()
-    assert cff.count("version: 0.4.6") >= 2
+    assert cff.count("version: 0.4.7") >= 2
     ci = open(os.path.join(ROOT, ".github", "workflows", "ci.yml"),
               encoding="utf-8").read()
-    assert 'res["version"] == "0.4.6"' in ci
+    assert 'res["version"] == "0.4.7"' in ci

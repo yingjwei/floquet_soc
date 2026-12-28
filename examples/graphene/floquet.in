@@ -45,7 +45,7 @@ energy_reference = fermi           # 能量参考：fermi | vbm | absolute | cus
 polarization = circular            # 偏振：circular | linear | elliptical
 hw = 20.0 eV                       # 光子能量 ħω（高频区，理论验证用值）
 kA = 0.121975409 1/Ang             # 矢势振幅（= gamma / a_ref = 0.3 / 2.4595），与 gamma、E0 三选一
-sign = 1                           # 圆偏振手性：+1 / -1（left / right）
+sign = 1   # 圆偏振手性：A(t)=A0[e1 cos(ωt)+e2 cos(ωt+φ)]，φ=sign×π/2；传播 +k̂（右手基底 e1×e2=k̂），迎光沿 -k̂ 观察：+1 顺时针右旋，-1 逆时针左旋；不得互换 sign 或陈数匹配论文
 # gamma = 0.3                      # 无量纲振幅 gamma = kA * a_ref，与 kA 互斥
 # E0 = 24.3950818 V/nm             # 单轴峰值电场，与kA、gamma择一使用（E0 = 10 * hw * kA）
 # ellipticity = 1.0                # 椭圆偏振轴比（circular 时固定为 1）

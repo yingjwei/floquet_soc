@@ -1,9 +1,9 @@
 {
-  "version": "0.4.6",
-  "release": "Release 0.4.6: validation and simplification patch on the frozen v0.3.2 physics core - physical-drive deduplication in field scans (linear polarization independent of handedness, equivalent circular/elliptical drives merged consistently across cache, progress, resume and outputs), CSV/JSON status ordering with one explicit status vocabulary and local exact-k-point scope, and expanded public example coverage.",
-  "algorithm_version": "vv1-peierls-ndegen-wsvec-0.3.2",
+  "version": "0.4.7",
+  "release": "Release 0.4.7: scientific-correctness patch decoupling the explicit Fourier/Bessel truncation pmax from the Sambe photon window m_sp across all first-order van Vleck paths (bands, field scans, HR export, read-back, convergence and diagnostics), restoring HR export consistency on real materials, with reproducible example roots, unified handedness definition, resource estimates and explicit wsvec configuration.",
+  "algorithm_version": "vv1-peierls-ndegen-wsvec-0.4.7",
   "input": "floquet.in",
-  "input_sha256": "e45033651b30ee28792073a872489f6eee3d5953a8ed93691c9f87ecbd3115cd",
+  "input_sha256": "4585f2c4967dd66458367a1715bed534360b1d0c321aaf15f6467050cdf9eb0f",
   "name": "graphene",
   "root": ".",
   "seedname": "wannier90",
@@ -26,7 +26,7 @@
     "requested": 4,
     "env_set": true,
     "controlled": [
-      "libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll:scipy_openblas_set_num_threads64_"
+      "libscipy_openblas64_-ed4f167a5330424524f45258e7ca2c8d.dll:scipy_openblas_set_num_threads64_"
     ],
     "native": true
   },
@@ -245,8 +245,8 @@
       "scope": "high-symmetry k path only (not a global BZ gap)",
       "mesh": "kpath:nk_seg=120",
       "num_occupied_bands": 1,
-      "min_direct_gap_ev": 0.04879369318267864,
-      "indirect_gap_ev": 0.04879369318267864,
+      "min_direct_gap_ev": 0.0487936931826808,
+      "indirect_gap_ev": 0.0487936931826808,
       "min_gap_k_frac": [
         0.3333333333,
         -0.3333333333,
@@ -262,8 +262,8 @@
         -0.3333333333,
         0.0
       ],
-      "vbm_ev": -0.02439684659133932,
-      "cbm_ev": 0.02439684659133932,
+      "vbm_ev": -0.0243968465913404,
+      "cbm_ev": 0.0243968465913404,
       "truncation_status": "PASS",
       "physics_status": "NOT_VALIDATED",
       "exact_status": "NOT_REQUESTED",
@@ -286,10 +286,25 @@
   "export_validation": {
     "status": "PASS",
     "method": "independent read-back of wannier90_hr.dat vs k-space H_eff",
-    "max_matrix_abs_diff_ev": 1.9220736935327387e-15,
+    "max_matrix_abs_diff_ev": 1.0581814695633587e-15,
     "max_spectral_abs_diff_ev": 1.7763568394002505e-15,
     "max_hermiticity_ev": 4.440892098500626e-16,
     "n_kpoints": 13,
+    "resource_estimate": {
+      "num_wann": 2,
+      "n_rpoints": 25,
+      "decimals": 15,
+      "estimated_file_bytes": 7478,
+      "estimated_file_mb": 0.007,
+      "estimated_peak_memory_bytes": 24078,
+      "estimated_peak_memory_mb": 0.023,
+      "strictly_zero_r_blocks": 1,
+      "potential_compaction_savings_bytes": 296,
+      "r_minus_r_paired": true,
+      "compaction_enabled": false,
+      "lossy_truncation_enabled": false,
+      "note": "diagnostic estimate only; exported wannier90_hr.dat always keeps full precision (decimals=15), ndegen=1, R/-R pairing, Hermiticity and Fourier read-back"
+    },
     "n_rpoints": 25,
     "num_wann": 2,
     "ndegen_all_one": true
@@ -309,7 +324,7 @@
     "wannier_diff_ev": null,
     "hr_readback": {
       "status": "PASS",
-      "max_matrix_abs_diff_ev": 1.9220736935327387e-15,
+      "max_matrix_abs_diff_ev": 1.0581814695633587e-15,
       "max_spectral_abs_diff_ev": 1.7763568394002505e-15,
       "max_hermiticity_ev": 4.440892098500626e-16,
       "note": "HR export read-back error (file format check); not a DFT-to-Wannier fitting error"

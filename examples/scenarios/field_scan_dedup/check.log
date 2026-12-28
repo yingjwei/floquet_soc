@@ -1,0 +1,17 @@
+floquet-soc check (0.4.6)
+  input   : .
+  root    : .  seedname=wannier90
+  auto-detected Wannier files:
+    [found   ] wannier90.win                (explicit) -> .
+    [found   ] wannier90_hr.dat             (explicit) -> .
+    [found   ] wannier90_centres.xyz        (explicit) -> .
+    [absent  ] wannier90_wsvec.dat          (auto)
+    [absent  ] wannier90.chk                (auto)
+    [absent  ] wannier90.eig                (auto)
+    [absent  ] wannier90.spn                (auto)
+    [absent  ] wannier90.wout               (auto)
+    [absent  ] wannier90_amn.dat            (auto)
+    [absent  ] wannier90_mmn.dat            (auto)
+  model   : num_wann=2, num_occupied=1, fingerprint=dada01a9f1300f6fbe50
+  drive   : hw=20 eV, kA=0.05 1/Ang, gamma=0.122976, E0=10 V/nm, sign=1, pol=circular
+  status  : OK

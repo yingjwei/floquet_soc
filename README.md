@@ -115,18 +115,45 @@ additionally keeps `harmonics.npz`, `effective_hr.npz`, convergence records and
 extra figure modes. Existing result directories are never overwritten without
 `overwrite = true`. See [docs/output.md](docs/output.md).
 
-## Public example
+## Public examples and case studies
 
-`examples/graphene/` is a complete, runnable case: a two-band graphene
-Wannier90 model under circularly polarized light (`hw = 20 eV`,
-`gamma = 0.3`, `num_occupied = 1`), the published high-frequency Chern-
-insulator model of Oka and Aoki, Phys. Rev. B **79**, 081406 (2009). It
-contains a fully commented `floquet.in`, the Wannier90 input files, the
-results of the reference run (`bands_static.png`, `bands_dressed.png`,
-`bands_comparison.png`, `gap_report.csv`, `result.json`, exported HR) and an
-independent third-party verification with WannierTools in
-`examples/graphene/wanniertools/` (band comparison, Wilson-loop Chern number,
-Berry curvature, edge states, raw outputs and figures).
+- `examples/graphene/` is a complete, runnable case: a two-band graphene
+  Wannier90 model under circularly polarized light (`hw = 20 eV`,
+  `gamma = 0.3`, `num_occupied = 1`), the published high-frequency Chern-
+  insulator model of Oka and Aoki, Phys. Rev. B **79**, 081406 (2009). It
+  contains a fully commented `floquet.in`, the Wannier90 input files, the
+  results of the reference run (`bands_static.png`, `bands_dressed.png`,
+  `bands_comparison.png`, `gap_report.csv`, `result.json`, exported HR) and an
+  independent third-party verification with WannierTools in
+  `examples/graphene/wanniertools/` (band comparison, Wilson-loop Chern number,
+  Berry curvature, edge states, raw outputs and figures).
+- `examples/Fe_SOC_WT/` — real first-principles bcc Fe + SOC (16 spinor WFs,
+  WannierTools/Wannier90 tutorial 17 data): `floquet.in`, `wannier90.win`,
+  comparison figure, band data, `gap_report.csv`, `result.json` and logs.
+  Verified against independently compiled WannierTools.
+- `examples/BiSb_PR109_2024/` — real DFT+SOC Wannier model from Phys. Rev. B
+  **109**, 125101 (2024): main run plus `precision_check/` and `exact_check/`
+  inputs, outputs and figures. With the v0.4.7 pmax/m_sp decoupling, HR export
+  read-back now **PASSES** (`3.91e-14 eV` matrix, `3.29e-14 eV` spectral,
+  wsvec on; also PASSES with wsvec off); the high-frequency approximation still
+  FAILS at the reported strong drive (`A_F = 0.5 1/Ang`, `hw = 8 eV`), so the
+  physics validity remains honestly `NOT_VALIDATED`; see the directory README.
+- `examples/MoS2_1Tp/` and `examples/WS2_OHC/` — classic 1T'-MoS2 and monolayer
+  WS2 Wannier90 DFT+SOC models from the official WannierTools examples, with
+  fully commented Chinese inputs, comparison figures and a compact
+  `reference.csv`. These are NOT the missing
+  `Floquet_SOC_045_examples.zip` cases; the exchange_rashba model and its
+  WannierTools Chern cross-check remain `NOT_VALIDATED`.
+- `examples/scenarios/` — two directly runnable regression cases on the small
+  graphene model: `field_scan_dedup/` (physical-drive deduplication, 12 unique
+  drives and plots) and `status_csv/` (CSV/JSON exact-status consistency).
+
+Large Wannier90 Hamiltonian data (`data/wannier90_hr.dat`,
+`data/wannier90_wsvec.dat`) and exported HR results are deliberately excluded
+from the repository and installation packages; each case README states which
+files to restore from `floquet_soc_v0.4.7_test_systems.zip` (`systems/` and
+`models/`) to reproduce a run. The included figures, band data, CSVs, JSONs and
+logs are the actual 0.4.7 reference outputs.
 
 WannierTools is used there only as an external cross-check: it is not a
 dependency, its source and binary are not part of the repository or
@@ -138,9 +165,19 @@ in the package.
 
 - Fourier convention: `H(k) = sum_R H(R)/ndegen(R) exp(2 pi i k.R)`.
 - Peierls coupling: `H(k,t) = sum_R H(R) exp(i A(t).d) exp(2 pi i k.R)` with
-  `A(t) = A0 [cos(omega t) e1 + r cos(omega t + phi) e2]`.
+  `A(t) = A0 [e1 cos(omega t) + e2 cos(omega t + phi)]` and, for circular
+  polarization, `phi = sign * pi/2`.  Propagation is along `+k_hat` in the
+  right-handed basis `e1 x e2 = k_hat`; viewed facing the incoming beam (along
+  `-k_hat`), `sign = +1` rotates clockwise (right-handed) and `sign = -1`
+  counterclockwise (left-handed).  Never swap `sign` or the Chern number merely
+  to match a publication.
 - First-order van Vleck effective Hamiltonian:
   `H_eff(k) = H_0(k) + sum_{p>0} [H_p(k), H_{-p}(k)] / (p hbar omega)`.
+- `pmax`, `m_sp` and `n_step` are independent truncations: `pmax` alone controls
+  the Peierls Fourier/Bessel harmonics in every first-order van Vleck path
+  (bands, scans, HR export/read-back, convergence and diagnostics), `m_sp` is
+  the Sambe photon-space cutoff, and `n_step` is the time-evolution grid.
+  An explicit `pmax` is never overridden by `m_sp`.
 - The exported `wannier90_hr.dat` is the static real-space `H_eff(R)` with
   `ndegen = 1`, verified by independent Fourier read-back against direct
   k-space `H_eff(k)`. It is not a folded quasienergy spectrum.

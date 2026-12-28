@@ -27,7 +27,7 @@ import numpy as np
 
 #: Bumped whenever the data entering the effective-Hamiltonian kernel
 #: (Peierls Fourier components + real-space convolution) changes.
-ALGORITHM_VERSION = "floquet_soc.effective_hr.sha256.v2"
+ALGORITHM_VERSION = "floquet_soc.effective_hr.sha256.v3"
 
 
 def _update_array(hasher, label: str, arr, dtype) -> None:

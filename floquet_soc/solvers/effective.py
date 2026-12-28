@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .sambe import fourier_components
+from .sambe import van_vleck_components
 from .vv import (HighFrequencyNotValid, HighFrequencyWarning,  # noqa: F401
                  handle_high_frequency, high_frequency_check,
                  resolve_vv_order, vv_correction, vv_from_components)
@@ -40,20 +40,26 @@ def effective_hamiltonian(model, drive, k, order=None, n_harm=3, n_step=400,
     vv_order : {0, 1}, optional
         New interface: number of commutator orders in the 1/ω expansion.
     n_harm : int
-        Number of photon blocks in the Sambe sense / minimum Fourier order.
+        Photon-space truncation ``m_sp`` of the Sambe/exact solver.  It is
+        **not** used when ``pmax`` is explicitly given: the first-order van
+        Vleck Fourier truncation is controlled solely by ``pmax``.
     n_step : int
-        Time-quadrature samples (affects analytic models only; the Wannier
-        Peierls phase is evaluated exactly from Bessel functions).
+        Time-evolution discrete samples (analytic models only for H_p; the
+        Wannier Peierls phase is evaluated exactly from Bessel functions).
     pmax : int, optional
-        Explicit Fourier/Bessel truncation; independent of ``n_harm``.
+        Explicit Peierls Fourier/Bessel truncation.  All first-order van
+        Vleck paths (bands, field gaps, HR export, read-back, convergence
+        checks and diagnostics) use exactly this ``pmax``, independent of
+        ``n_harm`` / ``m_sp`` / ``n_step``.  When omitted, ``n_harm`` is used
+        as the legacy default truncation.
     check_validity : False | True | "warn" | "raise"
         False disables the check; True/"warn" issues a graded warning;
         "raise" raises :class:`HighFrequencyNotValid` above the historical
         threshold.
     """
     resolved = resolve_vv_order(order=order, vv_order=vv_order)
-    Hp = fourier_components(model, drive, k, n_harm=n_harm, n_step=n_step,
-                            pmax=pmax)
+    p_eff = int(pmax) if pmax is not None else max(1, int(n_harm))
+    Hp = van_vleck_components(model, drive, k, pmax=p_eff, n_step=n_step)
     H0 = np.array(Hp[0], dtype=complex, copy=True)
     if resolved == 0:
         return H0

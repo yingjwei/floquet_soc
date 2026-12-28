@@ -1,4 +1,4 @@
-# Input reference (v0.4.6)
+# Input reference (v0.4.7)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -96,7 +96,7 @@ Hamiltonian.
 | `kA` | `e A0 / hbar` in 1/Å (single-axis peak) |
 | `gamma` | Dimensionless amplitude `gamma = kA * a_ref` |
 | `E0` | Single-axis peak electric field in V/nm, `E0 = 10 * hw[eV] * kA[1/Å]` |
-| `sign` | Circular handedness `+1` or `-1` (`phi = sign * pi/2`, original convention preserved) |
+| `sign` | Circular handedness `+1` or `-1` (`phi = sign * pi/2`); see the propagation/observation convention below |
 | `ellipticity` | Axis ratio `A2/A1` (`0` linear, `1` circular) |
 | `phi`, `phi_deg` | Explicit phase difference in radians / degrees |
 | `theta_deg` | Legacy ellipticity parametrisation (`tan(theta_deg)`) |
@@ -110,7 +110,14 @@ relations and the chosen `kA` / `E0` conversion are displayed automatically.
 `E0` is the single-axis peak field, not an RMS or total-ellipse field.
 
 The vector potential is
-`A(t) = A0 [cos(omega t) e1 + r cos(omega t + phi) e2]` with `r = ellipticity`.
+`A(t) = A0 [e1 cos(omega t) + e2 cos(omega t + phi)]` with `r = ellipticity`
+and, for circular polarization, `phi = sign * pi/2`.  The convention is
+**propagation along +k_hat** in the right-handed polarization basis
+(`e1 x e2 = k_hat`), **viewed facing the incoming beam (looking along -k_hat
+towards the source)**: `sign = +1` rotates clockwise (right-handed), `sign = -1`
+counterclockwise (left-handed).  For an arbitrary crystal basis, determine the
+handedness from the actual `(e1, e2, k_hat)` triad; never swap `sign` or the
+Chern number merely to match a publication.
 
 ### 5. k-path and k mesh
 
@@ -139,9 +146,16 @@ path nodes.
 | `do_exact` | Compute Sambe / time-evolution cross-check (`true`/`false`, default `false`) |
 | `jobs` | Number of parallel jobs where supported |
 
-`calc_mode` selects the defaults above while explicit `n_step`, `m_sp`, `pmax`
-and `nk_seg` values in `floquet.in` take precedence. All solver settings, the
-actual method and the k mesh are recorded in `result.json` and `run.log`.
+`pmax`, `m_sp` and `n_step` are **independent** truncations: `pmax` controls the
+Peierls Fourier/Bessel harmonic order of `H(k,t)` for every first-order van
+Vleck path (bands, field scans, effective HR export and read-back, convergence
+and diagnostics); `m_sp` is the photon-space truncation of the Sambe/exact
+solvers; `n_step` is the time-evolution discretization.  An explicit `pmax` is
+never overridden by `m_sp` or `n_step`; Sambe matrix construction keeps its own
+`pmax >= 2*n_harm` completeness rule.  `calc_mode` selects the defaults above
+while explicit `n_step`, `m_sp`, `pmax` and `nk_seg` values in `floquet.in` take
+precedence. All solver settings, the actual method and the k mesh are recorded
+in `result.json` and `run.log`.
 
 ### 7. Plotting (PNG only)
 

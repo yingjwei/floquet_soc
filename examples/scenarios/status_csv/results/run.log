@@ -1,0 +1,12 @@
+[    0.0s] floquet-soc 0.4.7 | algorithm vv1-peierls-ndegen-wsvec-0.4.7
+[    0.0s] phase: model | num_wann=2, fingerprint=dada01a9f1300f6fbe50
+[    0.0s] phase: static_bands | 5 k-points x 2 bands
+[    0.0s] static_bands | 1/4 stages (25%) | elapsed=0.0s | eta=0.0s | cache=MISS
+[    0.0s] phase: effective_bands | 5 k-points x 2 bands, hw=20 eV, kA=0.05 1/Ang, pmax=2
+[    0.0s] effective_bands | sampling 5/5 k-points (100%) | hw=20, kA=0.05
+[    0.0s] effective_bands | 2/4 stages (50%) | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.05, nw=2
+[    0.0s] phase: plots | mode=overlay, level=standard
+[    0.3s] plots | 3/4 stages (75%) | elapsed=0.3s | eta=0.1s | cache=MISS
+[    0.3s] phase: physics_validity | independent from format validation
+[    0.4s] physics_validity | 4/4 stages (100%) | elapsed=0.4s | eta=0.0s | cache=MISS | physics=NOT_VALIDATED
+[    0.4s] done: results

@@ -1,0 +1,93 @@
+[    0.0s] floquet-soc 0.4.6 | algorithm vv1-peierls-ndegen-wsvec-0.3.2
+[    0.0s] phase: model | num_wann=16, fingerprint=b3ab65f15944b92c4bb1
+[    0.0s] WARNING: Wannier centres (_centres.xyz) missing: no atomic-position approximation is applied; Peierls phases use Bravais R vectors unless centres are supplied
+[    0.0s] phase: static_bands | 41 k-points x 16 bands
+[    0.0s] static_bands | 1/5 stages (20%) | elapsed=0.0s | eta=0.1s | cache=MISS
+[    0.0s] phase: effective_bands | 41 k-points x 16 bands, hw=20 eV, kA=0.05 1/Ang, pmax=3
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.016 eV vs smallest non-degenerate level spacing 0.00124 eV (ratio 12.83, invalid); vs hbar*omega 20 eV (ratio 0.0008, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.017 eV vs smallest non-degenerate level spacing 0.0124 eV (ratio 1.37, marginal); vs hbar*omega 20 eV (ratio 0.00085, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0178 eV vs smallest non-degenerate level spacing 0.00372 eV (ratio 4.77, invalid); vs hbar*omega 20 eV (ratio 0.00089, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.018 eV vs smallest non-degenerate level spacing 0.00213 eV (ratio 8.46, invalid); vs hbar*omega 20 eV (ratio 0.0009, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0189 eV vs smallest non-degenerate level spacing 0.00315 eV (ratio 6.00, invalid); vs hbar*omega 20 eV (ratio 0.00094, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0184 eV vs smallest non-degenerate level spacing 0.00385 eV (ratio 4.77, invalid); vs hbar*omega 20 eV (ratio 0.00092, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0162 eV vs smallest non-degenerate level spacing 0.00278 eV (ratio 5.85, invalid); vs hbar*omega 20 eV (ratio 0.00081, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0146 eV vs smallest non-degenerate level spacing 0.00405 eV (ratio 3.62, invalid); vs hbar*omega 20 eV (ratio 0.00073, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0136 eV vs smallest non-degenerate level spacing 0.0057 eV (ratio 2.39, invalid); vs hbar*omega 20 eV (ratio 0.00068, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0133 eV vs smallest non-degenerate level spacing 0.00326 eV (ratio 4.07, invalid); vs hbar*omega 20 eV (ratio 0.00066, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0129 eV vs smallest non-degenerate level spacing 0.0473 eV (ratio 0.27, weak); vs hbar*omega 20 eV (ratio 0.00064, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.012 eV vs smallest non-degenerate level spacing 0.00821 eV (ratio 1.47, marginal); vs hbar*omega 20 eV (ratio 0.0006, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0109 eV vs smallest non-degenerate level spacing 0.00241 eV (ratio 4.50, invalid); vs hbar*omega 20 eV (ratio 0.00054, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00951 eV vs smallest non-degenerate level spacing 0.00502 eV (ratio 1.90, marginal); vs hbar*omega 20 eV (ratio 0.00048, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00788 eV vs smallest non-degenerate level spacing 0.00348 eV (ratio 2.26, invalid); vs hbar*omega 20 eV (ratio 0.00039, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00609 eV vs smallest non-degenerate level spacing 0.00238 eV (ratio 2.55, invalid); vs hbar*omega 20 eV (ratio 0.0003, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00489 eV vs smallest non-degenerate level spacing 0.00428 eV (ratio 1.14, marginal); vs hbar*omega 20 eV (ratio 0.00024, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00451 eV vs smallest non-degenerate level spacing 0.00765 eV (ratio 0.59, marginal); vs hbar*omega 20 eV (ratio 0.00023, ok) (marginal); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00509 eV vs smallest non-degenerate level spacing 0.0118 eV (ratio 0.43, weak); vs hbar*omega 20 eV (ratio 0.00025, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00532 eV vs smallest non-degenerate level spacing 0.0217 eV (ratio 0.25, weak); vs hbar*omega 20 eV (ratio 0.00027, ok) (weak)
+  H = effective_hamiltonian(
+[    0.5s] effective_bands | sampling 20/41 k-points (49%) | hw=20, kA=0.05
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00525 eV vs smallest non-degenerate level spacing 0.0158 eV (ratio 0.33, weak); vs hbar*omega 20 eV (ratio 0.00026, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00532 eV vs smallest non-degenerate level spacing 0.0154 eV (ratio 0.35, weak); vs hbar*omega 20 eV (ratio 0.00027, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0053 eV vs smallest non-degenerate level spacing 0.0164 eV (ratio 0.32, weak); vs hbar*omega 20 eV (ratio 0.00026, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00518 eV vs smallest non-degenerate level spacing 0.0215 eV (ratio 0.24, weak); vs hbar*omega 20 eV (ratio 0.00026, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00497 eV vs smallest non-degenerate level spacing 0.0274 eV (ratio 0.18, weak); vs hbar*omega 20 eV (ratio 0.00025, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00465 eV vs smallest non-degenerate level spacing 0.0304 eV (ratio 0.15, weak); vs hbar*omega 20 eV (ratio 0.00023, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00424 eV vs smallest non-degenerate level spacing 0.0225 eV (ratio 0.19, weak); vs hbar*omega 20 eV (ratio 0.00021, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00383 eV vs smallest non-degenerate level spacing 0.0358 eV (ratio 0.11, weak); vs hbar*omega 20 eV (ratio 0.00019, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00432 eV vs smallest non-degenerate level spacing 0.0358 eV (ratio 0.12, weak); vs hbar*omega 20 eV (ratio 0.00022, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00506 eV vs smallest non-degenerate level spacing 0.0151 eV (ratio 0.33, weak); vs hbar*omega 20 eV (ratio 0.00025, ok) (weak)
+  H = effective_hamiltonian(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00572 eV vs smallest non-degenerate level spacing 0.0375 eV (ratio 0.15, weak); vs hbar*omega 20 eV (ratio 0.00029, ok) (weak)
+  H = effective_hamiltonian(
+[    0.7s] effective_bands | sampling 40/41 k-points (98%) | hw=20, kA=0.05
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00614 eV vs smallest non-degenerate level spacing 0.0611 eV (ratio 0.10, weak); vs hbar*omega 20 eV (ratio 0.00031, ok) (weak)
+  H = effective_hamiltonian(
+[    0.7s] effective_bands | sampling 41/41 k-points (100%) | hw=20, kA=0.05
+[    0.7s] effective_bands | 2/5 stages (40%) | elapsed=0.7s | eta=1.0s | cache=MISS | hw=20, kA=0.05, nw=16
+[    0.7s] phase: plots | mode=overlay, level=standard
+[    1.0s] plots | 3/5 stages (60%) | elapsed=1.0s | eta=0.7s | cache=MISS
+[    1.0s] phase: effective_hr_export | wannier90_hr.dat + read-back
+. TruncationWarning: Peierls Bessel truncation at pmax=3 discards an RMS phase weight of 1.749e-03 (g_max=0.837, Parseval tail): the driven H(k,t) is unreliable. Raise the photon order (m_sp / pmax) or lower the drive strength.
+  warnings.warn(
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0106 eV vs smallest non-degenerate level spacing 0.0846 eV (ratio 0.13, weak); vs hbar*omega 20 eV (ratio 0.00053, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0174 eV vs smallest non-degenerate level spacing 0.0845 eV (ratio 0.21, weak); vs hbar*omega 20 eV (ratio 0.00087, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.00944 eV vs smallest non-degenerate level spacing 0.0362 eV (ratio 0.26, weak); vs hbar*omega 20 eV (ratio 0.00047, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.0191 eV vs smallest non-degenerate level spacing 0.0492 eV (ratio 0.39, weak); vs hbar*omega 20 eV (ratio 0.00096, ok) (weak)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+. HighFrequencyWarning: effective_hamiltonian: 1/omega correction 0.016 eV vs smallest non-degenerate level spacing 0.00124 eV (ratio 12.83, invalid); vs hbar*omega 20 eV (ratio 0.0008, ok) (invalid); the high-frequency expansion is not reliable here (use the Sambe or time-evolution solver)
+  H_dir = effective_hamiltonian(model, drive, k, vv_order=1,
+[   48.9s] effective_hr_export | 4/5 stages (80%) | elapsed=48.9s | eta=12.2s | cache=MISS | readback=PASS
+[   48.9s] phase: physics_validity | independent from format validation
+[   49.4s] physics_validity | 5/5 stages (100%) | elapsed=49.4s | eta=0.0s | cache=MISS | physics=NOT_VALIDATED
+[   49.5s] done: results

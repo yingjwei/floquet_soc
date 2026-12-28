@@ -1,0 +1,20 @@
+num_wann = 2
+num_bands = 2
+spinors = .false.
+begin unit_cell_cart
+Angstrom
+1.2297560734 2.1300000000 0.0
+-1.2297560734 2.1300000000 0.0
+0.0 0.0 20.0
+end unit_cell_cart
+begin atoms_cart
+Cartesian
+C 0.0 0.0 0.0
+C 0.0 1.420000 0.0
+end atoms_cart
+begin projections
+C: s
+end projections
+begin kpoints
+0.0 0.0 0.0
+end kpoints

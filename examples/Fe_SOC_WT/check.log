@@ -1,0 +1,18 @@
+floquet-soc check (0.4.7)
+  input   : .
+  root    : .  seedname=wannier90
+  auto-detected Wannier files:
+    [found   ] wannier90.win                (explicit) -> .
+    [found   ] wannier90_hr.dat             (explicit) -> .
+    [absent  ] wannier90_centres.xyz        (auto)
+    [absent  ] wannier90_wsvec.dat          (auto)
+    [absent  ] wannier90.chk                (auto)
+    [absent  ] wannier90.eig                (auto)
+    [absent  ] wannier90.spn                (auto)
+    [absent  ] wannier90.wout               (auto)
+    [absent  ] wannier90_amn.dat            (auto)
+    [absent  ] wannier90_mmn.dat            (auto)
+  WARNING : Wannier centres (_centres.xyz) missing: no atomic-position approximation is applied; Peierls phases use Bravais R vectors unless centres are supplied
+  model   : num_wann=16, num_occupied=8, fingerprint=b3ab65f15944b92c4bb1
+  drive   : hw=20 eV, kA=0.05 1/Ang, gamma=0.124275, E0=10 V/nm, sign=1, pol=circular
+  status  : OK

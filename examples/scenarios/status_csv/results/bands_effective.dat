@@ -1,0 +1,18 @@
+# format: floquet_soc-band-v0.4
+# columns: ik kdist_inv_ang kx_fx ky_fx kz_fx E1_eV E2_eV
+# num_bands: 2
+# energy_unit: eV
+# energy_reference: fermi
+# e_ref_ev: 0.000000000000e+00
+# k fractional (crystal); kdist in 1/Angstrom; energies absolute eV
+# nk: 5  num_wann: 2
+# labels: A K
+# node_indices: 0 4
+# lattice_rows_angstrom: [[1.2297560734, 2.13, 0.0], [-1.2297560734, 2.13, 0.0], [0.0, 0.0, 20.0]]
+# note: light-dressed (first-order van Vleck)
+# metadata_json: {"name": "status_csv", "note": "light-dressed (first-order van Vleck)", "labels": ["A", "K"], "node_indices": [0, 4], "energy_unit": "eV", "x_unit": "1/Angstrom", "energy_reference": "fermi", "e_ref_ev": 0.0, "nk": 5, "num_bands": 2, "lattice_rows_angstrom": [[1.2297560734, 2.13, 0.0], [-1.2297560734, 2.13, 0.0], [0.0, 0.0, 20.0]], "source_format": "memory", "metadata": {"num_occupied_bands": 1}}
+0 0.000000000000e+00 0.3133333333 -0.3133333333 0.0000000000 -6.066641987926e-01 6.066641987926e-01
+1 2.554646991825e-02 0.3183333333 -0.3183333333 0.0000000000 -4.515327101983e-01 4.515327101983e-01
+2 5.109293983650e-02 0.3233333333 -0.3233333333 0.0000000000 -2.986216916646e-01 2.986216916646e-01
+3 7.663940975475e-02 0.3283333333 -0.3283333333 0.0000000000 -1.480965684736e-01 1.480965684736e-01
+4 1.021858796730e-01 0.3333333333 -0.3333333333 0.0000000000 -4.128391944842e-03 4.128391944842e-03

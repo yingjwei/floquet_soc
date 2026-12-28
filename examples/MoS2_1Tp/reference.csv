@@ -1,0 +1,2 @@
+system,kind,scope,static_direct_gap_ev,effective_direct_gap_ev,pmax,m_sp,n_step,hw_ev,kA_inv_ang,sign,truncation_status,physics_status,version
+MoS2_1Tp,bands,high-symmetry k path only,0.08943485793,0.08079546983,3,8,150,20.0,0.05,1,UNVERIFIED,NOT_VALIDATED,0.4.7

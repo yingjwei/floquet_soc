@@ -1,4 +1,4 @@
-# Output reference (v0.4.6)
+# Output reference (v0.4.7)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into

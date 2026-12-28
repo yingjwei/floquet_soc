@@ -1,0 +1,18 @@
+[    0.0s] floquet-soc 0.4.7 | algorithm vv1-peierls-ndegen-wsvec-0.4.7
+[    0.0s] phase: model | num_wann=26, fingerprint=e9f3137144249c7d14af
+[    0.0s] phase: static_bands | 91 k-points x 26 bands
+[    0.0s] static_bands | 1/5 stages (20%) | elapsed=0.0s | eta=0.1s | cache=MISS
+[    0.0s] phase: effective_bands | 91 k-points x 26 bands, hw=8 eV, kA=0.5 1/Ang, pmax=8
+[    2.0s] effective_bands | sampling 20/91 k-points (22%) | hw=8, kA=0.5
+[    2.1s] effective_bands | sampling 40/91 k-points (44%) | hw=8, kA=0.5
+[    2.2s] effective_bands | sampling 60/91 k-points (66%) | hw=8, kA=0.5
+[    2.2s] effective_bands | sampling 80/91 k-points (88%) | hw=8, kA=0.5
+[    2.3s] effective_bands | sampling 91/91 k-points (100%) | hw=8, kA=0.5
+[    2.3s] effective_bands | 2/5 stages (40%) | elapsed=2.3s | eta=3.5s | cache=MISS | hw=8, kA=0.5, nw=26
+[    2.3s] phase: plots | mode=overlay, level=standard
+[    2.6s] plots | 3/5 stages (60%) | elapsed=2.6s | eta=1.7s | cache=MISS
+[    3.5s] phase: effective_hr_export | wannier90_hr.dat + read-back
+[    7.3s] effective_hr_export | 4/5 stages (80%) | elapsed=7.3s | eta=1.8s | cache=MISS | readback=PASS
+[    7.3s] phase: physics_validity | independent from format validation
+[   10.5s] physics_validity | 5/5 stages (100%) | elapsed=10.5s | eta=0.0s | cache=MISS | physics=NOT_VALIDATED
+[   10.5s] done: results

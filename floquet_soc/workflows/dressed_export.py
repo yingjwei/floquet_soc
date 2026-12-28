@@ -55,7 +55,8 @@ import numpy as np
 from ..core.model_factory import (build_model, kpath_from_cfg, load_config,
                                   numerics_from_cfg)
 from ..core.provenance import collect as prov_collect, write as prov_write
-from ..core.wannier import assert_hermitian, read_hr, write_hr
+from ..core.wannier import (assert_hermitian, estimate_hr_export_resources,
+                            read_hr, write_hr)
 from ..drives.peierls import (Drive, drive_from_cfg,
                               peierls_fourier_components, peierls_Hk,
                               peierls_hr_components)
@@ -397,6 +398,15 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
                                         max_bytes=max_bytes)
 
     # ---- write harmonics.npz and wannier90_hr.dat ------------------------
+    import json as _json
+    resource_estimate = estimate_hr_export_resources(
+        int(model.nw), R_out, T_eff, decimals=15, pmax=pmax)
+    print("  resource estimate: %.1f MB disk, %.1f MB peak array memory, "
+          "%d exact-zero R blocks, R/-R paired=%s, lossy truncation=off"
+          % (resource_estimate["estimated_file_mb"],
+             resource_estimate["estimated_peak_memory_mb"],
+             resource_estimate["strictly_zero_r_blocks"],
+             resource_estimate["r_minus_r_paired"]), flush=True)
     npz_path = os.path.join(outdir, "harmonics.npz")
     np.savez_compressed(
         npz_path, R=R, p=np.asarray(p_orders, int), Hp_R=Hp_R, T_p=T_p,
@@ -408,6 +418,7 @@ def run_export(config_path, outdir, *, run_id=None, pmax=None, hw=None,
         truncation_residual_actual=float(
             hr.get("truncation_residual_actual", hr["truncation_residual"])),
         p_max=int(pmax), R_eff=R_out, Heff_R=T_eff,
+        resource_estimate_json=_json.dumps(resource_estimate, sort_keys=True),
         units="eV",
         convention=("H(k,t)=sum_p H_p(k) e^{+ip w t}; H_p(k)=sum_R H_p(R)/"
                     "ndegen e^{2 pi i k.R}; T_eff(R)=T_0(R)+sum_{p>0}"

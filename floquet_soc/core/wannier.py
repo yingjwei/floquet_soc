@@ -333,6 +333,52 @@ def write_hr(path: str, num_wann: int, Rlist, ndegen, H,
     return path
 
 
+def estimate_hr_export_resources(num_wann, Rlist, H, *, decimals=15,
+                                 pmax=None, compaction_enabled=False):
+    """Pre-export disk / peak-memory estimate and exact-zero R-block audit.
+
+    The estimate follows the exact 7-column layout of :func:`write_hr` with
+    ``width = max(18, decimals + 7)``; no lossy rounding or fixed-precision
+    reduction is applied by default.  Strictly zero ``R`` blocks are counted
+    for information only: ``compaction_enabled`` defaults to False so the
+    exported HR keeps the validated full R/-R paired, ``ndegen = 1``,
+    Hermitian, Fourier-consistent layout.
+    """
+    nw = int(num_wann)
+    Rlist = np.asarray(Rlist, int).reshape(-1, 3)
+    H = np.asarray(H, complex)
+    nrpts = len(Rlist)
+    decimals = int(decimals)
+    width = max(18, decimals + 7)
+    bytes_per_matrix_row = 5 * 5 + 2 * (2 + width) + 1
+    header_bytes = 34 + 12 + 16 * ((nrpts + 14) // 15)
+    est_file_bytes = int(header_bytes + nrpts * nw * nw * bytes_per_matrix_row)
+    n_harm = (2 * int(pmax) + 1) if pmax is not None else 0
+    arr_bytes = nrpts * nw * nw * 16
+    est_peak_bytes = int(arr_bytes * (1 + n_harm) + nrpts * 3 * 8
+                         + est_file_bytes)
+    zero_blocks = 0
+    if H.size:
+        zero_blocks = int(np.sum(np.all(H == 0.0, axis=tuple(range(1, H.ndim)))))
+    rset = {tuple(int(x) for x in r) for r in Rlist}
+    r_minus_r_paired = all(tuple(-int(x) for x in r) in rset for r in rset)
+    return dict(
+        num_wann=nw, n_rpoints=nrpts, decimals=decimals,
+        estimated_file_bytes=est_file_bytes,
+        estimated_file_mb=round(est_file_bytes / (1024.0 ** 2), 3),
+        estimated_peak_memory_bytes=est_peak_bytes,
+        estimated_peak_memory_mb=round(est_peak_bytes / (1024.0 ** 2), 3),
+        strictly_zero_r_blocks=zero_blocks,
+        potential_compaction_savings_bytes=int(
+            zero_blocks * nw * nw * bytes_per_matrix_row),
+        r_minus_r_paired=bool(r_minus_r_paired),
+        compaction_enabled=bool(compaction_enabled),
+        lossy_truncation_enabled=False,
+        note=("diagnostic estimate only; exported wannier90_hr.dat always "
+              "keeps full precision (decimals=15), ndegen=1, R/-R pairing, "
+              "Hermiticity and Fourier read-back"))
+
+
 # ------------------------------------------------------------------ wsvec
 def header_flag(header: str, key: str):
     """Parse ``key = .true./.false.`` out of a Wannier90 comment header.

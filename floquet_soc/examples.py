@@ -24,7 +24,7 @@ from .core.wannier import write_hr
 
 HALDANE_NAME = "haldane_qwz"
 
-#: Minimal v0.4.6 template written by ``floquet-soc init``.
+#: Minimal v0.4.7 template written by ``floquet-soc init``.
 V040_MINIMAL_TEMPLATE = """# Floquet-SOC minimal input (one file: floquet.in)
 # Replace REQUIRED values with your model's real occupation and static Fermi level.
 # Run: floquet-soc check   (fast input/model check)
@@ -47,6 +47,8 @@ fermi_ev = REQUIRED
 polarization = circular
 hw = 3.0 eV
 kA = 0.05 1/Ang
+# A(t)=A0[e1 cos(omega t)+e2 cos(omega t+phi)], phi=sign*pi/2;
+# propagation +k_hat (e1 x e2 = k_hat), viewed facing the beam: +1 right-handed, -1 left-handed
 sign = 1
 
 # 5. k-path and k mesh
@@ -74,9 +76,9 @@ plot_effective_color = "#C62828"
 output_level = standard
 """
 
-#: Complete v0.4.6 template with English descriptions for every group.
+#: Complete v0.4.7 template with English descriptions for every group.
 V040_FULL_TEMPLATE = """# =====================================================================
-# Floquet-SOC 0.4.6 complete input reference (all comments in English)
+# Floquet-SOC 0.4.7 complete input reference (all comments in English)
 # =====================================================================
 # Units: energies eV (meV accepted), kA in 1/Angstrom, E0 in V/nm,
 #        gamma dimensionless, lengths Angstrom, plot size inches.
@@ -114,7 +116,7 @@ hw = 3.0 eV                 # photon energy hbar*omega (eV or meV)
 kA = 0.05 1/Ang             # e*A0/hbar (single-axis peak)
 # gamma = 0.15              # dimensionless: gamma = kA * a_ref
 # E0 = 1.5 V/nm             # single-axis peak E0 = 10 * hw * kA
-sign = 1                    # +1 or -1, circular handedness (preserved)
+sign = 1                    # phi=sign*pi/2; A(t)=A0[e1 cos(wt)+e2 cos(wt+phi)], +k_hat propagation, facing beam: +1 right-handed
 # ellipticity = 0.5         # A2/A1 for elliptical polarization
 # phi = 1.5708 rad          # phase difference in radians (or phi_deg = 90)
 # e1 = 1 0 0                # polarization plane basis vectors
@@ -177,6 +179,7 @@ fermi_ev = 0.0
 polarization = circular
 hw = 2.0 eV
 kA = 0.2 1/Ang
+# phi=sign*pi/2; propagation +k_hat (e1 x e2 = k_hat), facing beam: +1 right-handed, -1 left-handed
 sign = 1
 kpath = G 0 0 0 ; X 0.5 0 0 ; M 0.5 0.5 0 ; G 0 0 0
 nk_seg = 15

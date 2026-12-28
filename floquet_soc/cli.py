@@ -2011,7 +2011,9 @@ def build_parser():
     ed.add_argument("--amplitude", type=float, default=None,
                     help="override A0 amplitude (1/Angstrom)")
     ed.add_argument("--sign", type=int, choices=[-1, 1], default=None,
-                    help="override circular handedness")
+                    help="circular handedness: phi=sign*pi/2 in "
+                         "A(t)=A0[e1 cos(wt)+e2 cos(wt+phi)], propagation "
+                         "+k_hat (e1 x e2 = k_hat), facing beam: +1 right, -1 left")
     ed.add_argument("--nk-seg", type=int, default=None,
                     help="k points per path segment (default: config)")
     ed.add_argument("--n-step", type=int, default=None,

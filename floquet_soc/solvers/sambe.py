@@ -24,35 +24,47 @@ import numpy as np
 from .evolution import hkt_components, floquet_modes, fold_quasienergy
 
 
-def fourier_components(model, drive, k, n_harm=3, n_step=400, pmax=None):
-    """Fourier components H_p, p = -pmax..pmax, for the Sambe matrix.
+def van_vleck_components(model, drive, k, pmax=3, n_step=400):
+    """Fourier components H_p for first-order van Vleck, strictly at ``pmax``.
 
-    ``pmax`` controls the **Bessel/Fourier truncation** (how many photon
-    sidebands of H(k,t) are resolved); ``n_harm`` controls the **number of
-    photon blocks** in the extended Sambe space.  They are independent:
-    sambe_matrix uses H_p with p = m-n, which spans -2*n_harm..2*n_harm, so
-    a converged calculation generally needs pmax >= 2*n_harm.  Previously this
-    function hard-wired ``pmax = n_harm``, so an explicit ``pmax`` was
-    silently ignored and strong drives lost half of their sideband couplings.
-
+    ``pmax`` is the **sole** Bessel/Fourier truncation of H(k,t): the returned
+    dictionary contains exactly ``p = -pmax..pmax`` (and the conjugate-symmetry
+    diagnostics), with no coupling to ``m_sp`` / ``n_harm`` / ``n_step``.
     ``n_step`` is accepted for API compatibility; the components are computed
     exactly (Wannier Bessel) or on a dense internal grid (analytic).
     """
-    if pmax is None:
-        pmax = n_harm
-    pmax = max(int(pmax), int(n_harm))
-    comps = hkt_components(model, drive, k, pmax=pmax)
-    Hp = {p: comps[p] for p in range(-pmax, pmax + 1) if p in comps}
+    p_max = max(0, int(pmax))
+    comps = hkt_components(model, drive, k, pmax=p_max)
+    Hp = {p: comps[p] for p in range(-p_max, p_max + 1) if p in comps}
     # Individual H_p (p != 0) are NOT Hermitian; the symmetry that must hold
     # by construction is H_p^dag = H_-p.  Measure that, not |H_p - H_p^dag|.
     herm = 0.0
-    for p in range(0, pmax + 1):
+    for p in range(0, p_max + 1):
         if p in Hp and -p in Hp:
             herm = max(herm, float(np.max(np.abs(Hp[p] - Hp[-p].conj().T))))
     Hp["conjugate_symmetry_max"] = herm
     Hp["herm_max"] = herm          # legacy key, now carries the real symmetry
-    Hp["pmax"] = pmax
+    Hp["pmax"] = p_max
     return Hp
+
+
+def fourier_components(model, drive, k, n_harm=3, n_step=400, pmax=None):
+    """Fourier components H_p, p = -pmax..pmax, for the **Sambe** matrix.
+
+    Sambe construction is deliberately independent of the van Vleck path:
+    ``n_harm`` is the number of photon blocks in the extended Sambe space,
+    ``sambe_matrix`` couples blocks with ``p = m-n`` up to ``2*n_harm``, so a
+    converged Sambe matrix needs ``pmax >= 2*n_harm``.  This helper therefore
+    keeps ``pmax = max(pmax, n_harm)`` (or ``2*n_harm`` from
+    :func:`sambe_modes`) and must **not** be used for first-order van Vleck
+    calculations; those call :func:`van_vleck_components` with the exact user
+    ``pmax``.
+
+    ``n_step`` is accepted for API compatibility; the components are computed
+    exactly (Wannier Bessel) or on a dense internal grid (analytic).
+    """
+    p_eff = int(n_harm) if pmax is None else max(int(pmax), int(n_harm))
+    return van_vleck_components(model, drive, k, pmax=p_eff, n_step=n_step)
 
 
 def sambe_matrix(Hp, hw, n_harm):

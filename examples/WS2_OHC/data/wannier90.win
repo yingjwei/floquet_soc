@@ -1,0 +1,21 @@
+num_wann = 22
+num_bands = 22
+spinors = .true.
+
+begin unit_cell_cart
+3.1859460     0.0000000     0.0000000
+-1.5929730     2.7591102     0.0000000
+0.0000000     0.0000000    18.1455956
+end unit_cell_cart
+
+begin atoms_cart
+W 0.0000000 0.0000000 9.0727978
+S 1.5929730 0.9197034 10.6455952
+S 1.5929730 0.9197034 7.5000004
+end atoms_cart
+
+begin projections
+W : d
+S : p
+S : p
+end projections

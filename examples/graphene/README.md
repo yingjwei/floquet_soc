@@ -1,4 +1,4 @@
-# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.6)
+# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.7)
 
 A two-band Wannier90 model of graphene driven by circularly polarized light.
 The first-order van Vleck (high-frequency) effective Hamiltonian acquires a
@@ -38,6 +38,13 @@ difference from higher orders in `1/omega` and from the finite
 | `kpath` | `A-K-B`, `A/B = K -/+ 0.02` in fractional coordinates |
 | `nk_seg` | `120` (121 points per segment) |
 | plotting window | `-0.6` to `0.6 eV` |
+
+Handedness convention (shared by all inputs, templates and docs):
+`A(t) = A0 [e1 cos(omega t) + e2 cos(omega t + phi)]`, `phi = sign * pi/2`,
+propagation along `+k_hat` in the right-handed basis `e1 x e2 = k_hat`, viewed
+facing the incoming beam (along `-k_hat`): `sign = +1` is clockwise
+(right-handed), `sign = -1` counterclockwise (left-handed).  The Chern sign
+follows this definition and is never swapped to match a publication.
 
 The k-path is a short segment centred on K (`|A-K| = |K-B| = 0.102 1/A`).
 The Floquet gap (49 meV) is centred at K and is much smaller than the band

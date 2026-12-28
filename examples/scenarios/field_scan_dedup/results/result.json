@@ -1,0 +1,826 @@
+{
+  "version": "0.4.7",
+  "release": "Release 0.4.7: scientific-correctness patch decoupling the explicit Fourier/Bessel truncation pmax from the Sambe photon window m_sp across all first-order van Vleck paths (bands, field scans, HR export, read-back, convergence and diagnostics), restoring HR export consistency on real materials, with reproducible example roots, unified handedness definition, resource estimates and explicit wsvec configuration.",
+  "algorithm_version": "vv1-peierls-ndegen-wsvec-0.4.7",
+  "input": "floquet.in",
+  "input_sha256": "919e92da7bf9c85d552badbb4785aa80c4eda2c46712ae541e0d8ac1c6262f19",
+  "name": "scan_dedup",
+  "root": ".",
+  "seedname": "wannier90",
+  "model_fingerprint": "dada01a9f1300f6fbe50",
+  "output_level": "standard",
+  "calc_mode": "fast",
+  "solver_settings": {
+    "mode": "fast",
+    "pmax": 2,
+    "n_step": 40,
+    "m_sp": 3,
+    "nk_seg": 4,
+    "do_exact": false,
+    "do_quasi": false,
+    "exact_n_harm": 3,
+    "solver": "first-order van Vleck",
+    "n_photons": 2
+  },
+  "threads": null,
+  "model": {
+    "kind": "wannier90",
+    "num_wann": 2,
+    "num_occupied_bands": 1,
+    "num_electrons": 1,
+    "fermi_ev": 0.0,
+    "energy_reference": "fermi",
+    "lattice_rows_angstrom": [
+      [
+        1.2297560734,
+        2.13,
+        0.0
+      ],
+      [
+        -1.2297560734,
+        2.13,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        20.0
+      ]
+    ],
+    "wannier_centres": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.42,
+        0.0
+      ]
+    ],
+    "tau_source": "wannier90_centres.xyz",
+    "orbital_order": "Wannier90 .win/.hr basis order; no reordering applied",
+    "spinor_model": false,
+    "spinors": false,
+    "spinors_source": "win spinors",
+    "spin_degeneracy_factor": 1
+  },
+  "wannier_files": [
+    {
+      "file": "win",
+      "path": "wannier90.win",
+      "exists": true,
+      "origin": "explicit",
+      "expected": "wannier90.win"
+    },
+    {
+      "file": "hr",
+      "path": "wannier90_hr.dat",
+      "exists": true,
+      "origin": "explicit",
+      "expected": "wannier90_hr.dat"
+    },
+    {
+      "file": "centres",
+      "path": "wannier90_centres.xyz",
+      "exists": true,
+      "origin": "explicit",
+      "expected": "wannier90_centres.xyz"
+    },
+    {
+      "file": "wsvec",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90_wsvec.dat"
+    },
+    {
+      "file": "chk",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.chk"
+    },
+    {
+      "file": "eig",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.eig"
+    },
+    {
+      "file": "spn",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.spn"
+    },
+    {
+      "file": "wout",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90.wout"
+    },
+    {
+      "file": "amn",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90_amn.dat"
+    },
+    {
+      "file": "mmn",
+      "path": null,
+      "exists": false,
+      "origin": "auto",
+      "expected": "wannier90_mmn.dat"
+    }
+  ],
+  "warnings": [],
+  "drive": {
+    "hw": 20.0,
+    "omega": 20.0,
+    "gamma": 0.12297560733804272,
+    "A0": 0.05,
+    "q0": 0.05,
+    "e_peak": 10.0,
+    "a_ref": 2.4595121467608543,
+    "polarization": "circular",
+    "ratio": 1.0,
+    "phi": 1.5707963267948966,
+    "sign": 1,
+    "e1": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "e2": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "period": 0.3141592653589793
+  },
+  "calcs": [
+    "field_scan"
+  ],
+  "tasks_executed": [
+    "field_scan"
+  ],
+  "topology_status": "NOT_COMPUTED",
+  "status": "OK",
+  "field_scan": {
+    "points": 12,
+    "cache_hits": 0,
+    "refined_cache_hits": 0,
+    "initial_cache_points": 0,
+    "scan_mode": "fixed_ka",
+    "x_field": "kA_inv_ang",
+    "mesh": [
+      2,
+      2,
+      1
+    ],
+    "refine_nk": null,
+    "candidate_gap_ev": 0.02,
+    "cache_schema": "floquet_soc.v043.scan/1",
+    "cache_key_scheme": "sha256(cache_schema + model_fingerprint + algorithm_version + num_occupied_bands + normalized_drive + solver_settings + validity_thresholds + mesh + purpose)",
+    "exact_solvers": {
+      "do_quasi": false,
+      "do_exact": false,
+      "status": "NOT_REQUESTED",
+      "exact_status": "NOT_REQUESTED",
+      "quasi_status": "NOT_REQUESTED",
+      "n_points": 0,
+      "exact_kpoints": [
+        [
+          0.5,
+          0.5,
+          0.0
+        ]
+      ],
+      "exact_solver_status": "NOT_REQUESTED",
+      "note": "listed exact_kpoints only (local verification, not whole Brillouin-zone PASS)"
+    },
+    "csv": "gap_report.csv",
+    "cache": "field_scan_cache.json",
+    "rows": [
+      {
+        "hw_ev": 20.0,
+        "kA_inv_ang": 0.02,
+        "gamma": 0.049190242935217086,
+        "E0_v_nm": 4.0,
+        "sign": 1,
+        "polarization": "linear",
+        "ellipticity": 0.0,
+        "phi_rad": 0.0,
+        "min_direct_gap_ev": 5.398366777749279,
+        "indirect_gap_ev": 5.398366777749279,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6991833888746397,
+        "cbm_ev": 2.6991833888746397,
+        "elapsed_s": 0.005331599997589365,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "62fb11c1023b373e0738"
+      },
+      {
+        "hw_ev": 20.0,
+        "kA_inv_ang": 0.04,
+        "gamma": 0.09838048587043417,
+        "E0_v_nm": 8.0,
+        "sign": 1,
+        "polarization": "linear",
+        "ellipticity": 0.0,
+        "phi_rad": 0.0,
+        "min_direct_gap_ev": 5.393467851939475,
+        "indirect_gap_ev": 5.393467851939475,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6967339259697374,
+        "cbm_ev": 2.6967339259697374,
+        "elapsed_s": 0.003924999997252598,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "7e245f98f22176162471"
+      },
+      {
+        "hw_ev": 30.0,
+        "kA_inv_ang": 0.02,
+        "gamma": 0.049190242935217086,
+        "E0_v_nm": 6.0,
+        "sign": 1,
+        "polarization": "linear",
+        "ellipticity": 0.0,
+        "phi_rad": 0.0,
+        "min_direct_gap_ev": 5.398366777749279,
+        "indirect_gap_ev": 5.398366777749279,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6991833888746397,
+        "cbm_ev": 2.6991833888746397,
+        "elapsed_s": 0.003189500013832003,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "9cab03ad89bd3b980263"
+      },
+      {
+        "hw_ev": 30.0,
+        "kA_inv_ang": 0.04,
+        "gamma": 0.09838048587043417,
+        "E0_v_nm": 12.0,
+        "sign": 1,
+        "polarization": "linear",
+        "ellipticity": 0.0,
+        "phi_rad": 0.0,
+        "min_direct_gap_ev": 5.393467851939475,
+        "indirect_gap_ev": 5.393467851939475,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6967339259697374,
+        "cbm_ev": 2.6967339259697374,
+        "elapsed_s": 0.004296800005249679,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "c8f1ea937826544e92cd"
+      },
+      {
+        "hw_ev": 20.0,
+        "kA_inv_ang": 0.02,
+        "gamma": 0.049190242935217086,
+        "E0_v_nm": 4.0,
+        "sign": -1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": -1.5707963267948966,
+        "min_direct_gap_ev": 5.398911198887933,
+        "indirect_gap_ev": 5.398911198887933,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6994555994439664,
+        "cbm_ev": 2.6994555994439664,
+        "elapsed_s": 0.0032313999836333096,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "691b98702538f2912886"
+      },
+      {
+        "hw_ev": 20.0,
+        "kA_inv_ang": 0.04,
+        "gamma": 0.09838048587043417,
+        "E0_v_nm": 8.0,
+        "sign": -1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": -1.5707963267948966,
+        "min_direct_gap_ev": 5.395645454148718,
+        "indirect_gap_ev": 5.395645454148718,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.697822727074359,
+        "cbm_ev": 2.697822727074359,
+        "elapsed_s": 0.0025556000182405114,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "8002762ae632900de4e5"
+      },
+      {
+        "hw_ev": 30.0,
+        "kA_inv_ang": 0.02,
+        "gamma": 0.049190242935217086,
+        "E0_v_nm": 6.0,
+        "sign": -1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": -1.5707963267948966,
+        "min_direct_gap_ev": 5.398911198887933,
+        "indirect_gap_ev": 5.398911198887933,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6994555994439664,
+        "cbm_ev": 2.6994555994439664,
+        "elapsed_s": 0.0031282999843824655,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "2bd42f07d6bcad4bbf8c"
+      },
+      {
+        "hw_ev": 30.0,
+        "kA_inv_ang": 0.04,
+        "gamma": 0.09838048587043417,
+        "E0_v_nm": 12.0,
+        "sign": -1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": -1.5707963267948966,
+        "min_direct_gap_ev": 5.395645454148718,
+        "indirect_gap_ev": 5.395645454148718,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.697822727074359,
+        "cbm_ev": 2.697822727074359,
+        "elapsed_s": 0.002940700011095032,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "746315d76470d15a9c3a"
+      },
+      {
+        "hw_ev": 20.0,
+        "kA_inv_ang": 0.02,
+        "gamma": 0.049190242935217086,
+        "E0_v_nm": 4.0,
+        "sign": 1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": 1.5707963267948966,
+        "min_direct_gap_ev": 5.398911198887933,
+        "indirect_gap_ev": 5.398911198887933,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6994555994439664,
+        "cbm_ev": 2.6994555994439664,
+        "elapsed_s": 0.0034328000037930906,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "8b0e3cd7eaa5260e02e9"
+      },
+      {
+        "hw_ev": 20.0,
+        "kA_inv_ang": 0.04,
+        "gamma": 0.09838048587043417,
+        "E0_v_nm": 8.0,
+        "sign": 1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": 1.5707963267948966,
+        "min_direct_gap_ev": 5.395645454148718,
+        "indirect_gap_ev": 5.395645454148718,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.697822727074359,
+        "cbm_ev": 2.697822727074359,
+        "elapsed_s": 0.0032466000120621175,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "c5393babe20d9ebffa67"
+      },
+      {
+        "hw_ev": 30.0,
+        "kA_inv_ang": 0.02,
+        "gamma": 0.049190242935217086,
+        "E0_v_nm": 6.0,
+        "sign": 1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": 1.5707963267948966,
+        "min_direct_gap_ev": 5.398911198887933,
+        "indirect_gap_ev": 5.398911198887933,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.6994555994439664,
+        "cbm_ev": 2.6994555994439664,
+        "elapsed_s": 0.0033657999883871526,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "7b4cd8a57045e6179061"
+      },
+      {
+        "hw_ev": 30.0,
+        "kA_inv_ang": 0.04,
+        "gamma": 0.09838048587043417,
+        "E0_v_nm": 12.0,
+        "sign": 1,
+        "polarization": "circular",
+        "ellipticity": 1.0,
+        "phi_rad": 1.5707963267948966,
+        "min_direct_gap_ev": 5.395645454148718,
+        "indirect_gap_ev": 5.395645454148718,
+        "min_gap_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "cbm_k_frac": [
+          0.5,
+          0.5,
+          0.0
+        ],
+        "vbm_ev": -2.697822727074359,
+        "cbm_ev": 2.697822727074359,
+        "elapsed_s": 0.003882000019075349,
+        "exact_kpoints": [
+          [
+            0.5,
+            0.5,
+            0.0
+          ]
+        ],
+        "exact_status": "NOT_REQUESTED",
+        "exact_solver_status": "NOT_REQUESTED",
+        "truncation_status": "PASS",
+        "physics_status": "NOT_VALIDATED",
+        "validity_status": "NOT_VALIDATED",
+        "exact_validation_scope": "not requested",
+        "kind": "uniform_mesh_effective",
+        "scope": "uniform Brillouin-zone k mesh (coarse)",
+        "mesh": "2x2x1",
+        "num_occupied_bands": 1,
+        "cache_key": "8a0432f937fd519bc3b3"
+      }
+    ]
+  },
+  "output_files": [
+    "gap_report.csv",
+    "field_scan_cache.json",
+    "result.json",
+    "run.log",
+    "gap_vs_field.png",
+    "gap_vs_field_circular.png",
+    "gap_vs_field_linear.png",
+    "gap_map_circular_minus.png",
+    "gap_map_linear.png",
+    "gap_map_circular_plus.png"
+  ],
+  "figures": [
+    "gap_vs_field.png",
+    "gap_vs_field_circular.png",
+    "gap_vs_field_linear.png",
+    "gap_map_circular_minus.png",
+    "gap_map_linear.png",
+    "gap_map_circular_plus.png"
+  ],
+  "gap_scope_note": "scan gaps are sampled on uniform Brillouin-zone k meshes; direct-gap closure is not evidence of a topological phase transition",
+  "exact_solvers": {
+    "do_quasi": false,
+    "do_exact": false,
+    "status": "NOT_REQUESTED",
+    "exact_status": "NOT_REQUESTED",
+    "quasi_status": "NOT_REQUESTED",
+    "n_points": 0,
+    "exact_kpoints": [
+      [
+        0.5,
+        0.5,
+        0.0
+      ]
+    ],
+    "exact_solver_status": "NOT_REQUESTED",
+    "note": "listed exact_kpoints only (local verification, not whole Brillouin-zone PASS)"
+  }
+}

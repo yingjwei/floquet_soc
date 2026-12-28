@@ -391,7 +391,7 @@ def test_public_example_results_are_portable_and_current():
     res_dir = os.path.join(ROOT, "examples", "graphene", "results")
     data = json.loads(open(os.path.join(res_dir, "result.json"),
                            encoding="utf-8").read())
-    assert data["version"] == "0.4.6"
+    assert data["version"] == "0.4.7"
     assert data["input"] == "floquet.in"
     assert data["root"] == "."
     for item in data["wannier_files"]:

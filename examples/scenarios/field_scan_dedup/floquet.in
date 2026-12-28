@@ -1,0 +1,49 @@
+# Floquet-SOC 0.4.6 场景测试：field_scan 物理驱动去重（16 → 12 个不同光场）
+# 用法：在本目录执行 floquet-soc check floquet.in 与 floquet-soc run floquet.in --outdir results
+# 所有路径均为相对路径；行尾 "#" 之后为中文说明，解析器忽略
+
+calc = field_scan                      # 计算任务：bands | export_dressed | field_scan（可选组合）
+name = scan_dedup                      # 体系名称（写入 result.json / 日志）
+kind = wannier90                   # 输入模型类型：wannier90
+root = .                           # Wannier 输入文件所在目录（相对本文件）
+seedname = wannier90               # Wannier 文件前缀
+win = wannier90.win                # 晶格与投影配置文件
+hr = wannier90_hr.dat              # 实空间哈密顿量文件
+centres = wannier90_centres.xyz    # Wannier 中心坐标文件
+num_occupied = 1                   # 占据带数（半填充）
+fermi_ev = 0.0                     # 静态费米能级，单位 eV
+energy_reference = fermi           # 能量参考：fermi | vbm | absolute | custom
+polarization = circular            # 偏振：circular | linear | elliptical
+hw = 20.0 eV                       # 光子能量 ħω
+kA = 0.05 1/Ang                    # 矢势振幅（与 gamma、E0 三选一）
+# gamma = 0.1227                   # 无量纲振幅，与 kA 互斥
+# E0 = 10.0 V/nm                   # 峰值电场，与 kA、gamma 择一使用
+sign = 1   # 圆偏振手性：A(t)=A0[e1 cos(ωt)+e2 cos(ωt+φ)]，φ=sign×π/2；传播 +k̂（右手基底 e1×e2=k̂），迎光沿 -k̂ 观察：+1 顺时针右旋，-1 逆时针左旋；不得互换 sign 或陈数匹配论文
+pmax = 2                           # 傅里叶谐波截断阶数
+n_step = 40                        # 单周期时间离散步数
+m_sp = 3                           # Sambe / 光子空间截断
+do_quasi = false                 # 是否执行 Sambe 准能谱检查（局部 k 点）
+do_exact = false                 # 是否执行时间演化准能谱检查（局部 k 点）
+calc_mode = fast                   # 计算精度模式：fast | standard | rigorous
+output_level = standard            # 输出文件级别：minimal | standard | debug
+overwrite = false                  # 是否允许覆盖已存在的 results 目录
+resume = false                     # 是否启用断点续算（仅对 field_scan 检查点有效）
+kpath = A 0.3133333333 -0.3133333333 0 ; K 0.3333333333 -0.3333333333 0   # 高对称路径 A-K
+nk_seg = 4                         # 每段路径采样点数
+# scan_mode = fixed_kA            # 扫描模式：fixed_kA | fixed_E0
+scan_hw = 20, 30                   # 光子能量扫描列表（eV）
+scan_kA = 0.02, 0.04               # 矢势振幅扫描列表（1/Ang）
+scan_polarization = linear, circular   # 偏振类型扫描列表
+scan_sign = -1, 1                  # 圆偏振手性扫描列表
+# scan_ellipticity = 0.2, 0.8     # 椭圆率扫描列表（可选）
+# scan_phi_deg = 0, 90            # 相位差扫描列表（度，可选）
+scan_nk = 2 2 1                    # 粗扫描 k 网格
+# refine_nk = 4 4 1               # 候选点加密 k 网格（可选）
+# candidate_gap = 0.02 eV         # 触发加密的带隙阈值（可选）
+
+plot_mode = overlay                # 本次任务生成的图：static | effective | overlay | zoom | field_compare
+plot_fontfamily = Arial            # 字体（Arial 优先）
+plot_dpi = 600                     # 输出分辨率，单位 dpi
+plot_static_color = black          # 静态能带颜色
+plot_effective_color = "#C62828"  # 光场调控后能带颜色
+plot_title = false                 # 是否显示图标题（默认关闭）

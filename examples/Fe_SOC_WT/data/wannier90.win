@@ -1,0 +1,19 @@
+num_wann = 16
+num_bands = 16
+spinors = .true.
+begin unit_cell_cart
+Angstrom
+   1.4350000     1.4350000    -1.4350000
+  -1.4350000     1.4350000     1.4350000
+   1.4350000    -1.4350000     1.4350000
+end unit_cell_cart
+begin atoms_cart
+Cartesian
+Fe 0.0 0.0 0.0
+end atoms_cart
+begin projections
+Fe: p;d
+end projections
+begin kpoints
+0.0 0.0 0.0
+end kpoints

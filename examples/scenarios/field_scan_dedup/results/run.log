@@ -1,0 +1,15 @@
+[    0.0s] floquet-soc 0.4.7 | algorithm vv1-peierls-ndegen-wsvec-0.4.7
+[    0.0s] phase: model | num_wann=2, fingerprint=dada01a9f1300f6fbe50
+[    0.0s] phase: field_scan | 12 points, mesh=[2, 2, 1], mode=fast, scan_mode=fixed_ka
+[    0.0s] field_scan | 1/12 scan points (8%) | elapsed=0.0s | eta=0.2s | cache=MISS | hw=20.0, kA=0.02, E0=4.0, sign=-1, pol=linear
+[    0.0s] field_scan | 2/12 scan points (17%) | elapsed=0.0s | eta=0.1s | cache=MISS | hw=20.0, kA=0.04, E0=8.0, sign=-1, pol=linear
+[    0.0s] field_scan | 3/12 scan points (25%) | elapsed=0.0s | eta=0.1s | cache=MISS | hw=30.0, kA=0.02, E0=6.0, sign=-1, pol=linear
+[    0.0s] field_scan | 4/12 scan points (33%) | elapsed=0.0s | eta=0.1s | cache=MISS | hw=30.0, kA=0.04, E0=12.0, sign=-1, pol=linear
+[    0.1s] field_scan | 5/12 scan points (42%) | elapsed=0.1s | eta=0.1s | cache=MISS | hw=20.0, kA=0.02, E0=4.0, sign=-1, pol=circular
+[    0.1s] field_scan | 6/12 scan points (50%) | elapsed=0.1s | eta=0.1s | cache=MISS | hw=20.0, kA=0.04, E0=8.0, sign=-1, pol=circular
+[    0.1s] field_scan | 7/12 scan points (58%) | elapsed=0.1s | eta=0.1s | cache=MISS | hw=30.0, kA=0.02, E0=6.0, sign=-1, pol=circular
+[    0.1s] field_scan | 8/12 scan points (67%) | elapsed=0.1s | eta=0.0s | cache=MISS | hw=30.0, kA=0.04, E0=12.0, sign=-1, pol=circular
+[    0.1s] field_scan | 9/12 scan points (75%) | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20.0, kA=0.02, E0=4.0, sign=1, pol=circular
+[    0.1s] field_scan | 10/12 scan points (83%) | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20.0, kA=0.04, E0=8.0, sign=1, pol=circular
+[    0.1s] field_scan | 11/12 scan points (92%) | elapsed=0.1s | eta=0.0s | cache=MISS | hw=30.0, kA=0.02, E0=6.0, sign=1, pol=circular
+[    0.1s] field_scan | 12/12 scan points (100%) | elapsed=0.1s | eta=0.0s | cache=MISS | hw=30.0, kA=0.04, E0=12.0, sign=1, pol=circular

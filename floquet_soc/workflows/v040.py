@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.6 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.7 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -26,7 +26,7 @@ from ..core.geometry import kpath_distance, sym_node_indices
 from ..core.model_factory import (build_model, kpath_from_cfg,
                                    numerics_from_cfg, resolve_config_paths)
 from ..core.plot_config import PlotConfig
-from ..core.wannier import read_hr, write_hr
+from ..core.wannier import estimate_hr_export_resources, read_hr, write_hr
 from ..core.wannier_discovery import resolve_wannier_files
 from ..drives.peierls import (Drive, DriveConfigError, drive_from_cfg,
                              peierls_hr_components, resolve_a_ref)
@@ -601,6 +601,9 @@ def _effective_hr_export(cfg, model, drive, params, outdir, debug=False,
     Hp_R = arr["Hp_R"]
     T_p = arr["T_p"]
     R_eff, T_eff = arr["R_eff"], arr["H_eff"]
+    resource_estimate = estimate_hr_export_resources(
+        int(model.nw), R_eff, T_eff, decimals=15,
+        pmax=params.get("pmax"))
     hr_path = os.path.join(outdir, "wannier90_hr.dat")
     write_hr(hr_path, int(model.nw), R_eff, np.ones(len(R_eff), int),
              T_eff, decimals=15)
@@ -637,6 +640,7 @@ def _effective_hr_export(cfg, model, drive, params, outdir, debug=False,
                 method="independent read-back of wannier90_hr.dat vs k-space H_eff",
                 max_matrix_abs_diff_ev=dmat, max_spectral_abs_diff_ev=dspec,
                 max_hermiticity_ev=dherm, n_kpoints=len(k_test),
+                resource_estimate=resource_estimate,
                 n_rpoints=len(R_read), num_wann=int(model.nw),
                 ndegen_all_one=bool(np.all(back["ndegen"] == 1)))
 
@@ -780,7 +784,7 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.6 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.7 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
     if "field_scan" in calcs and any(c != "field_scan" for c in calcs):
