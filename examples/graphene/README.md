@@ -1,4 +1,4 @@
-# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.4)
+# Public example: circularly-polarized light on graphene (Floquet-SOC 0.4.5)
 
 A two-band Wannier90 model of graphene driven by circularly polarized light.
 The first-order van Vleck (high-frequency) effective Hamiltonian acquires a
@@ -49,15 +49,24 @@ The same path is used by the WannierTools verification.
 From this directory (with `floquet-soc` installed):
 
 ```bash
-floquet-soc run --overwrite floquet.in          # writes results/
+floquet-soc check floquet.in                    # fast input/model validation
+floquet-soc run floquet.in --outdir results     # writes results/
 floquet-soc plot results --mode static          # bands_static.png
 floquet-soc plot results --mode effective       # bands_dressed.png
 ```
 
+If `results/` already exists, add `--overwrite` to `run` or choose a new
+`--outdir`. When the server install ZIP is used, this `examples/graphene/`
+directory is already at the top level and these commands can be run directly
+after installing the bundled wheel.
+
 `run` writes `bands_comparison.png` (static and light-dressed bands in the
 same axes with the same energy reference), `bands_static.dat`,
 `bands_effective.dat`, `bands_data.npz`, `gap_report.csv`, `result.json`,
-`run.log` and the exported light-dressed `wannier90_hr.dat`.
+`run.log` and the exported light-dressed `wannier90_hr.dat`. The additional
+independent single figures `bands_static.png` and `bands_dressed.png` in
+`results/` are produced by the two `plot` commands above from those saved
+band data, without rerunning the Hamiltonian calculation.
 
 ## Results
 

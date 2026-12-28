@@ -1,25 +1,26 @@
-[    0.0s] floquet-soc 0.4.3 | algorithm vv1-peierls-ndegen-wsvec-0.3.2
+[    0.0s] floquet-soc 0.4.5 | algorithm vv1-peierls-ndegen-wsvec-0.3.2
 [    0.0s] phase: model | num_wann=2, fingerprint=dada01a9f1300f6fbe50
 [    0.0s] phase: static_bands | 241 k-points x 2 bands
-[    0.0s] static_bands | 1/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS
-[    0.0s] phase: effective_bands | hw=20 eV, kA=0.122 1/Ang, pmax=4
-[    0.0s] effective_bands | 2/10 stages | elapsed=0.0s | eta=0.1s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.0s] effective_bands | 3/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.0s] effective_bands | 4/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.0s] effective_bands | 5/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.0s] effective_bands | 6/10 stages | elapsed=0.0s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 7/10 stages | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 8/10 stages | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 9/10 stages | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 10/10 stages | elapsed=0.1s | eta=0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 11/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 12/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 13/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] effective_bands | 14/10 stages | elapsed=0.1s | eta=-0.0s | cache=MISS | hw=20, kA=0.122, nw=2
-[    0.1s] phase: plots | mode=overlay, level=standard
-[    0.4s] plots | 15/10 stages | elapsed=0.4s | eta=-0.1s | cache=MISS
-[    0.4s] phase: effective_hr_export | wannier90_hr.dat + read-back
-[    0.4s] effective_hr_export | 16/10 stages | elapsed=0.4s | eta=-0.2s | cache=MISS | readback=PASS
-[    0.4s] phase: physics_validity | independent from format validation
-[    0.5s] physics_validity | 17/10 stages | elapsed=0.5s | eta=-0.2s | cache=MISS | physics=NOT_VALIDATED
-[    0.5s] done: D:\Floquet\floquet_soc\_v043_tmp\results (level=standard, mode=standard)
+[    0.0s] static_bands | 1/5 stages (20%) | elapsed=0.0s | eta=0.0s | cache=MISS
+[    0.0s] phase: effective_bands | 241 k-points x 2 bands, hw=20 eV, kA=0.122 1/Ang, pmax=4
+[    0.0s] effective_bands | sampling 20/241 k-points (8%) | hw=20, kA=0.122
+[    0.0s] effective_bands | sampling 40/241 k-points (17%) | hw=20, kA=0.122
+[    0.0s] effective_bands | sampling 60/241 k-points (25%) | hw=20, kA=0.122
+[    0.1s] effective_bands | sampling 80/241 k-points (33%) | hw=20, kA=0.122
+[    0.1s] effective_bands | sampling 100/241 k-points (41%) | hw=20, kA=0.122
+[    0.1s] effective_bands | sampling 120/241 k-points (50%) | hw=20, kA=0.122
+[    0.1s] effective_bands | sampling 140/241 k-points (58%) | hw=20, kA=0.122
+[    0.1s] effective_bands | sampling 160/241 k-points (66%) | hw=20, kA=0.122
+[    0.1s] effective_bands | sampling 180/241 k-points (75%) | hw=20, kA=0.122
+[    0.2s] effective_bands | sampling 200/241 k-points (83%) | hw=20, kA=0.122
+[    0.2s] effective_bands | sampling 220/241 k-points (91%) | hw=20, kA=0.122
+[    0.2s] effective_bands | sampling 240/241 k-points (100%) | hw=20, kA=0.122
+[    0.2s] effective_bands | sampling 241/241 k-points (100%) | hw=20, kA=0.122
+[    0.2s] effective_bands | 2/5 stages (40%) | elapsed=0.2s | eta=0.3s | cache=MISS | hw=20, kA=0.122, nw=2
+[    0.2s] phase: plots | mode=overlay, level=standard
+[    0.8s] plots | 3/5 stages (60%) | elapsed=0.8s | eta=0.5s | cache=MISS
+[    0.8s] phase: effective_hr_export | wannier90_hr.dat + read-back
+[    0.8s] effective_hr_export | 4/5 stages (80%) | elapsed=0.8s | eta=0.2s | cache=MISS | readback=PASS
+[    0.8s] phase: physics_validity | independent from format validation
+[    0.9s] physics_validity | 5/5 stages (100%) | elapsed=0.9s | eta=0.0s | cache=MISS | physics=NOT_VALIDATED
+[    0.9s] done: results (level=standard, mode=standard)

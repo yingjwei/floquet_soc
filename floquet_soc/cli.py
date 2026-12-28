@@ -2353,10 +2353,11 @@ def _is_v040_input(path):
 def cmd_check(args):
     """Validate input and model only (no expensive Floquet calculation)."""
     from .core.input_file import InputFileError
-    from .workflows.v040 import load_v040_input, check_v040_input, V040Error
+    from .workflows.v040 import (load_v040_input, validate_v040_input,
+                                 V040Error)
     try:
         cfg = load_v040_input(args.input)
-        check_v040_input(cfg, verbose=True)
+        validate_v040_input(cfg, verbose=True)
     except (InputFileError, V040Error, WannierInputError, ValueError) as exc:
         print(f"check failed: {exc}", file=sys.stderr)
         return 2

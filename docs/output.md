@@ -1,4 +1,4 @@
-# Output reference (v0.4.4)
+# Output reference (v0.4.5)
 
 `floquet-soc run` writes a single flat results directory, `./results/` by
 default (override with `--outdir`). `floquet-soc example` writes into
@@ -28,7 +28,9 @@ and their source, orbital order (no reordering), number of Wannier functions,
 occupied spinor bands, static `fermi_ev`, shared `energy_reference` and `e_ref`,
 discovered Wannier files and warnings, drive parameters with units, solver
 settings and calculation mode, export read-back validation, physics validity
-status and the output file list.
+status and the output file list. `output_files` lists exactly the files written
+for that run, including every polarization/handedness scan figure and debug
+artefact; it never records a file that was not created.
 
 ## Band data for independent replot
 
@@ -134,7 +136,7 @@ outside the data area and `bbox_inches="tight"` prevents clipped labels.
 | `bands_dressed.png` | light-dressed (first-order van Vleck) bands |
 | `bands_comparison.png` | static and light-dressed bands overlaid in one axes |
 | `bands_zoom.png` | zoomed view around the energy reference |
-| `gap_vs_field.png`, `gap_map.png` | field-scan direct gap vs amplitude (`fixed_E0` uses `E0` on the x-axis) and photon-energy x amplitude map; distinct polarization/handedness combinations are separate curves |
+| `gap_vs_field.png`, `gap_vs_field_<polarization>.png`, `gap_map*.png` | field-scan direct gap vs amplitude (`fixed_E0` uses `E0` on the x-axis) and photon-energy x amplitude map; distinct polarization/handedness combinations are separate curves; a single-field curve uses a visible marker. Multi-parameter maps use physical names such as `gap_map_circular_plus.png`, `gap_map_circular_minus.png`, `gap_map_linear.png`, with ellipticity (`r...`) and phase (`phi...deg`) tags when those axes are distinguished; a single map is `gap_map.png`. |
 
 The independent WannierTools verification figures (`bands.png`,
 `berry_curvature.png`, `edge_states.png`) are not produced by the program.
@@ -187,7 +189,10 @@ uniform-mesh grid comparison. The executed task list is recorded in
 
 `run.log` records stage names, k-point counts, model size, photon energy and
 field amplitude, elapsed time, estimated remaining time, cache hits and final
-status. It is written on Linux clusters without any GUI interaction.
+status. Workflow-stage progress and per-k-point sampling progress are reported
+on separate lines; the stage numerator never exceeds its denominator, the
+remaining-time estimate is never negative, and the last stage is `100%`. It is
+written on Linux clusters without any GUI interaction.
 
 ## Legacy JSON workflows
 

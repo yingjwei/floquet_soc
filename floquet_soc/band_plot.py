@@ -171,8 +171,13 @@ def render(static: BandData, effective: BandData | None = None, *,
                        "#455A64"]
             fig, ax = P.plt.subplots(figsize=(T["fig_w"], T["fig_h"]))
             for i, (xs, ys, label) in enumerate(series):
+                # A curve with a single field strength has no visible line
+                # segment; draw a marker so the point is not invisible.
+                single = len(xs) == 1
                 ax.plot(xs, ys, color=palette[i % len(palette)],
-                        lw=pc.linewidth, label=label)
+                        lw=pc.linewidth, label=label,
+                        marker="o" if single else None,
+                        markersize=5.0 if single else None)
             ax.set_xlabel(xlabel or f"Field amplitude kA ({INV_ANG})",
                           fontsize=pc.fontsize)
             ax.set_ylabel(ylabel or "Band gap (eV)", fontsize=pc.fontsize)

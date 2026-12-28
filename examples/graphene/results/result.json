@@ -1,11 +1,11 @@
 {
-  "version": "0.4.3",
-  "release": "Release 0.4.3: final defect-fix release on the frozen v0.3.2 physics core - safe non-destructive output handling with input-conflict checks, correct gamma = kA * a_ref field scans, scalar E0 fixed-field scans, non-zero energy-reference zoom, honest validity diagnostics (HR read-back separated from DFT-Wannier fit error, 1D k-path separated from full-BZ convergence, no automatic PASS for unmeasured checks), corrected graphene example metadata, and single-figure PNG output throughout.",
+  "version": "0.4.5",
+  "release": "Release 0.4.5: final maintenance patch on the frozen v0.3.2 physics core - correct polarization/handedness grouping and visible single-point markers in field-scan plots, complete scan/occupancy/mesh preflight shared by check and run with concise input errors, accurate output_files bookkeeping with physical gap-map names, bounded stage progress separated from k-point sampling, and a self-contained server example package.",
   "algorithm_version": "vv1-peierls-ndegen-wsvec-0.3.2",
-  "input": "D:\\Floquet\\floquet_soc\\_v043_tmp\\floquet.in",
-  "input_sha256": "f51f37909b95e199afbe984cb1d727daa89a36ee13d6b17daf14b3171bb304da",
+  "input": "floquet.in",
+  "input_sha256": "10c981b28d6cfcbbea62b1343c26f5dcedce15c645330876d90b441df4827718",
   "name": "graphene",
-  "root": "D:\\Floquet\\floquet_soc\\_v043_tmp",
+  "root": ".",
   "seedname": "wannier90",
   "model_fingerprint": "dada01a9f1300f6fbe50",
   "output_level": "standard",
@@ -76,21 +76,21 @@
   "wannier_files": [
     {
       "file": "win",
-      "path": "D:\\Floquet\\floquet_soc\\_v043_tmp\\wannier90.win",
+      "path": "wannier90.win",
       "exists": true,
       "origin": "explicit",
       "expected": "wannier90.win"
     },
     {
       "file": "hr",
-      "path": "D:\\Floquet\\floquet_soc\\_v043_tmp\\wannier90_hr.dat",
+      "path": "wannier90_hr.dat",
       "exists": true,
       "origin": "explicit",
       "expected": "wannier90_hr.dat"
     },
     {
       "file": "centres",
-      "path": "D:\\Floquet\\floquet_soc\\_v043_tmp\\wannier90_centres.xyz",
+      "path": "wannier90_centres.xyz",
       "exists": true,
       "origin": "explicit",
       "expected": "wannier90_centres.xyz"

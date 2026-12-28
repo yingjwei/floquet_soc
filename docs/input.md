@@ -1,4 +1,4 @@
-# Input reference (v0.4.4)
+# Input reference (v0.4.5)
 
 A calculation is described by one free-format `floquet.in` file in the working
 directory. Run `floquet-soc init` to write a minimal template, or
@@ -183,7 +183,7 @@ floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode overlay \
 
 | Keyword | Meaning |
 | --- | --- |
-| `scan_hw` | Photon energies: list `1.5, 3.0, 5.0` or range `1.0:5.0:0.5` (eV) |
+| `scan_hw` | Photon energies: list `1.5, 3.0, 5.0` or range `1.0:5.0:0.5` (eV); `field_scan` requires either `scan_hw` or a scalar `hw`, and every value must be finite and strictly positive |
 | `scan_kA` | Field amplitudes: list or range in 1/Å (e.g. `0.00:0.10:0.02`) |
 | `scan_gamma`, `scan_E0`, `scan_sign`, `scan_polarization` | Optional additional axes (dimensionless / V/nm / ±1 / names) |
 | `scan_ellipticity` (alias `scan_ratio`), `scan_phi`, `scan_phi_deg` | Optional polarization-ratio and phase axes |
@@ -193,6 +193,16 @@ floquet-soc plot results/ --emin -0.5 --emax 0.5 --mode overlay \
 | `candidate_gap` | Direct-gap threshold (eV) triggering `refine_nk` |
 | `do_quasi`, `do_exact` | Execute the Sambe and/or time-evolution solvers at sampled k points (recorded explicitly as `EXECUTED` / `NOT_REQUESTED`) |
 | `resume` | Reuse a schema-compatible `field_scan_cache.json` checkpoint (never bypasses output-directory protection) |
+
+`field_scan` validates the complete Cartesian product before touching output:
+all scan axes must be non-empty finite values (photon energies `> 0`, field
+amplitudes `>= 0`, `scan_sign` values `-1` or `+1`), `scan_nk`/`refine_nk` must
+be three positive integers, and a zero-point scan is an input error. A
+`field_scan` gap evaluation, or any run using `energy_reference = vbm`,
+requires `num_occupied` (or legacy `num_electrons`). Ordinary bands and HR
+export with a non-VBM reference do not require an occupied-band count. The
+same preflight runs for `floquet-soc check` and `floquet-soc run`; invalid
+input exits with a concise error before any result is deleted or created.
 
 The cache key is a SHA-256 digest of the complete canonical calculation
 parameters: model content fingerprint (including `HR_full`/`Rlist_full` and

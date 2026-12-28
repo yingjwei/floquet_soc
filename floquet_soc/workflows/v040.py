@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v0.4.4 user-facing workflow: one input file, lean outputs, resumable scans.
+"""v0.4.5 user-facing workflow: one input file, lean outputs, resumable scans.
 
 The physics core (Wannier interpolation, Peierls coupling, first-order van
 Vleck effective Hamiltonian, Sambe/time-evolution solvers, effective-HR
@@ -28,8 +28,8 @@ from ..core.model_factory import (build_model, kpath_from_cfg,
 from ..core.plot_config import PlotConfig
 from ..core.wannier import read_hr, write_hr
 from ..core.wannier_discovery import resolve_wannier_files
-from ..drives.peierls import (Drive, drive_from_cfg, peierls_hr_components,
-                             resolve_a_ref)
+from ..drives.peierls import (Drive, DriveConfigError, drive_from_cfg,
+                             peierls_hr_components, resolve_a_ref)
 from ..solvers.effective import effective_hamiltonian
 from ..solvers.effective_hr import effective_real_space
 from ..solvers.validity import ValidityThresholds
@@ -59,6 +59,54 @@ def _sha256_file(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _finite_number(value, name, *, positive=False, nonnegative=False):
+    """Return a finite float or raise a concise V040Error input message."""
+    if isinstance(value, bool):
+        raise V040Error(f"{name} must be a finite number, got {value!r}")
+    try:
+        v = float(value)
+    except (TypeError, ValueError) as exc:
+        raise V040Error(f"{name} must be a finite number, got {value!r}") from exc
+    if not np.isfinite(v):
+        raise V040Error(f"{name} must be a finite number, got {value!r}")
+    if positive and v <= 0.0:
+        raise V040Error(f"{name} must be > 0, got {value!r}")
+    if nonnegative and v < 0.0:
+        raise V040Error(f"{name} must be >= 0, got {value!r}")
+    return v
+
+
+def _validate_nk(nk, name="k mesh"):
+    """Validate a three-component positive-integer k mesh."""
+    if isinstance(nk, (str, bytes)) or not hasattr(nk, "__len__") or len(nk) != 3:
+        raise V040Error(
+            f"{name} must contain three positive integers, got {nk!r}")
+    out = []
+    for item in nk:
+        if isinstance(item, bool):
+            raise V040Error(
+                f"{name} must contain three positive integers, got {nk!r}")
+        try:
+            v = float(item)
+        except (TypeError, ValueError) as exc:
+            raise V040Error(
+                f"{name} must contain three positive integers, got {nk!r}"
+            ) from exc
+        if (not np.isfinite(v)) or (v != int(v)) or int(v) < 1:
+            raise V040Error(
+                f"{name} must contain three positive integers, got {nk!r}")
+        out.append(int(v))
+    return out
+
+
+def _drive_from_cfg_checked(cfg, model):
+    """Build a drive, converting user-facing Drive errors to V040Error."""
+    try:
+        return drive_from_cfg(cfg, model)
+    except (DriveConfigError, ValueError) as exc:
+        raise V040Error(str(exc)) from exc
 
 
 def _to_jsonable(obj):
@@ -203,15 +251,23 @@ def _set_threads(n):
 
 
 class Progress:
-    """Lightweight terminal + log progress reporter (headless Linux safe)."""
+    """Lightweight terminal + log progress reporter (headless Linux safe).
 
-    def __init__(self, total, log_path=None, label="steps", stream=None):
+    ``update`` advances discrete workflow *stages* (or scan points), while
+    ``sample`` reports k-point sampling inside a stage without changing the
+    stage count.  The two counters are deliberately separate so the stage
+    numerator can never exceed its denominator and the remaining time can
+    never become negative.
+    """
+
+    def __init__(self, total, log_path=None, label="stages", stream=None):
         self.total = max(1, int(total))
         self.done = 0
         self.t0 = time.perf_counter()
         self.log_path = log_path
         self.stream = stream or sys.stdout
         self.label = label
+        self.phase = ""
         self.log(f"floquet-soc {__version__} | algorithm {ALGORITHM_VERSION}")
 
     def log(self, message):
@@ -226,15 +282,37 @@ class Progress:
         self.log(f"phase: {phase}" + (f" | {detail}" if detail else ""))
 
     def update(self, *, cache_hit=False, detail=""):
-        self.done += 1
-        elapsed = time.perf_counter() - self.t0
-        eta = elapsed / self.done * (self.total - self.done)
-        bits = [f"{self.phase}", f"{self.done}/{self.total} {self.label}",
-                f"elapsed={elapsed:.1f}s", f"eta={eta:.1f}s",
+        if self.done < self.total:
+            self.done += 1
+        elapsed = max(0.0, time.perf_counter() - self.t0)
+        remaining = max(0, self.total - self.done)
+        eta = (elapsed / self.done * remaining) if (self.done > 0 and remaining) else 0.0
+        frac = 100.0 * self.done / self.total
+        bits = [f"{self.phase}", f"{self.done}/{self.total} {self.label} "
+                f"({frac:.0f}%)", f"elapsed={elapsed:.1f}s",
+                f"eta={max(0.0, eta):.1f}s",
                 f"cache={'HIT' if cache_hit else 'MISS'}"]
         if detail:
             bits.append(detail)
         self.log(" | ".join(bits))
+
+    def sample(self, phase, done, total, detail=""):
+        """Report sub-stage k-point sampling without advancing stages."""
+        total = max(1, int(total))
+        done = min(max(0, int(done)), total)
+        frac = 100.0 * done / total
+        message = (f"{phase} | sampling {done}/{total} k-points "
+                   f"({frac:.0f}%)")
+        if detail:
+            message += f" | {detail}"
+        self.log(message)
+
+    def finish(self):
+        if self.done < self.total:
+            self.done = self.total
+            elapsed = max(0.0, time.perf_counter() - self.t0)
+            self.log(f"{self.phase} | {self.done}/{self.total} {self.label} "
+                     f"(100%) | elapsed={elapsed:.1f}s | eta=0.0s")
 
 
 # ------------------------------------------------------------------ input
@@ -371,7 +449,7 @@ _SOFTWARE_OUTPUT_FILES = frozenset({
 })
 _SOFTWARE_OUTPUT_PATTERNS = (
     r"gap_vs_field_[A-Za-z0-9_+.-]+\.png",
-    r"gap_map_[0-9]+\.png",
+    r"gap_map_[A-Za-z0-9_+.-]+\.png",
 )
 
 
@@ -670,7 +748,7 @@ def check_v040_input(cfg, verbose=True):
     bad = [c for c in calcs if c not in V040_CALC_NAMES]
     if bad:
         raise V040Error(
-            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.4 "
+            f"unsupported calc task(s): {', '.join(bad)}; supported v0.4.5 "
             f"tasks: {', '.join(V040_CALC_NAMES)} (advanced legacy tasks "
             "require a JSON config)")
     if "field_scan" in calcs and any(c != "field_scan" for c in calcs):
@@ -688,15 +766,26 @@ def check_v040_input(cfg, verbose=True):
     model = build_model(cfg)
     files = cfg["_discovery"]
     cfg["_model_fingerprint"] = _model_fingerprint(model, cfg)
-    occ = cfg.get("num_occupied_bands") or cfg.get("num_electrons")
-    if occ is not None:
-        occ = int(occ)
+    occ_raw = cfg.get("num_occupied_bands")
+    if occ_raw is None:
+        occ_raw = cfg.get("num_electrons")
+    occ = None
+    if occ_raw is not None:
+        occ = int(occ_raw)
         if occ <= 0 or occ >= int(model.nw):
             raise V040Error(
                 f"invalid num_occupied = {occ} for num_wann = {model.nw}: "
                 "expected 1 <= num_occupied < num_wann (occupied spinor "
                 "bands; do not divide by a spin degeneracy factor)")
         cfg["num_occupied_bands"] = occ
+        cfg["num_electrons"] = occ
+    if "field_scan" in calcs and occ is None:
+        raise V040Error(
+            "field_scan requires num_occupied (or num_electrons) for "
+            "band-gap evaluation")
+    if ref == "vbm" and occ is None:
+        raise V040Error(
+            "energy_reference = vbm requires num_occupied (or num_electrons)")
     fermi = cfg.get("fermi_ev")
     if ref == "fermi" and fermi is None:
         raise V040Error("energy_reference = fermi requires fermi_ev in floquet.in")
@@ -709,7 +798,7 @@ def check_v040_input(cfg, verbose=True):
         # single-point drive when hw is present.
         if (cfg["drive"].get("hw") is not None
                 or "field_scan" not in calcs):
-            drive = drive_from_cfg(cfg, model)
+            drive = _drive_from_cfg_checked(cfg, model)
     spinor_model, spinors_source = _spinor_metadata(cfg, model)
     info = dict(
         version=__version__, algorithm_version=ALGORITHM_VERSION,
@@ -761,11 +850,19 @@ def check_v040_input(cfg, verbose=True):
 def _preflight_run_v040(cfg, model):
     """Validate all parameters and scan combinations before touching output.
 
-    Includes everything the run path would otherwise parse only after the
-    output directory has been cleaned: solver parameters, scan parameter
-    combinations, single-point drive construction and the k path.  Any
-    invalid input therefore raises before existing results can be deleted.
+    Shared by ``floquet-soc check`` and ``floquet-soc run``: solver settings,
+    thread count, scan values/combinations, scan meshes, single-point drive
+    construction and the k path are all checked before any output directory
+    is created, cleaned or overwritten.
     """
+    if cfg.get("threads") is not None:
+        th = cfg["threads"]
+        try:
+            th = int(th)
+        except (TypeError, ValueError) as exc:
+            raise V040Error(f"threads must be an integer >= 1, got {th!r}") from exc
+        if th < 1:
+            raise V040Error(f"threads must be an integer >= 1, got {th!r}")
     params = _effective_params(cfg, model)
     calcs = list(cfg.get("calc") or ["bands"])
     out = dict(params=params, calcs=calcs, drive=None, kpts=None,
@@ -773,42 +870,50 @@ def _preflight_run_v040(cfg, model):
     if "field_scan" in calcs:
         fs = dict(cfg.get("field_scan") or {})
         _scan_combinations(cfg, model)
-        _grid_from_nk(fs.get("scan_nk") or [24, 24, 1])
-        if fs.get("refine_nk"):
-            _grid_from_nk(fs["refine_nk"])
-        float(fs.get("candidate_gap_ev", 0.02))
+        nk = fs.get("scan_nk")
+        if nk is None:
+            nk = [24, 24, 1]
+        _grid_from_nk(nk, name="scan_nk")
+        if fs.get("refine_nk") is not None:
+            _grid_from_nk(fs["refine_nk"], name="refine_nk")
+        _finite_number(fs.get("candidate_gap_ev", 0.02),
+                       "candidate_gap_ev", nonnegative=True)
         return out
     compute_eff = "export_dressed" in calcs or "bands" in calcs
-    drive = drive_from_cfg(cfg, model) if cfg.get("drive") else None
+    drive = (_drive_from_cfg_checked(cfg, model)
+             if cfg.get("drive") else None)
     if drive is None and compute_eff:
         raise V040Error("no drive block configured: cannot compute "
                         "light-dressed bands or export effective HR")
-    if not (set(calcs) <= {"validate"}):
-        kpts, labels = kpath_from_cfg(cfg, nk_seg=params["nk_seg"])
-        if kpts is None:
-            kpts, labels = kpath_from_cfg(DEFAULT_FALLBACK_KPATH,
-                                          nk_seg=params["nk_seg"])
-        out["kpts"] = np.asarray(kpts, float)
-        out["labels"] = labels
+    kpts, labels = kpath_from_cfg(cfg, nk_seg=params["nk_seg"])
+    if kpts is None:
+        kpts, labels = kpath_from_cfg(DEFAULT_FALLBACK_KPATH,
+                                      nk_seg=params["nk_seg"])
+    out["kpts"] = np.asarray(kpts, float)
+    out["labels"] = labels
     out["drive"] = drive
     return out
 
 
+def validate_v040_input(cfg, verbose=True):
+    """Single input-validation entry point shared by check and run."""
+    info, model = check_v040_input(cfg, verbose=verbose)
+    pre = _preflight_run_v040(cfg, model)
+    return info, model, pre
+
+
 def run_v040(cfg, outdir, *, progress_stream=None):
     """Execute ``calc`` from ``floquet.in`` with lean, reproducible outputs."""
-    threads = _set_threads(cfg.get("threads"))
     outdir = os.path.abspath(outdir)
     # Complete input/scan/output validation MUST happen before any directory
     # is created, cleaned or overwritten.
-    info, model = check_v040_input(cfg, verbose=False)
-    pre = _preflight_run_v040(cfg, model)
+    info, model, pre = validate_v040_input(cfg, verbose=False)
+    threads = _set_threads(cfg.get("threads"))
     _check_output_dir(outdir, overwrite=bool(cfg.get("overwrite")),
                       resume=bool(cfg.get("resume")), cfg=cfg)
     os.makedirs(outdir, exist_ok=True)
     level = cfg["output_level"]
     log_path = os.path.join(outdir, "run.log")
-    if cfg.get("threads") is not None:
-        threads = _set_threads(cfg["threads"])
     params = pre["params"]
     occ = info["num_occupied_bands"]
     energy_reference = str(cfg.get("energy_reference") or "absolute")
@@ -818,14 +923,29 @@ def run_v040(cfg, outdir, *, progress_stream=None):
         info["warnings"].append(
             "fermi_ev not given: using static VBM (band num_occupied) as the "
             "fermi energy reference for both static and light-dressed bands")
-    prog = Progress(10, log_path=log_path, label="stages",
-                    stream=progress_stream)
+    calcs = pre["calcs"]
+    drive_for_stages = pre["drive"]
+    if "field_scan" in calcs:
+        scan_combos = _scan_combinations(cfg, model)[0]
+        prog = Progress(len(scan_combos), log_path=log_path,
+                        label="scan points", stream=progress_stream)
+    else:
+        stage_names = []
+        if "validate" in calcs:
+            stage_names.append("validate")
+        if not (set(calcs) <= {"validate"}):
+            stage_names += ["static_bands", "effective_bands", "plots"]
+            if "export_dressed" in calcs:
+                stage_names.append("effective_hr_export")
+            if drive_for_stages is not None:
+                stage_names.append("physics_validity")
+        prog = Progress(len(stage_names), log_path=log_path, label="stages",
+                        stream=progress_stream)
     prog.start("model", f"num_wann={model.nw}, "
                         f"fingerprint={info['model_fingerprint']}")
     for w in info["warnings"]:
         prog.log("WARNING: " + w)
 
-    calcs = pre["calcs"]
     results = dict(version=__version__, release=__release__,
                    algorithm_version=ALGORITHM_VERSION,
                    input=info["input"], input_sha256=cfg["_input_sha256"],
@@ -871,6 +991,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
         results["tasks_executed"].append("validate")
         prog.update()
         if set(calcs) <= {"validate"}:
+            prog.finish()
             _dump_json(os.path.join(outdir, "result.json"), results)
             prog.log(f"done: {outdir} (level={level}, mode={params['mode']})")
             return results
@@ -904,7 +1025,8 @@ def run_v040(cfg, outdir, *, progress_stream=None):
 
     e_eff = None
     if drive is not None:
-        prog.start("effective_bands", f"hw={drive.hw:.4g} eV, "
+        prog.start("effective_bands", f"{len(kpts)} k-points x {model.nw} "
+                                      f"bands, hw={drive.hw:.4g} eV, "
                                       f"kA={drive.q0:.4g} 1/Ang, "
                                       f"pmax={params['pmax']}")
         e_eff = np.empty_like(e_static)
@@ -915,8 +1037,10 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                 check_validity="warn")
             e_eff[i] = np.linalg.eigvalsh(0.5 * (H + H.conj().T))
             if (i + 1) % 20 == 0 or i + 1 == len(kpts):
-                prog.update(detail=f"hw={drive.hw:.4g}, kA={drive.q0:.4g}, "
-                                   f"nw={model.nw}")
+                prog.sample("effective_bands", i + 1, len(kpts),
+                            detail=f"hw={drive.hw:.4g}, kA={drive.q0:.4g}")
+        prog.update(detail=f"hw={drive.hw:.4g}, kA={drive.q0:.4g}, "
+                           f"nw={model.nw}")
 
     _, _, nodes, static_data, eff_data = _kpath_and_data(
         cfg, model, e_static, e_eff, params, e_ref, energy_reference, occ=occ)
@@ -949,7 +1073,7 @@ def run_v040(cfg, outdir, *, progress_stream=None):
             results["figures"].append(name)
 
     # ---- data for independent replot ------------------------------------
-    results["output_files"] = [fig_name, "result.json", "run.log"]
+    results["output_files"] = list(results["figures"]) + ["result.json", "run.log"]
     if level in ("standard", "debug"):
         static_data.save_dat(os.path.join(outdir, "bands_static.dat"))
         results["output_files"].append("bands_static.dat")
@@ -1005,6 +1129,8 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                                    arrays=eff_arrays)
         results["export_validation"] = val
         results["output_files"].append("wannier90_hr.dat")
+        if level == "debug":
+            results["output_files"].extend(["harmonics.npz", "effective_hr.npz"])
         results["tasks_executed"].append("export_dressed")
         if val["status"] != "PASS":
             results["status"] = "FAIL"
@@ -1084,18 +1210,19 @@ def run_v040(cfg, outdir, *, progress_stream=None):
                        dict(params=params,
                             diagnostics=results.get("validity_diagnostics"),
                             truncation=rep))
+            results["output_files"].extend(
+                ["physics_validity.json", "convergence.json"])
         prog.update(detail=f"physics={pstat}")
 
+    prog.finish()
     _dump_json(os.path.join(outdir, "result.json"), results)
     prog.log(f"done: {outdir} (level={level}, mode={params['mode']})")
     return results
 
 
 # --------------------------------------------------------------------- scan
-def _grid_from_nk(nk):
-    n1, n2, n3 = (int(nk[0]), int(nk[1]), int(nk[2]))
-    if min(n1, n2, n3) < 1:
-        raise V040Error(f"k mesh must be positive, got {nk}")
+def _grid_from_nk(nk, name="k mesh"):
+    n1, n2, n3 = _validate_nk(nk, name=name)
     return np.array([[i / n1, j / n2, k / n3]
                      for k in range(n3) for j in range(n2)
                      for i in range(n1)], float)
@@ -1170,7 +1297,10 @@ def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
     elif amplitude is not None:
         d["amplitude"] = float(amplitude)
     a_ref = resolve_a_ref(d, model)
-    drv = Drive.from_config(d, a_ref=a_ref)
+    try:
+        drv = Drive.from_config(d, a_ref=a_ref)
+    except (DriveConfigError, ValueError) as exc:
+        raise V040Error(str(exc)) from exc
     out = drv.as_dict()
     out["e0_v_nm"] = float(drv.e_peak)
     out["a_ref"] = float(drv.a_ref)
@@ -1183,20 +1313,68 @@ def _scan_drive_dict(cfg, model, *, hw, polarization, sign, amplitude=None,
 
 
 def _scan_combinations(cfg, model):
-    """Full Cartesian product of all requested scan parameters."""
+    """Full Cartesian product of all requested scan parameters.
+
+    Every scan axis is validated here (non-empty, finite, physical range)
+    before any output file or high-cost calculation is touched.
+    """
     fs = dict(cfg.get("field_scan") or {})
     drv = dict(cfg.get("drive") or {})
     hws = _as_list(fs.get("scan_hw"), drv.get("hw"), "scan_hw")
-    if hws is None or any(v is None for v in hws):
-        raise V040Error("field_scan requires scan_hw (e.g. "
-                        "'scan_hw = 1.5, 3.0, 5.0')")
-    signs = _as_list(fs.get("scan_sign"), drv.get("sign", 1), "scan_sign")
-    pols = _as_list(fs.get("polarizations"), drv.get("polarization", "circular"),
-                    "scan_polarization")
-    ellip = _as_list(fs.get("scan_ellipticities"), None, "scan_ellipticity")
-    phis = _as_list(fs.get("scan_phis"), None, "scan_phi")
+    if not hws:
+        raise V040Error(
+            "field_scan requires photon energy: missing both hw and scan_hw "
+            "(e.g. 'hw = 20 eV' or 'scan_hw = 10, 20')")
+    hws = [_finite_number(v, "scan_hw / hw", positive=True) for v in hws]
+
+    signs_raw = _as_list(fs.get("scan_sign"), drv.get("sign", 1), "scan_sign")
+    if not signs_raw:
+        raise V040Error("scan_sign must not be empty")
+    signs = []
+    for v in signs_raw:
+        fv = _finite_number(v, "scan_sign")
+        if fv not in (-1.0, 1.0):
+            raise V040Error(
+                f"scan_sign values must be -1 or +1, got {v!r}")
+        signs.append(int(fv))
+
+    pols_raw = _as_list(fs.get("polarizations"),
+                        drv.get("polarization", "circular"),
+                        "scan_polarization")
+    if not pols_raw:
+        raise V040Error("scan_polarization must not be empty")
+    pols = []
+    for p in pols_raw:
+        if not isinstance(p, str):
+            raise V040Error(
+                f"scan_polarization values must be strings, got {p!r}")
+        ps = p.strip().lower()
+        if ps not in ("circular", "linear", "elliptical"):
+            raise V040Error(
+                f"unknown polarization {p!r} (linear/circular/elliptical)")
+        pols.append(ps)
+
+    ellip_raw = fs.get("scan_ellipticities")
+    if ellip_raw is None:
+        ellip = []
+    else:
+        ellip_list = _as_list(ellip_raw, None, "scan_ellipticity")
+        if not ellip_list:
+            raise V040Error("scan_ellipticity must not be empty")
+        ellip = [_finite_number(v, "scan_ellipticity", nonnegative=True)
+                 for v in ellip_list]
+
+    phis_raw = fs.get("scan_phis")
+    if phis_raw is None:
+        phis = []
+    else:
+        phi_list = _as_list(phis_raw, None, "scan_phi")
+        if not phi_list:
+            raise V040Error("scan_phi must not be empty")
+        phis = [_finite_number(v, "scan_phi") for v in phi_list]
+
     present_axes = [name for name in ("scan_kA", "scan_E0", "scan_gamma")
-                    if fs.get(name) not in (None, [], ())]
+                    if fs.get(name) is not None]
     if len(present_axes) > 1:
         raise V040Error(
             "conflicting scan field axes: "
@@ -1205,6 +1383,11 @@ def _scan_combinations(cfg, model):
     mode = str(fs.get("scan_mode") or "fixed_kA").lower()
     if mode not in ("fixed_ka", "fixed_e0"):
         raise V040Error("scan_mode must be fixed_kA or fixed_E0")
+
+    gammas = []
+    kas = []
+    e0s = []
+    aref = None
     if mode == "fixed_e0":
         if fs.get("scan_kA") is not None or fs.get("scan_gamma") is not None:
             raise V040Error(
@@ -1214,24 +1397,34 @@ def _scan_combinations(cfg, model):
             raise V040Error(
                 "conflicting E0 definitions: give either scan_E0 or scalar "
                 "E0, not both")
-        e0s = _as_list(fs.get("scan_E0"), drv.get("e0_v_nm"),
-                       "scan_E0 / E0")
-        if not e0s or any(v is None for v in e0s):
+        e0_raw = _as_list(fs.get("scan_E0"), drv.get("e0_v_nm"),
+                          "scan_E0 / E0")
+        if not e0_raw:
             raise V040Error(
                 "scan_mode = fixed_E0 needs scan_E0 or scalar E0 in drive")
+        e0s = [_finite_number(v, "scan_E0 / E0", nonnegative=True)
+               for v in e0_raw]
     elif fs.get("scan_E0") is not None:
         raise V040Error(
             "scan_E0 requires scan_mode = fixed_E0 (otherwise scan_E0 would "
             "be silently ignored)")
     elif fs.get("scan_gamma") is not None:
-        gammas = [float(x) for x in fs["scan_gamma"]]
+        g_raw = _as_list(fs.get("scan_gamma"), None, "scan_gamma")
+        if not g_raw:
+            raise V040Error("scan_gamma must not be empty")
+        gammas = [_finite_number(v, "scan_gamma", nonnegative=True)
+                  for v in g_raw]
         # gamma = kA * a_ref  ->  kA = gamma / a_ref (independent of hw)
-        aref = resolve_a_ref(drv, model)
+        aref = _finite_number(resolve_a_ref(drv, model), "a_ref", positive=True)
     else:
-        kas = _as_list(fs.get("scan_kA"), drv.get("amplitude"), "scan_kA")
-        if not kas or any(v is None for v in kas):
-            raise V040Error("field_scan needs kA via scan_kA, drive.kA, or "
-                            "scan_E0 with scan_mode = fixed_E0")
+        ka_raw = _as_list(fs.get("scan_kA"), drv.get("amplitude"), "scan_kA")
+        if not ka_raw:
+            raise V040Error(
+                "field_scan needs a field amplitude: give scan_kA, drive.kA, "
+                "or scan_E0 with scan_mode = fixed_E0")
+        kas = [_finite_number(v, "scan_kA / kA", nonnegative=True)
+               for v in ka_raw]
+
     combos = []
     for pol in pols:
         for rat in (ellip or [None]):
@@ -1240,7 +1433,7 @@ def _scan_combinations(cfg, model):
                     for hw in hws:
                         if mode == "fixed_e0":
                             field_cases = [(None, float(e0)) for e0 in e0s]
-                        elif fs.get("scan_gamma"):
+                        elif fs.get("scan_gamma") is not None:
                             field_cases = [(float(g) / aref, None)
                                            for g in gammas]
                         else:
@@ -1253,6 +1446,9 @@ def _scan_combinations(cfg, model):
                             combos.append((float(hw), float(d["q0"]),
                                            float(d["e_peak"]), int(sign),
                                            str(pol), d))
+    if not combos:
+        raise V040Error(
+            "field_scan produced 0 scan points; check the scan axes")
     return combos, mode
 
 
@@ -1269,11 +1465,15 @@ def _as_list(value, fallback, name):
 def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
     """Compute uniform-mesh gap metrics and honest validity for one drive."""
     t0 = time.perf_counter()
-    drive = Drive.from_config(
-        {k: v for k, v in drive_dict.items()
-         if k in ("hw", "polarization", "sign", "a_ref", "ratio",
-                  "phi", "e1", "e2", "ellipticity", "amplitude", "incidence")},
-        a_ref=resolve_a_ref(drive_dict, model))
+    try:
+        drive = Drive.from_config(
+            {k: v for k, v in drive_dict.items()
+             if k in ("hw", "polarization", "sign", "a_ref", "ratio",
+                      "phi", "e1", "e2", "ellipticity", "amplitude",
+                      "incidence")},
+            a_ref=resolve_a_ref(drive_dict, model))
+    except (DriveConfigError, ValueError) as exc:
+        raise V040Error(str(exc)) from exc
     kpts = _grid_from_nk(kmesh)
     e_static = np.asarray(model.static_bands(kpts), float)
     e_eff = np.empty_like(e_static)
@@ -1342,7 +1542,7 @@ def _scan_point(model, cfg, params, drive_dict, kmesh, occ, n_occ_check=None):
 
 
 def _load_scan_cache(cache_path):
-    """Load only schema-compatible v0.4.4 checkpoints; ignore legacy caches."""
+    """Load only schema-compatible v0.4.5 checkpoints; ignore legacy caches."""
     if not os.path.isfile(cache_path):
         return {}
     try:
@@ -1361,17 +1561,76 @@ def _save_scan_cache(cache_path, points):
                                 n_points=len(points), points=points))
 
 
+def _param_tag(value):
+    """Compact filename-safe representation of a physical parameter."""
+    return f"{float(value):g}".replace("-", "m").replace(".", "p")
+
+
+def _map_group_key(row):
+    """Physical grouping key for a 2D gap map (circular ignores r and phi)."""
+    pol = str(row.get("polarization") or "").lower()
+    sign = int(row.get("sign")) if row.get("sign") is not None else 0
+    if pol == "circular":
+        return (sign, pol, None, None)
+    if pol == "linear":
+        return (sign, pol, None, row.get("phi_rad"))
+    return (sign, pol, row.get("ellipticity"), row.get("phi_rad"))
+
+
+def _curve_group_key(row):
+    """Physical grouping key for one gap-vs-field curve."""
+    return (row.get("hw_ev"),) + _map_group_key(row)
+
+
+def _gap_map_filename(gkey, all_keys):
+    """Physical gap-map filename; never uses a meaningless numeric index."""
+    if len(all_keys) == 1:
+        return "gap_map.png"
+    sign, pol, rat, phi = gkey
+    pol_s = str(pol)
+    parts = [pol_s]
+    signs = {k[0] for k in all_keys}
+    if pol_s == "circular" or len(signs) > 1:
+        parts.append("plus" if float(sign) > 0 else "minus")
+    if pol_s == "elliptical":
+        rats = {round(float(k[2]), 8) for k in all_keys
+                if k[1] == pol_s and k[2] is not None}
+        if len(rats) > 1 and rat is not None:
+            parts.append("r" + _param_tag(rat))
+    if pol_s != "circular":
+        phis = {round(float(k[3]), 8) for k in all_keys
+                if k[1] == pol_s and k[3] is not None}
+        if len(phis) > 1 and phi is not None:
+            deg = float(phi) * 180.0 / np.pi
+            parts.append("phi" + _param_tag(round(deg, 6)) + "deg")
+    return "gap_map_" + "_".join(parts) + ".png"
+
+
 def run_field_scan_v040(cfg, model, outdir, prog, results=None):
     """Resumable parameter scan with complete canonical parameter keys."""
-    os.makedirs(outdir, exist_ok=True)
     fs = dict(cfg.get("field_scan") or {})
-    kmesh = fs.get("scan_nk") or [24, 24, 1]
-    refine_nk = fs.get("refine_nk")
-    candidate_gap = float(fs.get("candidate_gap_ev", 0.02))
+    nk_raw = fs.get("scan_nk")
+    kmesh = ([24, 24, 1] if nk_raw is None
+             else _validate_nk(nk_raw, "scan_nk"))
+    ref_raw = fs.get("refine_nk")
+    refine_nk = (None if ref_raw is None
+                 else _validate_nk(ref_raw, "refine_nk"))
+    candidate_gap = _finite_number(fs.get("candidate_gap_ev", 0.02),
+                                   "candidate_gap_ev", nonnegative=True)
     params = _effective_params(cfg, model)
-    occ = cfg.get("num_occupied_bands") or cfg.get("num_electrons")
+    occ_raw = cfg.get("num_occupied_bands")
+    if occ_raw is None:
+        occ_raw = cfg.get("num_electrons")
+    occ = None if occ_raw is None else int(occ_raw)
+    if occ is None:
+        raise V040Error(
+            "field_scan requires num_occupied (or num_electrons) for "
+            "band-gap evaluation")
     combos, mode = _scan_combinations(cfg, model)
+    if not combos:
+        raise V040Error("field_scan produced 0 scan points; check the scan axes")
     model_fp = _model_fingerprint(model, cfg)
+    os.makedirs(outdir, exist_ok=True)
     cache_path = os.path.join(outdir, "field_scan_cache.json")
     cache = _load_scan_cache(cache_path) if cfg.get("resume") else {}
     coarse_keys = []
@@ -1380,6 +1639,7 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
                                           occ, purpose="coarse")
         coarse_keys.append(_point_cache_key(payload))
     prog.total = len(combos)
+    prog.done = 0
     prog.start("field_scan", f"{len(combos)} points, mesh={kmesh}, "
                              f"mode={params['mode']}, scan_mode={mode}")
     rows = []
@@ -1461,60 +1721,84 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
     x_field = "E0_v_nm" if mode == "fixed_e0" else "kA_inv_ang"
     x_label = ("Peak electric field E0 (V/nm)" if mode == "fixed_e0"
                else f"Field amplitude kA ({'Å$^{-1}$'})")
+    generated = []
+
+    # Curves: bind each curve to its physical key so filtering by
+    # polarization/handedness never relies on two containers' order.
     groups = {}
     for r in rows:
-        gkey = (r.get("hw_ev"), r.get("sign"), r.get("polarization"),
-                r.get("ellipticity"), r.get("phi_rad"))
+        gkey = _curve_group_key(r)
         groups.setdefault(gkey, []).append(r)
-    curves = []
+    curve_items = []
     for gkey, grp in sorted(groups.items(), key=lambda kv: str(kv[0])):
-        grp = sorted(grp, key=lambda r: float(r[x_field]))
         hw, sign, pol, rat, phi = gkey
-        bits = [f"ħω={hw:g} eV", f"s={sign:+d}", str(pol)]
-        if pol == "elliptical":
-            bits.append(f"r={rat:g}")
-        if pol in ("elliptical", "linear"):
-            bits.append(f"φ={phi:g}")
-        curves.append(([float(r[x_field]) for r in grp],
-                       [float(r.get("min_direct_gap_ev", np.nan))
-                        for r in grp], ", ".join(bits)))
+        by_x = {}
+        for r in grp:
+            val = r.get("min_direct_gap_ev")
+            by_x[float(r[x_field])] = (np.nan if val is None
+                                       else float(val))
+        xs_sorted = sorted(by_x)
+        bits = [f"ħω={float(hw):g} eV", f"s={int(sign):+d}", str(pol)]
+        if pol == "elliptical" and rat is not None:
+            bits.append(f"r={float(rat):g}")
+        if pol in ("elliptical", "linear") and phi is not None:
+            bits.append(f"φ={float(phi):g}")
+        curve = ([float(x) for x in xs_sorted],
+                 [float(by_x[x]) for x in xs_sorted], ", ".join(bits))
+        curve_items.append((gkey, curve))
+    curves = [c for _, c in curve_items]
     if len(rows) > 1:
-        render(None, None, path=os.path.join(outdir, "gap_vs_field.png"),
+        name = "gap_vs_field.png"
+        render(None, None, path=os.path.join(outdir, name),
                pc=pc, mode="gap_vs_field", curves=curves,
                xlabel=x_label)
-        pols = sorted({r.get("polarization") for r in rows})
+        generated.append(name)
+        pols = sorted({str(gk[2]) for gk, _ in curve_items})
         if len(pols) > 1:
             for pol in pols:
-                sub = [c for c, g in zip(curves, groups.keys())
-                       if g[2] == pol]
+                sub = [c for gk, c in curve_items if gk[2] == pol]
                 safe = str(pol).lower().replace(" ", "_")
-                render(None, None,
-                       path=os.path.join(outdir,
-                                         f"gap_vs_field_{safe}.png"),
+                name = f"gap_vs_field_{safe}.png"
+                render(None, None, path=os.path.join(outdir, name),
                        pc=pc, mode="gap_vs_field", curves=sub,
                        xlabel=x_label)
-    # 2D gap map: one per (sign, polarization, ellipticity, phi) group.
+                generated.append(name)
+    # 2D gap map: one per physical (sign, polarization, ellipticity, phase)
+    # group, with descriptive filenames for multi-parameter scans.
     hws = sorted({r["hw_ev"] for r in rows})
     xs = sorted({r[x_field] for r in rows})
     if len(hws) > 1 and len(xs) > 1:
         map_groups = {}
         for r in rows:
-            gk = (r.get("sign"), r.get("polarization"),
-                  r.get("ellipticity"), r.get("phi_rad"))
+            gk = _map_group_key(r)
             map_groups.setdefault(gk, []).append(r)
-        for gi, (gk, grp) in enumerate(sorted(map_groups.items(),
-                                              key=lambda kv: str(kv[0]))):
+        all_keys = sorted(map_groups, key=lambda k: str(k))
+        used_names = set()
+        for gk in all_keys:
+            grp = map_groups[gk]
             Z = np.full((len(hws), len(xs)), np.nan)
             for r in grp:
                 if r.get("min_direct_gap_ev") is not None:
                     Z[hws.index(r["hw_ev"]),
                       xs.index(r[x_field])] = float(r["min_direct_gap_ev"])
-            suffix = "" if len(map_groups) == 1 else f"_{gi + 1}"
-            render(None, None, path=os.path.join(outdir,
-                                                 f"gap_map{suffix}.png"),
+            name = _gap_map_filename(gk, all_keys)
+            if name in used_names:
+                # Defensive fallback: keep physical tags and add a stable
+                # parameter suffix rather than a meaningless numeric index.
+                sign, pol, rat, phi = gk
+                extra = [("plus" if float(sign) > 0 else "minus")]
+                if rat is not None:
+                    extra.append("r" + _param_tag(rat))
+                if phi is not None:
+                    extra.append("phi" + _param_tag(
+                        round(float(phi) * 180.0 / np.pi, 6)) + "deg")
+                name = (f"gap_map_{pol}_" + "_".join(extra) + ".png")
+            used_names.add(name)
+            render(None, None, path=os.path.join(outdir, name),
                    pc=pc, mode="gap_map", x_curve=hws, y_curve=xs,
                    z_curve=Z, xlabel=x_label,
                    ylabel="Photon energy ħω (eV)")
+            generated.append(name)
     summary = dict(
         points=len(rows), cache_hits=cache_hits,
         refined_cache_hits=refine_hits,
@@ -1537,14 +1821,12 @@ def run_field_scan_v040(cfg, model, outdir, prog, results=None):
                             n_points=sum(1 for r in rows
                                          if "exact_solvers" in r))),
         csv=csv_path, cache=cache_path, rows=rows)
+    prog.finish()
     if results is not None:
         results["field_scan"] = summary
         results["output_files"] = ["gap_report.csv", "field_scan_cache.json",
-                                   "result.json", "run.log"]
-        if len(rows) > 1:
-            results["output_files"].append("gap_vs_field.png")
-        if len(hws) > 1 and len(xs) > 1:
-            results["output_files"].append("gap_map.png")
+                                   "result.json", "run.log"] + generated
+        results["figures"] = list(generated)
         results["gap_scope_note"] = (
             "scan gaps are sampled on uniform Brillouin-zone k meshes; "
             "direct-gap closure is not evidence of a topological phase "

@@ -8,9 +8,13 @@ loop or edge-state features.
 
 WannierTools used here: banner version `2.7.1`, `develop` branch `d4b0260`
 (2019-09-05), compiled from `wannier_tools-master.zip` with GNU Fortran 16.2.0
-(MSYS2 UCRT64, `-O2`, OpenBLAS/LAPACK) into `wt.x`. The verified data were
-produced with Floquet-SOC 0.4.2; the exported light-dressed Hamiltonian, WT
-inputs and raw WT outputs are unchanged in Floquet-SOC 0.4.4.
+(MSYS2 UCRT64, `-O2`, OpenBLAS/LAPACK) into `wt.x`. The raw WannierTools
+outputs were produced with Floquet-SOC 0.4.2 and are kept unchanged. In the
+Floquet-SOC 0.4.5 review, the public example `bands_effective.dat` was compared
+again with the existing `bulkek.dat` (maximum `|dE| = 4.985e-10 eV`); the
+WannierTools topology outputs (Wilson-loop Chern, Berry curvature, edge
+states) were not recomputed in this review. `topology_summary.json` records the
+original generation version and the review version separately.
 
 ## Inputs and raw outputs
 

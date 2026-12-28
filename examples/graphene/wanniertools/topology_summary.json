@@ -127,5 +127,19 @@
   "tests_not_passed_or_not_done": [
     "Floquet-SOC reports physics_validity = NOT_VALIDATED because the high-frequency expansion is only borderline (weak); the calculation is used as a published-model comparison, not as a validated high-frequency expansion.",
     "The 801x801 Berry-curvature integral (0.997) is not converged to machine precision because of the sharp peak at K; convergence would need a much finer full-BZ grid. The exact integer Chern number is established by the Wilson-loop calculation."
-  ]
+  ],
+  "provenance": {
+    "original_floquet_soc_version": "0.4.2",
+    "original_wanniertools_version": "2.7.1",
+    "original_generation_note": "WannierTools raw outputs (bulkek.dat, wanniercenter3D_Chern.dat, wanniercenter3D_Chern_reverse_helicity.dat, slabek.dat, berry_curvature.npz) were produced from the Hamiltonian exported by Floquet-SOC 0.4.2 with WannierTools 2.7.1.",
+    "review_floquet_soc_version": "0.4.5",
+    "review_note": "Metadata review and band comparison only: the 0.4.5 public example bands_effective.dat was compared with the existing WannierTools bulkek.dat. The WannierTools topology outputs (Wilson-loop Chern, Berry curvature, edge states) were not recomputed in this review.",
+    "raw_wanniertools_recomputed_in_review": false,
+    "band_comparison_review": {
+      "review_version": "0.4.5",
+      "n_kpoints": 241,
+      "max_abs_d_energy_eV": 4.985000190416145e-10,
+      "note": "existing WannierTools bulkek.dat vs current 0.4.5 bands_effective.dat; no WannierTools rerun"
+    }
+  }
 }

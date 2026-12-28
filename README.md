@@ -99,7 +99,9 @@ With `output_level = standard` (default), `floquet-soc run` writes:
 
 Depending on `plot_mode` the run writes one of `bands_static.png`,
 `bands_dressed.png`, `bands_comparison.png`, `bands_zoom.png`,
-`bands_field_compare.png`, `gap_vs_field.png` or `gap_map.png`;
+`bands_field_compare.png`, `gap_vs_field.png` or `gap_map.png` (multi-parameter
+maps use physical names such as `gap_map_circular_plus.png`,
+`gap_map_circular_minus.png`, `gap_map_linear.png`);
 `floquet-soc plot results --mode static|effective|overlay|zoom` adds the other
 band views without recomputing the physics. All figures are independent
 single-panel images drawn with one shared style (Arial, 3.5 x 3.5 inch,
